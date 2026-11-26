@@ -129,7 +129,9 @@ loader's draw for Dr. Drago, seg8:B06A, and the turn start after loading), 51
 Colorcycle off the event trigger runs at the new seasons too, seg5:1929; with it
 on nothing changes), 53 (Nägel spins one reel after the nails, seg3:1E42-1E50), 54 (Dr. Drago's action after the town dialog and the card
 shop, seg2:15A6 / 15B8; the next destination, the announcement's draw and Dr.
-Drago's placement after the destination's town dialog, seg2:141A / 1438 ff.). No
+Drago's placement after the destination's town dialog, seg2:141A / 1438 ff.), 55 (the
+turn start seg2:0407 for every candidate of nextPlayer, sleepers too, seg2:07F4 / 0801
+before the sit-out check 0806). No
 save is written while the rest of such a stop is still due (`Game::fieldFollowUpPending`).
 A save of an older revision loads, but continues with the current rules.
 

@@ -186,7 +186,9 @@ void GameWindow::updateFrame(int frame) {
     // (seg6:0E3A), 100 ms once a demo ends (DS:16), not while a film runs (DS:A050);
     // a human closes it.
     const Game& cur = play_.game();
-    const bool computerWaits = cur.currentPlayer() >= 0 && cur.isComputer(cur.currentPlayer());
+    const Notice* shown = screen_.messages().front(); // DS:94E2 then: a sleeper's own (Notice::candidate)
+    const int asked = shown && shown->candidate >= 0 ? shown->candidate : cur.currentPlayer();
+    const bool computerWaits = asked >= 0 && cur.isComputer(asked);
     if (!screen_.title() && (computerWaits || !cur.humansLeft()) && screen_.messages().open()
         && !screen_.film().active()) {
         const Uint32 wait = cur.demoEnding() ? 100 : Uint32(2500 * screen_.settings().pauseFactor())

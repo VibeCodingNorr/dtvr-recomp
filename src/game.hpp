@@ -51,6 +51,12 @@ struct Notice {
     // Order of emission (presentation): a sound waits until the messages before it
     // have been closed, as rally.exe's modal message windows (seg6:51EA) hold its code.
     int seq = 0;
+    // A message of the player change nextPlayer (seg2:06FC), -1 for every other one:
+    // `candidate` is DS:94E2 when it was emitted (the player seg2:5C02 asks about for the
+    // computer's auto close, seg6:0FB4) and `started` the player of the last turn start
+    // seg2:0407 (portrait seg2:2D8D, hand stack 047D, zoom DS:9C70 at 0431, centring 044E).
+    // A sleeper's message has both set to him. Presentation only.
+    int candidate = -1, started = -1;
 };
 // A sound of seg1:2C9B(channel, sound, loops): sound = index into the table of
 // snd/fx files (seg1:2E90 ff., docs/formats.md "Sounds"); cosmetic, no rule effect.
@@ -235,6 +241,7 @@ public:
         return false;
     }
     bool hasNotices() const { return !notices_.empty() || !films_.empty(); }
+    const Notice* peekNotice() const { return notices_.empty() ? nullptr : &notices_.front(); }
     // Vehicle facing of a slot (1 up, 2 right, 3 down, 4 left; frame byte +2).
     int facing(int player) const { return lastDirection_[size_t(player & 7)]; }
     // Counts the jumps of a slot's vehicle (seg2:04AD and the Master-Rallye start
@@ -478,7 +485,11 @@ private:
     void discard(int player, int handSlot); // seg2:3C62: back to the deck
     void giveYellowCard();                  // seg2:1127: draw, text random(13), Dr. Drago
     int spin(int reels, int maximum);       // seg2:6426 / 776A: sum of the reels
-    void pushNotice(Notice n) { n.seq = nextNotice_++; notices_.push_back(std::move(n)); }
+    void pushNotice(Notice n) {
+        n.seq = nextNotice_++;
+        if (changeCandidate_ >= 0) n.candidate = changeCandidate_, n.started = startedPlayer_;
+        notices_.push_back(std::move(n));
+    }
     void notice(int text, std::vector<NoticeArg> args = {}) { pushNotice({text, std::move(args)}); }
     void sound(int channel, int index, int loops = 0) { sounds_.push_back({channel, index, loops, nextNotice_}); }
     // seg2:2676: the moving vehicle reaches `field`; the first other driver in play
@@ -566,6 +577,9 @@ private:
     int spinSerial_ = 0;
     std::vector<Notice> notices_;
     int nextNotice_ = 0; // sequence of the next notice (presentation, not saved)
+    // Presentation, not saved: DS:94E2 inside nextPlayer (-1 outside) and the player of
+    // the last turn start seg2:0407, for Notice::candidate / started.
+    int changeCandidate_ = -1, startedPlayer_ = -1;
     std::vector<SoundCue> sounds_;
     std::vector<FilmCue> films_;
     int risikoPresses_ = 0, risikoPressLight_ = 0; // not saved: presentation only
@@ -591,10 +605,13 @@ private:
     size_t balanceAnnounced_ = 0, balanceSpoken_ = 0;
     TurnChange balanceTurn_;                // the suspended player change
     TurnHooks turnHooks();
+    // nextPlayer with the game's hooks; resumePlayer / afterStatement as there.
+    TurnChange changePlayer(int resumePlayer = -1, bool afterStatement = false);
     void completeTurn(const TurnChange& change);
-    // seg2:0407, the turn start of the current player: the rule parts (seg5:6CE8, the
+    // seg2:0407, the turn start of `player` (DS:94E2): the rule parts (seg5:6CE8, the
     // hand order seg2:3CF1 at seg2:0473, Dr. Drago's turn start seg2:B3A4 at seg2:049F).
-    void beginTurn();
+    // nextPlayer runs it for every candidate, a sleeper too (seg2:07F4 / 0801 before 0806).
+    void beginTurn(int player);
     // game_statement.cpp: a change waiting for the balance or the statement; the texts and
     // sit-outs found so far are announced before the window (their messages are modal).
     void suspendTurn(TurnChange change);

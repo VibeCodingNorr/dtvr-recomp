@@ -142,8 +142,10 @@ int main() {
     CHECK(tc.player == 1 && tc.monthsAdvanced == 1 && cal.month == 1 && cal.year == 0);
     players[3].flags = 0x2 | 0x8;
     tc = nextPlayer(players, 1, cal, turnRng);                 // 3 sits out once
-    // The skipped player becomes current before the loop repeats, so bit 3 is cleared too.
-    CHECK(tc.player == 6 && tc.satOut == std::vector<int>{3} && players[3].flags == 0);
+    // Bit 3 is cleared once for the player whose turn ends (seg2:072D, the only clear in
+    // rally.exe); a sit-out loops back to 0732 behind it, so the sleeper keeps it.
+    CHECK(tc.player == 6 && tc.satOut == std::vector<int>{3} && players[3].flags == 0x8);
+    players[3].flags = 0;
     players[1].flags = 0x8;
     cal.month = 11;
     MsRandom yearRng(1), expect(1);

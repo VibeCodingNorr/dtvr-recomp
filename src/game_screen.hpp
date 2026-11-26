@@ -145,6 +145,10 @@ public:
     void advanceVehicles(Uint32 now);
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
+    // The player of the last turn start seg2:0407 as the screen shows it (portrait,
+    // hand stack, centring): the current player, or while a message of the player
+    // change is open or waiting the player it belongs to (Notice::started, a sleeper).
+    int turnPlayer() const;
     // Event places (seg8 handlers): zoom in (seg6:2E54(2)), centre on the cell and
     // restore zoom and origin afterwards (seg8:1E17 ff.). `focus` < 0 ends it.
     void eventFocus(int cellX, int cellY);
@@ -321,7 +325,7 @@ private:
     MapViewSize viewSize() const;
     TilePoint origin_{};          // DS:956A / 9568 outside Umfeld
     bool originSet_ = false;
-    int seenTurn_ = -1, seenCentreSpin_ = -1;
+    int seenTurn_ = -1, seenCentreSpin_ = -1, centredTurn_ = -1;
     struct EventFocus { bool active = false, zoomed = false; TilePoint saved{}; bool savedSet = false; int x = -1, y = -1; };
     EventFocus focus_;
     const EventScene* scene_ = nullptr;
