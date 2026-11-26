@@ -44,7 +44,7 @@ ScreenRect panelSlot(const ScreenLayout& layout, int slot) {
 }
 
 PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
-                      const std::map<int, std::string>& texts, int labelField) {
+                      const std::map<int, std::string>& texts, int labelField, int player) {
     auto text = [&](int id) { auto it = texts.find(id); return it == texts.end() ? std::string() : it->second; };
     auto townName = [&](int field) {
         if (field < 0 || size_t(field) >= board.fields.size()) return std::string();
@@ -54,7 +54,7 @@ PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<To
         return std::string();
     };
     PlayerInfo info;
-    const int p = game.currentPlayer();
+    const int p = player >= 0 ? player : game.currentPlayer();
     info.monthLine = text(301 + game.calendar().month % 12) + " (" + std::to_string(game.calendar().year + 1) + ")";
     info.money = formatMoney(game.cash(p));
     info.destination = townName(game.destination());

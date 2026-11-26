@@ -145,10 +145,13 @@ public:
     void advanceVehicles(Uint32 now);
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
-    // The player of the last turn start seg2:0407 as the screen shows it (portrait,
-    // hand stack, centring): the current player, or while a message of the player
-    // change is open or waiting the player it belongs to (Notice::started, a sleeper).
+    // The players of a message of the player change while it is open or waiting, else
+    // the current player: turnPlayer() of the last turn start seg2:0407 (hand stack
+    // 047D, centring 044E; Notice::started), shownPlayer() DS:94E2, whom the portrait
+    // seg2:2E38, the name plate 3708 and PLINFO seg5:607B show (Notice::candidate; seg8:1624
+    // redraws them at 16CB-16D7 before an event's message).
     int turnPlayer() const;
+    int shownPlayer() const;
     // Event places (seg8 handlers): zoom in (seg6:2E54(2)), centre on the cell and
     // restore zoom and origin afterwards (seg8:1E17 ff.). `focus` < 0 ends it.
     void eventFocus(int cellX, int cellY);

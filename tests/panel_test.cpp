@@ -50,6 +50,9 @@ int main() {
     CHECK(pi.fieldKind == "Gewinn-Feld" && pi.fieldIcon == "BLAU");
     pi = playerInfo(game, b, towns, texts, 0);
     CHECK(pi.fieldKind == "London" && pi.fieldIcon.empty());
+    // A message of the player change shows its candidate (Notice::candidate, DS:94E2).
+    CHECK(playerInfo(game, b, towns, texts, 0, 1).money == formatMoney(game.cash(1)));
+    CHECK(playerInfo(game, b, towns, texts, 0, 1).money != playerInfo(game, b, towns, texts, 0).money);
 
     // Notices: the solo opponent (texts 961-963) and the yellow field card (4201-4214).
     {

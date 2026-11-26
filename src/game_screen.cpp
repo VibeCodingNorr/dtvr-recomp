@@ -177,6 +177,11 @@ int GameScreen::turnPlayer() const {
     return n && n->started >= 0 ? n->started : game_.currentPlayer();
 }
 
+int GameScreen::shownPlayer() const {
+    const Notice* n = messages_.open() ? messages_.front() : game_.peekNotice();
+    return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
+}
+
 void GameScreen::centreOnPlayer() {
     const int p = turnPlayer();
     centredTurn_ = p;
@@ -740,7 +745,7 @@ void GameScreen::drawMap() {
 void GameScreen::drawPortrait() {
     // PORTRAIT (seg2:2E38): bmp/<n>/P<status>/<letter>p.bmp, "pd" while the driver
     // carries Dr. Drago (seg2:2FCC); the window is the bitmap plus 16 (seg2:2EEC).
-    const int p = turnPlayer();
+    const int p = shownPlayer();
     const int status = game_.players()[size_t(p)].status;
     const bool drago = game_.drago().holder == p;
     const std::string name = std::string(1, kPortraitLetters[p]) + (drago ? "pd.bmp" : "p.bmp");
@@ -811,7 +816,7 @@ void GameScreen::drawPlayerInfo() {
     const ScreenRect panel = layout_.playerInfo();
     const SDL_Rect target = toSdl(panel);
     SDL_RenderCopy(renderer_, info, nullptr, &target);
-    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_);
+    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
     const int res = layout_.resolution();
     static constexpr int kItalic[3] = {24, 19, 16}, kRegular[3] = {18, 15, 12}; // seg5:622F
     auto slot = [&](int i) {

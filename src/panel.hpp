@@ -37,8 +37,9 @@ std::string formatNotice(const std::string& pattern, const Notice& notice, const
 // `texts` are the language strings (id -> UTF-8). `labelField` is the field of DS:B632
 // (slots 6 and 7), -1 when empty: the drive sets it to each field a vehicle reaches
 // (seg2:20CF -> seg2:5AA8) and clears it when the vehicle leaves its field (seg2:1F36);
-// nothing else writes it, so a player change keeps it.
+// nothing else writes it, so a player change keeps it. `player` < 0: the current player
+// (DS:94E2; a message of the player change shows its candidate, Notice::candidate).
 PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
-                      const std::map<int, std::string>& texts, int labelField);
+                      const std::map<int, std::string>& texts, int labelField, int player = -1);
 
 } // namespace dtvr

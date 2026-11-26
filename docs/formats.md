@@ -468,13 +468,21 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   window's autosave and turn counter (`Game::turnSerial`) still change once, for the
   final player (seg2:0837 runs after the loop). Presentation: messages emitted inside
   the change carry `Notice::candidate` (DS:94E2) and `Notice::started` (the player of the
-  last seg2:0407); while such a message is open the portrait, the hand stack and the
-  centring follow `started` (`GameScreen::turnPlayer`), and the computer's auto close
-  of the message (seg6:0FB4 → seg2:5C02) asks about `candidate`. An event message of
-  the final player therefore shows the previous player's portrait, as seg8:1624 runs
-  before his seg2:0407. Not modelled: the zoom DS:9C70 of a sleeper (the view keeps the
-  current player's zoom) and Dr. Drago's form-change drive (seg2:9804), which rally.exe
-  waits for inside the turn start, plays in the window after the change.
+  last seg2:0407). While such a message is open the hand stack (seg3:0EE8 at 047D) and
+  the centring (seg2:3216 at 044E) follow `started` (`GameScreen::turnPlayer`); the
+  portrait, the name plate and PLINFO follow `candidate` (`GameScreen::shownPlayer`):
+  the portrait window seg2:2E38 paints DS:94E2 (2E60 on WM_CREATE, 2F12 / 2F59 / 2F8C on
+  WM_PAINT via seg2:2D43), and seg8:1624 itself redraws seg2:2D8D / 3708 / seg5:607B(-1)
+  after the event dice (16C6 seg8:1B91, then 16CB / 16D0 / 16D7) before the handler
+  (seg8:180B). An event message of the final player so shows his portrait while the map
+  still centres on the previous player. The computer's auto close of the message
+  (seg6:0FB4 → seg2:5C02) asks about `candidate`. Not modelled: the zoom DS:9C70 of a
+  sleeper (the view keeps the current player's zoom), Dr. Drago's form-change drive
+  (seg2:9804), which rally.exe waits for inside the turn start and the window plays
+  after the change, and the restart of the ambient animations by seg2:05A8 at a
+  sleeper's turn start, whose draws (seg8:8277 / 82DA) use the game generator in
+  rally.exe (presentation timing, not reproduced, as at the Tschüss redraw seg2:05A8 →
+  seg8:7F7D; `src/ambient.hpp`).
 - **Start**: seg2:0000 takes the first kind-6 field whose town name equals DS:1A00
   `LONDON` (`_fstricmp`, seg10:22CA folds A–Z) as origin DS:A10B and destination
   DS:A10D.
