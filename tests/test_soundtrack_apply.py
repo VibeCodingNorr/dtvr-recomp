@@ -105,6 +105,36 @@ class ApplyTests(unittest.TestCase):
             load_pack(target)
         self.assertFalse(list(target.glob(".pack-*")))  # no temporary file left
 
+    def test_manifest_guard(self):
+        render = self.packs / "rendered-gm"
+        # A pack.json changed by hand (Ogg files intact) is not blessed into the manifest.
+        edited = json.loads((render / "pack.json").read_text())
+        edited["name"] = "Edited by hand"
+        (render / "pack.json").write_text(json.dumps(edited))
+        before_pack, before_manifest = (render / "pack.json").read_text(), self.manifest.read_text()
+        with self.assertRaises(ValueError):
+            apply_pack(render)
+        self.assertEqual((render / "pack.json").read_text(), before_pack)
+        self.assertEqual(self.manifest.read_text(), before_manifest)
+        self.assertEqual(soundtrack_levels.main(["--apply", str(render)]), 1)
+
+    def test_interrupted_run_recovers(self):
+        render = self.packs / "rendered-gm"
+        original = (render / "pack.json").read_text()
+        apply_pack(render)
+        written = (render / "pack.json").read_text()
+        # Stopped after the manifest, before pack.json: the manifest holds the new hash.
+        (render / "pack.json").write_text(original)
+        self.assertEqual(json.loads(self.manifest.read_text())["files"]["data/music/packs/rendered-gm/pack.json"],
+                         hashlib.sha256(written.encode()).hexdigest())
+        apply_pack(render)
+        self.assertEqual((render / "pack.json").read_text(), written)
+        # A completed run again: the manifest vouches for the current file.
+        apply_pack(render)
+        self.assertEqual((render / "pack.json").read_text(), written)
+        self.assertEqual(json.loads(self.manifest.read_text())["files"]["data/music/packs/rendered-gm/pack.json"],
+                         sha(render / "pack.json"))
+
     def test_command_line(self):
         self.assertEqual(soundtrack_levels.main(["--apply", str(self.packs)]), 0)
         self.assertIn("gain_db", json.loads((self.packs / "cd-hybrid/pack.json").read_text())["cues"]["g0"])

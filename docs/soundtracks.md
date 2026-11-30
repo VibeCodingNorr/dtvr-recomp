@@ -169,7 +169,15 @@ installer built included (`tools/installation_manifest.py` `files`; `soundtrack_
 only lists ids and directories), so a changed `pack.json` would fail
 `verify_installation` and block an update. The command therefore also writes the new
 hash of that `pack.json` into `manifest.json` when the manifest lists it (atomically,
-nothing else changes). Sets the manifest does not list (added by hand) are local files
+nothing else changes) — but only while the manifest vouches for the file it replaces:
+the recorded hash must equal the current `pack.json` (the installer's file, or one this
+command wrote and recorded) or already equal the new text. Otherwise `pack.json` was
+changed by hand (or the installation is damaged) and the set is left alone with a
+message; reinstalling or updating the installation restores a consistent state. The
+manifest is written before `pack.json`, so an interrupted run leaves the manifest
+holding the new hash and the old file; the measurement is deterministic, so running
+the command again produces that same text and completes. (If FFmpeg was updated in
+between and measures differently, the run is refused like a hand edit.) Sets the manifest does not list (added by hand) are local files
 that an update keeps as they are. Tests: `tests/test_soundtrack_apply.py`.
 
 On the German sets of a test installation (copies) it wrote: rendered-gm +8.92 dB
