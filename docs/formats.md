@@ -959,6 +959,14 @@ window; *round 141* adds the form change's drive and Hau ab.
 - **Hau ab** seg2:B4E3: route from the old to the new holder's field, the music
   F3 (DS:3DEB), DS:9CFC = the target, DS:9CFE = 1, DS:9566 = 2; the same wait
   (seg2:B55E), then seg1:2889.
+- **Messages after a travel** (round sleeper-drago-wait): the form change waits inside
+  the turn start (seg2:B454) and Hau ab before nextPlayer (seg2:B55E, the card handler
+  seg3:3F31 → 3F39), so whatever these make afterwards comes after his travel: a
+  sleeper's sit-out message (seg2:089D → 09B3 / 0A0D after seg2:07F4 / 0801), the next
+  player's events and turn start. The recomp's game runs on at once; the game records
+  the first notice after the last form change / Hau ab (`Game::dragoFormChangeNotice`,
+  `dragoHandOverNotice`) and the window holds notices from there while that travel is
+  due or running (`StopSequences`, src/stop_order.hpp; tests/stop_order_test.cpp).
 - **Trail clear** (round drago-downgrade): seg2:4CEB writes 0xFFFF into all 1000 words
   (seg2:4CFF–4D21) before it resets DS:28 / 2A / 26. seg2:4EE7 (the loop cut at every
   step) advances DS:2A and compares the word there with the oldest field (seg2:4F40–4F4D)

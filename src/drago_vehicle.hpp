@@ -102,6 +102,7 @@ public:
     bool startHandOver(int fromField, const DragoContext& ctx);
     // DS:9CFE: travelling; the game waits until it ends (DS:96A0 = 1).
     bool travelling() const { return travel_ != Travel::None; }
+    bool handingOver() const { return travel_ == Travel::HandOver; }
 
     // One pass of seg2:9F61 and the height of the car's hop (seg2:AF38).
     void movePass(const DragoContext& ctx);

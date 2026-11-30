@@ -56,6 +56,24 @@ int main() {
         s.finishDue = false;
         CHECK(noticeLimit(s) == 9 && !stopSequencesDone(s));
     }
+    // Dr. Drago's travels (seg2:B454 form change, seg2:B55E Hau ab) hold the notices made
+    // after them, e.g. a sleeper's message after his turn start; earlier ones still show.
+    // They do not hold the windows that follow a stop.
+    {
+        StopSequences s;
+        s.dragoFormChangeNotice = 4;
+        CHECK(noticeLimit(s) == INT_MAX); // no travel due: the old mark holds nothing
+        s.dragoFormChangeDue = true;
+        CHECK(noticeLimit(s) == 4 && stopSequencesDone(s));
+        s.dragoHandOverDue = true;
+        s.dragoHandOverNotice = 2;
+        CHECK(noticeLimit(s) == 2);
+        s.dragoFormChangeDue = false;
+        s.dragoHandOverNotice = 6;
+        s.announcementDue = true;
+        s.announceNotice = 5;
+        CHECK(noticeLimit(s) == 5);
+    }
     // The finish waits for the vehicle and the messages before the arrival.
     {
         ModalState m;
