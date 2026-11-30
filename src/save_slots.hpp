@@ -77,8 +77,24 @@ public:
     // loading reports those). Reads only the beginning of the file.
     std::string foreignSlot(int slot) const;
     std::string foreignAuto() const;
-    // "Spiel fortsetzen" is offered (not grayed) only for an autosave of this edition.
     bool hasOwnAuto() const { return hasAuto() && foreignAuto().empty(); }
+    // Recomp (user decision 2026-11-26; docs/save-format.md "Continue"): "Spiel fortsetzen"
+    // loads the newest save of this edition's directory, the autosave or any slot, where
+    // rally.exe loads only the autosave (seg4:060E -> seg8:A8DF: `%s\as.dat`, DS:7EDF).
+    // Candidates are the files whose edition record names this edition (another edition's
+    // file or an unreadable / malformed header is left out), newest first by the file's
+    // modification time (the format records no time; writeSaveFile renames a complete file
+    // into place, so it is the time of the save). Equal times: the autosave, then the lower slot.
+    struct Candidate {
+        int slot = -1; // -1 the autosave
+        std::filesystem::file_time_type written{};
+    };
+    std::vector<Candidate> continueCandidates() const;
+    // "Spiel fortsetzen" is offered (not grayed) while there is a candidate.
+    bool hasContinue() const { return !continueCandidates().empty(); }
+    // Loads the newest candidate; one the codec refuses is skipped for the next newest,
+    // its reason kept in `error`. `loaded` gets the slot loaded (-1 the autosave).
+    bool loadNewest(Game& game, std::string& error, int* loaded = nullptr) const;
     Edition edition() const { return edition_; }
     const std::filesystem::path& directory() const { return directory_; }
 

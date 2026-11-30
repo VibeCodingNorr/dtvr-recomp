@@ -311,8 +311,9 @@ void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
     // seg8:0DE7: "Spiel fortsetzen" (position 1) is grayed without an autosave: profile
     // Save/AS (DS:1864 / DS:1861, seg5:22C0) 0 -> seg6:156D, EnableMenuItem(MAIN, 1,
     // MF_BYPOSITION | MF_GRAYED = 0x401) at seg6:159F; else seg6:15BC enables it. Recomp
-    // (round E3): an autosave of another edition counts as none (docs/save-format.md).
-    if (menu_.isOpen() && !screen_.saveSlots().hasOwnAuto()) {
+    // (user decision 2026-11-26): enabled while this edition has any save, the autosave
+    // or a slot, since Continue loads the newest of them (docs/save-format.md "Continue").
+    if (menu_.isOpen() && !screen_.saveSlots().hasContinue()) {
         std::vector<NeMenuItem> items;
         try { items = readNeMenu(language_, "MAIN"); } catch (const std::exception&) {}
         if (items.size() > 1) items[1].flags |= 0x01;
@@ -378,13 +379,17 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         break;
     }
     case 1021: screen_.saveDialog().open(false); break;       // Spiel laden: seg8:B157(0)
-    case 1022: {                                             // Spiel fortsetzen: seg8:A8DF(0), as.dat
+    case 1022: { // Spiel fortsetzen: seg8:A8DF(0) loads as.dat; recomp: the newest save
         std::string error;
-        if (screen_.saveSlots().loadAuto(play_.game(), error)) startGame();
-        else {
+        int loaded = -1;
+        if (screen_.saveSlots().loadNewest(play_.game(), error, &loaded)) {
+            if (!error.empty()) std::cerr << "Fortsetzen: uebersprungen: " << error << "\n";
+            std::cerr << "Fortsetzen: " << (loaded < 0 ? std::string("Autosave") : "Spielstand " + std::to_string(loaded + 1))
+                      << "\n";
+            startGame();
+        } else {
             std::cerr << "Fortsetzen: " << error << "\n";
             openTitle();
-            foreignSaveNotice(screen_.saveSlots().foreignAuto());
         }
         break;
     }

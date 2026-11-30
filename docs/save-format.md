@@ -88,8 +88,9 @@ layout is kept):
   `Save` / `AS` (DS:1864 / DS:1861) through seg5:22C0 and, for 0, calls seg6:156D,
   which sends message 0x7E9 for the menu and calls `EnableMenuItem(menu, 1,
   MF_BYPOSITION | MF_GRAYED = 0x401)` at seg6:159F (seg6:15BC enables it otherwise).
-  The rebuild greys the same item (menu flag 0x01, colour 0x43) when `as.sav` is
-  absent or belongs to another edition (`SaveSlots::hasOwnAuto`).
+  The rebuild greys the same item (menu flag 0x01, colour 0x43) when the edition's
+  directory holds no save of this edition at all, autosave or slot
+  (`SaveSlots::hasContinue`; see "Continue" below). Foreign files never count.
 - In the save dialog a foreign slot's description gets the other edition's mark
   (`[US] ` or `[DE] `, `EditionProfile::tag`) and is drawn in the grayed colour 0x43
   unless it is the chosen slot (white as every chosen slot).
@@ -164,5 +165,36 @@ next start tries again (stderr says so). A file of `saves` that cannot be read (
 edition is unknown) is skipped with a note on stderr and is not retried later, so an
 unreadable file never blocks the copy of the readable ones; the user can copy it by
 hand once it is readable. An inaccessible `saves` directory counts as empty (no
-exception, Continue grayed, slots shown as unused).
+exception, Continue grayed, slots shown as unused). The copy keeps every file's
+modification time, which Continue compares (below).
 Saves are user data: the installer neither hashes nor manages them.
+
+## Continue
+
+rally.exe: the title menu's "Spiel fortsetzen" (WM_COMMAND 1022, seg4:0B76; handler from seg4:05E4)
+calls seg8:A8DF(0) at seg4:060E, which formats `%s\as.dat` (DS:7EDF) with the save
+directory (DS:7E / 80) and loads that file through seg8:AC9A. It loads only the
+autosave, which seg8:A870 writes at each turn start while a human plays (seg2:0837);
+the slots are never considered. So after saving into a slot and quitting before the
+next turn start, or after loading an older slot, the original continues from the
+autosave rather than from the save written last.
+
+Recomp deviation (user decision 2026-11-26): Continue always loads the most recent
+save of the running edition, the newest of `as.sav` and `slot0.sav`–`slot8.sav` in
+the edition's own directory (`SaveSlots::continueCandidates` / `loadNewest`):
+
+- Candidates are the files whose edition record names the running edition
+  (`SaveCodec::editionOf` on the file's start: formats 1–7 count as German). Another
+  edition's file, a file with an unreadable or malformed header and the other
+  edition's directory are never considered.
+- "Newest" is the file's modification time. The format records no time of its own:
+  adding one would change the layout (`kSaveFormat`) and make `SaveCodec::encode`
+  depend on the clock, while `writeSaveFile` replaces a save only by renaming a
+  completely written file, so its modification time is the time of the save. The
+  edition copy keeps the times. Not covered: a file copied or touched by hand gets
+  the time of that action.
+- Equal times: the autosave first, then the lower slot.
+- A candidate the codec refuses (damaged body, newer rules revision, other data) is
+  skipped for the next newest; the reasons go to stderr. Without any loadable
+  candidate the title stays and the running state is unchanged.
+- The menu item is grayed only while there is no candidate (see Editions).
