@@ -245,9 +245,11 @@ private:
     static constexpr const char* kDragoFiles[3] = {"f_bike.sbs", "f_car.sbs", "f_blimp.sbs"};
     SDL_Texture* art(const std::filesystem::path& relative); // cached, nullptr if missing
     SDL_Texture* sprite(const std::string& name);            // SBS frame by name (any loaded file)
-    // seg3:2517: the 0x60 x 0x60 world pixels from (player - 0x28) for the Nägel compass.
-    SDL_Texture* compassTexture();
+    // seg3:2517: the 0x60 x 0x60 pixels of the map DIB from (player - 0x28) for the Nägel
+    // compass, taken once when the window opens (src/game_screen_map.cpp).
+    void captureCompass(const SDL_Rect& source, SDL_Point origin);
     Texture compass_{nullptr, SDL_DestroyTexture};
+    bool compassCaptured_ = false;
     // [Setup] Animations: the ambient map animations (seg8:83A0 from seg2:1C37), on a
     // copy of the map with their own random numbers; cells are redrawn into world_.
     void tickAmbient(bool views);
@@ -272,6 +274,9 @@ private:
     void loadSprites(const std::filesystem::path& relative) { loadSprites(relative, sprites_); }
     SDL_Texture* find(SpriteSet& set, const std::string& name);
     void drawMap();
+    // The sprites of the map DIB over the world: vehicles, Dr. Drago, route arrows and the
+    // event record, `target` being the view's world area at (origin) scaled by z.
+    void drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z);
     void drawPortrait();
     void drawHandStack(); // seg3:0EE8: the hand under the portrait while the card window is closed
     SDL_Rect portraitWindow_{}; // the PORTRAIT window of the last drawPortrait
