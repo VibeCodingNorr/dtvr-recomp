@@ -39,7 +39,7 @@ int RisikoView::buttonAt(int x, int y) const {
     return 0;
 }
 
-void RisikoView::draw(int light, Uint32 now) {
+void RisikoView::draw(int light, Uint32 now, int pressed) {
     load();
     const int wx = (layout_.width - kWindowW) / 2, wy = (layout_.height - kWindowH) / 2;
     const SDL_Rect window{wx, wy, kWindowW, kWindowH};
@@ -50,10 +50,9 @@ void RisikoView::draw(int light, Uint32 now) {
     const char* name = light == 0 ? "R-LIGHT0" : light == 2 ? "R-LIGHT2" : light == 3 ? "R-LIGHT3"
                      : light == 4 ? "R-LIGHT4" : "R-NORMAL"; // seg7:6E54
     if (const auto it = frames_.find(name); it != frames_.end()) SDL_RenderCopy(renderer_, it->second.get(), nullptr, &f);
-    if (pressed_ && SDL_TICKS_PASSED(now, pressedUntil_)) pressed_ = 0;
     const auto button = frames_.find("R-BUTTON");
-    if (!pressed_ || button == frames_.end()) return;
-    const SDL_Rect src = pressed_ == 1 ? SDL_Rect{0, kButtonTop, kSplitX, kFrameH - kButtonTop}
+    if (!pressed || button == frames_.end()) return;
+    const SDL_Rect src = pressed == 1 ? SDL_Rect{0, kButtonTop, kSplitX, kFrameH - kButtonTop}
                                        : SDL_Rect{kSplitX, kButtonTop, kFrameW - kSplitX, kFrameH - kButtonTop};
     const SDL_Rect dst{f.x + src.x, f.y + src.y, src.w, src.h};
     SDL_RenderCopy(renderer_, button->second.get(), &src, &dst);

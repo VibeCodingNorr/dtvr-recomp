@@ -1623,10 +1623,10 @@ showed that the array holds exactly that whenever the computer's code runs (see
   (seg7:685D): the light DS:9C92 starts lit (= L), the first pause is
   (400 − 75L) / 10 units of seg6:0CDF(10), then a tick counter starts at
   rand() % 2 and every (475 − 75L) / 10 units the light toggles between L and 0.
-  A press (DS:A29E; any key but Escape, or the left button area) while lit sets
+  A press (DS:A29E; Return, Space or C, or the left button area) while lit sets
   the steps through seg2:7F14 to L · steps / (L − 1) (×2, then ×1.5, ×4/3: four
   times the spin after level 4, text 41003) and moves to the next level; a press
-  while dark gives 0 (text 41002). Escape or the right button area (DS:A0EE)
+  while dark gives 0 (text 41002). Escape, Backspace or S, or the right button area (DS:A0EE)
   stops and keeps the steps (text 41001). Afterwards seg7:6BB9: 0 steps →
   nextPlayer, otherwise the move starts (seg2:61B7). Computers press once the
   counter exceeds 7: when rand() % 100 < 25 (even in the dark) or while lit
@@ -1650,9 +1650,21 @@ showed that the array holds exactly that whenever the computer's code runs (see
   before the steps are scored and the next level starts or the result text
   follows; computers press through the same window input (SendMessage,
   seg7:6957). Rebuilt: `RisikoView::blink`, `PlayView::holdRisiko` and the
-  window holding back the press's messages for those 2.4 s. **Assumption:** a
-  human's STOP shows its pressed button for 150 ms; click coordinates relative to
-  the frame.
+  window holding back the press's messages for those 2.4 s.
+  *Round risiko-stop:* WM_KEYDOWN (seg7:6C0D, switch 6C3A) knows only 0x0D, 0x20 and
+  0x43 (C) for CHANCE and 0x1B, 0x08 and 0x53 (S) for STOP; other keys do nothing
+  (the rebuild pressed CHANCE with any key). WM_LBUTTONDOWN (seg7:6C71) takes lParam,
+  the client position, which is the frame's (it fills the client area). The flags
+  stay set until the next level (seg7:6874). After a STOP the loop repaints the
+  window (seg7:69B9, STOP pressed, the light DS:9C92 of that moment) and shows text
+  41001 (seg7:69DE → seg6:51EA, modal) before DestroyWindow (seg7:6A35); likewise
+  41002 (seg7:6B26 → 6B32) and 41003 (seg7:6B95 → 6BA1) after the blink with CHANCE
+  pressed and the light it met. So the window stays behind its result text: rebuilt
+  with `RisikoView::drawResult` while the message window shows 41001–41003 (the
+  pressed STOP was shown 150 ms before and the window vanished at once).
+  **Not modelled:** a STOP is noticed only when the current wait of the light loop
+  ends (seg7:6984–69B6 → 68C5), at most (475 − 75L) / 10 units of seg6:0CDF; the
+  rebuild shows the text at once.
   *Round 64 (texts and sounds):* a press plays sound 0x17 on channel 2 in the
   dark and 0x18 while lit (seg7:6A46); stop shows text 41001 (seg7:69DE), a press
   in the dark 41002 (seg7:6AE3) and the win after level 4 text 41003 (seg7:6B52),
