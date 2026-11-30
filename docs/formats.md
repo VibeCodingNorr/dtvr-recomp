@@ -2597,11 +2597,16 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   header ignores clicks; a row click selects and acts only with a tab (seg1:6037).
   A purchase or sale that succeeds sends VK_DOWN to the dialog (seg1:55A5 / 5646),
   so the selection moves on. DS:3FB8 = 3 marks the forced sale (Statistik).
-  **Assumptions:** the card
-  modes Abkaufen / Kredit use the checks of the economy. Scrolling follows
-  seg1:494F: past the eighth visible row the selection moves to the top (at most
-  to count − 7), above the top the list goes back by seven; a tab selects the
-  first visible row (seg1:543E / 5475).
+  *Traced (round estates-scroll, replaces two assumptions):* the card
+  modes Abkaufen / Kredit act through the purchase seg1:7DC5 (table "Purchase" above:
+  seg1:8097 / 806C → 8176 for Abkaufen, seg1:8192 / 828B for Kredit), rebuilt in
+  `Economy::buy`. Scrolling seg1:494F (DS:8C4C top row, DS:3FBE selection, DS:3FC4
+  count): when top + 8 ≤ selection (4963–496D) the top becomes min(selection,
+  count − 7) (4971–4982); when top > selection (498D–4994) it becomes
+  max(0, selection − 7) (4998–49A8); both repaint the list (seg1:60D6), otherwise only
+  the old and new rows are repainted (seg1:6119, 49B3–49C3). A tab (Kaufen seg1:543E,
+  Verkaufen 5475) sets DS:3FBE to the top row DS:8C4C. Rebuilt in
+  `EstatesView::keepVisible` / `selectTab`, which match.
 
 ### Zoom (round 38)
 
