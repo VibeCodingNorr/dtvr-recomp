@@ -135,12 +135,47 @@ release copies stay 1:1.
   are not measured at run time: that would decode every cue (about 30 minutes of
   audio) on each start or need a cache next to the installation, whose files the
   manifest verifies. Building the sets again (the installer renders them on every
-  install or update) adds the gains.
+  install or update) adds the gains, and so does the command below.
 - **Playback:** `MusicTrack::gainDb` from the catalog (src/music_catalog.cpp) is
   applied in `MusicStream::render` with the music level (`[Audio] MusicVolume`);
   the factor is computed when a cue is loaded, the audio callback only multiplies
   and keeps the sample range. Music stays presentation only; no random number is
   involved.
+
+### Adding the levels to an existing installation
+
+Sets built before this round (an installation, or a `data` directory used with
+`--data`) get their levels in place without rendering anything again:
+
+```sh
+python3 tools/soundtrack_levels.py --apply /path/to/installation/data/music/packs
+```
+
+A single set (`.../packs/cd-hybrid`) works too. The command (`tools/soundtrack_apply.py`)
+measures every cue with FFmpeg (about 20 s for two sets) and writes `gain_db`,
+`loudness_lufs`, `true_peak_dbtp` and `levels` into `pack.json` through a temporary file
+and a rename; the Ogg files are not touched. It refuses a set whose `pack.json` fails
+validation (identity, all 25 cues as local files, their Ogg hashes, existing level
+fields) and leaves it unchanged. Renderings are done first; a cd-hybrid or
+release-ogg-hybrid set matches each recording to the rendering it names as its
+supplement when that rendering lies beside it with the same MIDI (or Ogg) hashes
+(`levels.matched_to`). Without it the set's rendered cues get the gain from the
+rendered background cue it holds (g2) and each recording is set to the reference
+−20 LUFS itself (`matched_to` null). Running it again measures again and writes the
+same values. The game reads the new levels at its next start.
+
+The installation manifest hashes every installed file, `pack.json` of the sets the
+installer built included (`tools/installation_manifest.py` `files`; `soundtrack_packs`
+only lists ids and directories), so a changed `pack.json` would fail
+`verify_installation` and block an update. The command therefore also writes the new
+hash of that `pack.json` into `manifest.json` when the manifest lists it (atomically,
+nothing else changes). Sets the manifest does not list (added by hand) are local files
+that an update keeps as they are. Tests: `tests/test_soundtrack_apply.py`.
+
+On the German sets of a test installation (copies) it wrote: rendered-gm +8.92 dB
+for every cue except the event cues (+6.6 to +7.4 dB, e2 +2.9 dB); cd-hybrid matched
+to rendered-gm (same MIDI, newer render): recordings g0 −3.68, g1 −5.38, g3 −7.38,
+g4 −10.58, g5 −15.38 dB, rendered cues as rendered-gm.
 
 Measured at the device (SDL disk audio, background g0 from a loaded game, effects
 off): before, cd-hybrid −18.3 dBFS RMS against rendered-gm −31.6 dBFS; with the

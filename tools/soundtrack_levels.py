@@ -14,6 +14,7 @@ in pack.json (per cue "gain_db") and applied while playing.
 """
 
 import math
+from pathlib import Path
 import re
 import subprocess
 
@@ -91,3 +92,38 @@ def validate_cue_level(entry):
             raise ValueError("Invalid soundtrack level")
     if not GAIN_LIMITS[0] <= entry["gain_db"] <= GAIN_LIMITS[1]:
         raise ValueError("Soundtrack gain out of range")
+
+
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(
+        description="Add measured playback gains to existing Ogg sound sets (pack.json only; "
+                    "docs/soundtracks.md \"Levels\").")
+    parser.add_argument("--apply", type=Path, nargs="+", required=True, metavar="PATH",
+                        help="a set (directory with pack.json) or a directory of sets, e.g. DATA/music/packs")
+    args = parser.parse_args(argv)
+    from soundtrack_apply import apply_pack, pack_roots
+    failed = False
+    for path in args.apply:
+        try:
+            roots = pack_roots(path)
+        except (OSError, ValueError) as error:
+            print(f"{path}: {error}")
+            failed = True
+            continue
+        for root in roots:
+            try:
+                catalog = apply_pack(root)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                print(f"{root.name}: nicht geändert: {error}")
+                failed = True
+                continue
+            matched = catalog["levels"].get("matched_to")
+            gains = ", ".join(f"{cue} {catalog['cues'][cue]['gain_db']:+.2f}" for cue in BACKGROUND)
+            print(f"{root.name}: Pegel eingetragen (Grundgain {catalog['levels']['render_gain_db']:+.2f} dB; {gains} dB"
+                  + (f"; Aufnahmen an {matched} angeglichen" if matched else "") + ")")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
