@@ -80,7 +80,13 @@ size_t idx(int dir) { return dir >= 0 && dir < 9 ? size_t(dir) : 0; }
 
 } // namespace
 
-void DragoTrail::clear() { head_ = tail_ = count_ = 0; }
+void DragoTrail::clear() {
+    // seg2:4CFF-4D21 fills all 1000 words with 0xFFFF before resetting DS:28 / 2A / 26.
+    // cutLoop (seg2:4F40-4F4D) compares the word at the head before it checks for the end,
+    // so a stale field left there from an earlier, longer trail would empty the trail.
+    buffer_.fill(-1);
+    head_ = tail_ = count_ = 0;
+}
 
 bool DragoTrail::push(int field) {
     if (!empty() && buffer_[size_t(head_ == 0 ? kSize - 1 : head_ - 1)] == field) return false;

@@ -31,7 +31,8 @@ struct DragoAnimation {
 class DragoTrail {
 public:
     static constexpr int kSize = 1000;
-    void clear();                       // seg2:4CEB
+    DragoTrail() { clear(); }
+    void clear();                       // seg2:4CEB: every word 0xFFFF, then empty
     bool push(int field);               // seg2:4D3F: not when it repeats the last one
     bool pop();                         // seg2:4D9F: drop the oldest
     int front() const;                  // the oldest entry (DS:2C[DS:2A])

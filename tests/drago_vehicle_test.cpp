@@ -145,6 +145,21 @@ int main() {
         while (h.travelling() && guard++ < 2000) h.movePass(there);
         CHECK(!h.travelling() && 20 * 16 - h.x() <= 0x30 && h.y() == 160);
     }
+    // seg2:4CEB clears every word to 0xFFFF: a field left over from a longer trail must not
+    // match in seg2:4EE7, which reads the word at the head before it checks for the end.
+    {
+        DragoTrail t;
+        for (int f = 100; f < 112; ++f) t.push(f); // words 0..11 = 100..111
+        t.clear();
+        t.push(102); // word 0
+        t.push(103); // word 1; word 2 held 102 before the clear
+        t.cutLoop();
+        CHECK(t.count() == 2 && t.front() == 102);
+        DragoTrail loop;
+        for (int f : {7, 8, 9, 7, 10}) loop.push(f);
+        loop.cutLoop(); // a real loop is still cut at the later copy of the oldest field
+        CHECK(loop.count() == 2 && loop.front() == 7);
+    }
     // One travel at a time (seg2:B55E / B454 wait for DS:96A0): a form change requested
     // while Hau ab drives him is refused, so it cannot replace the hand-over's route and
     // send him straight from the old holder across the map; it starts after the arrival.
