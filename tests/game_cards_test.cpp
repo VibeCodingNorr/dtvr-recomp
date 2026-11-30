@@ -92,7 +92,12 @@ int main() {
         CHECK(g->roll() && g->spinSerial() == spins + 2 && g->finishSpin());
         while (g->phase() == Game::Phase::Move) g->step(Direction::Right);
         g->takeNotices();
+        g->takeSounds();
         CHECK(g->endTurn() && g->currentPlayer() == 0 && g->phase() == Game::Phase::Roll);
+        // seg2:09F9: Schlaf01 once (seg1:2C9B(5, 0x14, 0), WaveMixPlay wLoops 0) on channel 5.
+        int snores = 0;
+        for (const SoundCue& c : g->takeSounds()) snores += c.sound == 20 ? (c.channel == 5 && c.loops == 0 ? 1 : 100) : 0;
+        CHECK(snores == 1);
         bool slept = false;
         for (const Notice& n : g->takeNotices()) slept |= n.text >= 1010 && n.text <= 1012; // random(2): 0..2
         CHECK(slept && !(g->players()[2].flags & 0x04));

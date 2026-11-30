@@ -3572,6 +3572,17 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (DS:A0F4), Wave on (DS:B5D0) and DS:954E; sound < 0x27, channel ≤ 7;
   WaveMixPlay with flags 5 (channel 7: 0) and the loop count (0xFFFF endless).
   seg1:317D flushes a channel (WaveMixFlushChannel).
+  *Sleep sounds (play-test check, 2026-11-30):* the sleeper's sit-out plays Schlaf01
+  (4.84 s) once: seg1:2C9B(5, 0x14, 0) at seg2:09F9, WaveMixPlay with wLoops 0 and
+  WMIX_CLEARQUEUE | WMIX_HIGHPRIORITY (seg1:2D08..2D17), before the modal message
+  (seg2:0A0D). Nothing stops channel 5: the only seg1:317D calls flush channel 3
+  (seg2:69EA, 7E74) and channel 7 (seg3:1A95, 1BBA, 1DF1, 2F49), and no other
+  seg1:2C9B plays sound 0x14. A computer's message closes after 2500 ms × the pause
+  factor (seg6:0FB4), a human's on a click, so the snoring runs on into the game in
+  rally.exe too. The Schlafen card's `Sab.wav` (9.63 s, seg1:2D40(7) at seg3:1B65)
+  stops with the film karte2 (9 frames × 71 ms, ten passes ≈ 6.4 s) at seg3:1BBA. The
+  rebuild matches both (sound(5, 20) once in `Game::announceSitOut`, `sound_.stop(7)` at
+  the film's end; tests/game_cards_test.cpp counts the one cue).
 - **Call sites** (about 100): menus (seg5:5486 / 5534 Plopp02 on a choice,
   5523 Zaehler2 on a grayed item, 5561 / 55D3 Taster01 on moving), dialogs in
   seg1 / seg3 / seg8 (Plopp02, Zaehler2, Taster01), the slot machine (seg2:78B1
