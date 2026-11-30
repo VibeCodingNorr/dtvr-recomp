@@ -822,6 +822,7 @@ void Game::beginTurn(int player) {
         // the form always differs, so it is always drawn.
         dragoStartSide_ = rng_.random(3);
         ++dragoFormChanges_;
+        dragoFormChangeNotice_ = nextNotice_; // seg2:B454 waits before the sit-out check
         messages_.push_back("Dr. Drago wechselt in Form " + std::to_string(drago_.form + 1));
     }
 }

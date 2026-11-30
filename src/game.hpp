@@ -400,6 +400,10 @@ public:
     // Hau ab (seg2:B4E3): its count and the old holder's field, where the route starts.
     int dragoHandOvers() const { return dragoHandOvers_; }
     int dragoHandOverFrom() const { return dragoHandOverFrom_; }
+    // The first notice made after the last form change / Hau ab: rally.exe waits for his
+    // travel (seg2:B454 / B55E) before anything that follows, e.g. a sleeper's message.
+    int dragoFormChangeNotice() const { return dragoFormChangeNotice_; }
+    int dragoHandOverNotice() const { return dragoHandOverNotice_; }
     bool eastOpen() const { return eastOpen_; }
     // A link exists and is not closed by a border barrier (for planners and the UI).
     bool linkOpen(int field, Direction d) const;
@@ -609,6 +613,7 @@ private:
     int dragoPlacements_ = 0;               // seg2:9C97 calls, see dragoPlacements()
     int dragoFormChanges_ = 0, dragoStartSide_ = 0;   // presentation only, not saved
     int dragoHandOvers_ = 0, dragoHandOverFrom_ = -1;
+    int dragoFormChangeNotice_ = 0, dragoHandOverNotice_ = 0; // presentation only
     void moveAfterSpin(int allowance);      // startMove now or after the window
     void spinAfterCard();                   // WM_COMMAND 0x2710 of a card (seg4:0A27)
     int spinSerial_ = 0;

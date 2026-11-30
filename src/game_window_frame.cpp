@@ -356,6 +356,10 @@ StopSequences GameWindow::stopSequences() {
     s.announcementDue = g.announceSerial() != announceSeen_ || (announceHeld_ && screen_.announcement().active());
     s.finishNotice = g.finishNotice();
     s.announceNotice = g.announceNotice();
+    s.dragoHandOverDue = screen_.dragoHandOverDue();
+    s.dragoHandOverNotice = g.dragoHandOverNotice();
+    s.dragoFormChangeDue = screen_.dragoFormChangeDue();
+    s.dragoFormChangeNotice = g.dragoFormChangeNotice();
     return s;
 }
 

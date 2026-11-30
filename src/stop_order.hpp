@@ -18,6 +18,10 @@ struct StopSequences {
     bool announcementDue = false; // Game::announceSerial not shown yet, or its window running
     int finishNotice = 0;         // Game::finishNotice: the reward's message and later ones
     int announceNotice = 0;       // Game::announceNotice: notices after the announcement
+    // Dr. Drago's travels: rally.exe waits for them (Hau ab seg2:B55E, the form change
+    // seg2:B454) before the code that follows makes its messages.
+    bool dragoHandOverDue = false, dragoFormChangeDue = false;
+    int dragoHandOverNotice = 0, dragoFormChangeNotice = 0;
 };
 
 // Notices numbered at or above the result wait for the sequence that precedes them.
@@ -25,6 +29,8 @@ inline int noticeLimit(const StopSequences& s) {
     int limit = INT_MAX;
     if (s.finishDue && s.finishNotice < limit) limit = s.finishNotice;
     if (s.announcementDue && s.announceNotice < limit) limit = s.announceNotice;
+    if (s.dragoHandOverDue && s.dragoHandOverNotice < limit) limit = s.dragoHandOverNotice;
+    if (s.dragoFormChangeDue && s.dragoFormChangeNotice < limit) limit = s.dragoFormChangeNotice;
     return limit;
 }
 

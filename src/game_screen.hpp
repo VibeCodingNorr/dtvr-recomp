@@ -206,6 +206,14 @@ public:
     // DS:9CFE, and a travel the window has still to start (a form change after a Hau ab).
     // While the stage announcement is due or shown, a new placement of Dr. Drago waits.
     void holdDragoPlacement(bool hold) { dragoPlacementHold_ = hold; }
+    // The travel still to come or running: Hau ab, or a form change.
+    bool dragoHandOverDue() const {
+        return dragoVehicle_.handingOver() || (dragoVehicle_.placed() && game_.dragoHandOvers() != dragoHandOversSeen_);
+    }
+    bool dragoFormChangeDue() const {
+        return (dragoVehicle_.travelling() && !dragoVehicle_.handingOver())
+               || (dragoVehicle_.placed() && game_.dragoFormChanges() != dragoFormChangesSeen_);
+    }
     bool dragoTravelling() const {
         return dragoVehicle_.travelling()
                || (dragoVehicle_.placed() && (game_.dragoFormChanges() != dragoFormChangesSeen_
