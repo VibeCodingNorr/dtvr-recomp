@@ -35,4 +35,25 @@ TilePoint surroundingsMove(TilePoint origin, int dx, int dy, const MapViewSize& 
 // Returns the clamped new origin; outside every strip the origin is unchanged.
 TilePoint surroundingsClick(TilePoint origin, int x, int y, const MapViewSize& view);
 
+// Umfeld's edge arrows, seg6:3A14(1): the route arrows' four slots DS:A074 + 13k (k = 0 up,
+// 1 right, 2 down, 3 left) are set when the origin moved one tile that way passes
+// seg6:2B19(0) (no clamp; seg6:3A50-3AE4), at world-pixel positions (seg6:3AE8-3B81;
+// viewport left / top DS:94DA / 94DC are 0): up ((w / 2) + (x + 1) * 16, y * 16 + 0x16),
+// right (x * 16 + w - 12, h / 2 + (y + 1) * 16), down ((w / 2) + (x + 1) * 16,
+// y * 16 + h - 12), left (x * 16 + 0x16, h / 2 + (y + 1) * 16), with the origin (x, y)
+// in tiles and w, h = DS:94DE / 94E0. Like every sprite list entry they are drawn at
+// (-16, -16) minus the origin (seg2:3EB0).
+struct SurroundingsArrows {
+    bool shown[4] = {false, false, false, false};
+    int x[4] = {0, 0, 0, 0}, y[4] = {0, 0, 0, 0};
+};
+SurroundingsArrows surroundingsArrows(TilePoint origin, const MapViewSize& view);
+// The loop seg6:3CE7 counts its passes from the last show (start, every move: seg6:3D06 /
+// 3D40, counter 0 at 3D80): at 12 it hides them (3D94), at 20 shows them again and
+// restarts (3DA6). A pass is seg6:0CDF(10) plus the idle pass seg2:1C37, which ends with
+// seg6:0CDF(20) (each waits until that many ms of TimerCount have passed since the
+// previous call), i.e. 30 ms while a game runs in the active window.
+constexpr int kSurroundingsPassMs = 30;
+bool surroundingsArrowsVisible(unsigned msSinceShown);
+
 } // namespace dtvr
