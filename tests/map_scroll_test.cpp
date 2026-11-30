@@ -88,6 +88,12 @@ int main() {
         CHECK(a.shown[0] && !a.shown[1] && !a.shown[2] && a.shown[3]);
         a = surroundingsArrows(TilePoint{228, 229}, view);
         CHECK(a.shown[1] && a.shown[2]);
+        // At the edge the target still differs before the clamp (the blink restarts there).
+        const TilePoint corner{0, 0};
+        const TilePoint up = surroundingsMoveTarget(corner, 0, -1, view);
+        CHECK(up.y == -surroundingsStep(view) && clampOrigin(up, view).y == 0);
+        CHECK(surroundingsClickTarget(corner, 0, 200, view).x == -surroundingsStep(view));
+        CHECK(surroundingsClickTarget(corner, 200, 200, view).x == 0); // no strip: no target
         // Blinking: shown for 12 passes of 30 ms, hidden for 8, then again.
         CHECK(surroundingsArrowsVisible(0) && surroundingsArrowsVisible(359));
         CHECK(!surroundingsArrowsVisible(360) && !surroundingsArrowsVisible(599));

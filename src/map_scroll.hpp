@@ -34,6 +34,12 @@ TilePoint surroundingsMove(TilePoint origin, int dx, int dy, const MapViewSize& 
 // matches sets the target from the origin (a point on two strips moves both axes).
 // Returns the clamped new origin; outside every strip the origin is unchanged.
 TilePoint surroundingsClick(TilePoint origin, int x, int y, const MapViewSize& view);
+// The same before the clamp: the target DS:96A2 / 96A4 the key or click wrote. The loop
+// seg6:3CF0 compares it, not the clamped origin, with the origin: a target that differs
+// hides, moves, clamps and shows the edge arrows and restarts their count (seg6:3D06 /
+// 3D1C / 3D2A / 3D40 / 3D80), even when the clamp gives the same origin back.
+TilePoint surroundingsMoveTarget(TilePoint origin, int dx, int dy, const MapViewSize& view);
+TilePoint surroundingsClickTarget(TilePoint origin, int x, int y, const MapViewSize& view);
 
 // Umfeld's edge arrows, seg6:3A14(1): the route arrows' four slots DS:A074 + 13k (k = 0 up,
 // 1 right, 2 down, 3 left) are set when the origin moved one tile that way passes

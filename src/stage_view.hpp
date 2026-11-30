@@ -8,6 +8,7 @@
 
 #include "window_border.hpp"
 
+#include "announce_light.hpp"
 #include "board.hpp"
 #include "sdl_assets.hpp"
 #include "sound.hpp"
@@ -28,8 +29,11 @@ public:
     void setSprites(SpriteLookup sprites) { borderSprites_ = std::move(sprites); }
     StageView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const int& canvasWidth, const int& canvasHeight,
               const Board& board, const std::vector<Town>& towns);
-    // mode 2 game start, 1 new stage, 3 last stage; variant 0-4 of Part01-04.
-    bool start(int mode, int variant, int destination, SoundPlayer* sound, Uint32 now);
+    // mode 2 game start, 1 new stage, 3 last stage; variant 0-4 of Part01-04. The light's
+    // rule (AnnouncementLight): DS:A10B / A10D when the announcement begins, the mask
+    // DS:A10F and the players (seg5:1E2C's occupied test); `players` must outlive the scene.
+    struct LightRule { int start = -1, reached = -1; uint16_t mask = 0; const std::vector<PlayerSlot>* players = nullptr; };
+    bool start(int mode, int variant, int destination, const LightRule& rule, SoundPlayer* sound, Uint32 now);
     bool active() const { return active_; }
     void setSubtitles(SubtitleView* subtitles) { subtitles_ = subtitles; }
     // seg7:3AC8: with subtitles on, seg6:160B(hwnd, 0, -22) lifts the centred window.
@@ -47,7 +51,6 @@ private:
     void enter(Stage stage, Uint32 now, bool skipPart03 = false);
     void voice(const std::string& name);
     bool voiceDone(Uint32 now, Uint32 minimum) const;
-    void jump();
     int passes(Uint32 now) const;
 
     SDL_Renderer* renderer_;
@@ -59,15 +62,13 @@ private:
     const std::vector<Town>& towns_;
     Texture background_{nullptr, SDL_DestroyTexture};
     std::map<std::string, Texture> frames_;
-    std::vector<int> candidates_; // kind-6 fields (seg5:1D70)
     SoundPlayer* sound_ = nullptr;
     SubtitleView* subtitles_ = nullptr;
     int mode_ = 1, variant_ = 0, destination_ = -1;
-    int light_ = -1;               // field under the light
-    int jumps_ = 0, wait_ = 0;     // DS [bp-6] / [bp-8] of seg7:3D35
+    AnnouncementLight light_;      // the jumping light (seg7:3CFA / 3D35..3E0C)
+    const std::vector<PlayerSlot>* players_ = nullptr;
     int lastPass_ = 0;
     std::vector<std::string> queue_; // voices of the final stage
-    unsigned seed_ = 1;
     bool active_ = false;
     bool skipped_ = false; // the voice of this stage was stopped by a key
     Stage stage_ = Stage::Intro;

@@ -416,7 +416,12 @@ void GameScreen::prepareSubtitles() {
 
 bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now) {
     prepareSubtitles();
-    return stage_.start(mode, variant, game_.destination(), sound_, now);
+    StageView::LightRule rule;
+    rule.start = game_.announceLightStart();
+    rule.reached = game_.announceLightReached();
+    rule.mask = game_.routeMaskForDisplay();
+    rule.players = &game_.players();
+    return stage_.start(mode, variant, game_.destination(), rule, sound_, now);
 }
 
 bool GameScreen::startBalance(Uint32 now, BalanceView::Commands commands) {
@@ -465,11 +470,13 @@ void GameScreen::startSurroundings() {
     surroundShownAt_ = SDL_GetTicks(); // seg6:3CDF: seg6:3A14(1)
 }
 
-void GameScreen::moveSurroundings(TilePoint to) {
-    // seg6:3CF0: a target that differs from the origin hides the edge arrows (3D06), moves
-    // (3D1C), shows them again (3D40) and restarts the blink count (3D80).
-    if (to.x == surroundOrigin_.x && to.y == surroundOrigin_.y) return;
-    surroundOrigin_ = SDL_Point{to.x, to.y};
+void GameScreen::moveSurroundings(TilePoint target) {
+    // seg6:3CF0: a target that differs from the origin (before the clamp) hides the edge
+    // arrows (3D06), moves (3D1C), clamps (3D2A), shows them again (3D40) and restarts the
+    // blink count (3D80), also when the clamp leaves the origin where it was.
+    if (target.x == surroundOrigin_.x && target.y == surroundOrigin_.y) return;
+    const TilePoint o = clampOrigin(target, viewSize());
+    surroundOrigin_ = SDL_Point{o.x, o.y};
     surroundShownAt_ = SDL_GetTicks();
 }
 
@@ -480,8 +487,7 @@ bool GameScreen::handleSurroundings(const SDL_Event& event) {
     // WM_MOUSEMOVE, button-up or timer case; the loop seg6:3CE7 reads no cursor.
     const MapViewSize view = viewSize(); // seg6:2EE9: halved with zoom
     auto move = [&](int dx, int dy) {
-        const TilePoint o = surroundingsMove(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, dx, dy, view);
-        moveSurroundings(o);
+        moveSurroundings(surroundingsMoveTarget(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, dx, dy, view));
     };
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
         surroundings_ = false; // WM_RBUTTONDOWN seg6:176E: clears DS:169C (seg6:1777)
@@ -493,7 +499,7 @@ bool GameScreen::handleSurroundings(const SDL_Event& event) {
         const int x = event.button.x - layout_.mapClient().x, y = event.button.y - layout_.mapClient().y;
         if (x >= 0 && y >= 0) { // captured clicks left / above the client fail every strip test
             const int z = zoomFactor();
-            moveSurroundings(surroundingsClick(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, x / z, y / z, view));
+            moveSurroundings(surroundingsClickTarget(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, x / z, y / z, view));
         }
         return true;
     }
