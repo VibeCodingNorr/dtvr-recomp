@@ -317,6 +317,12 @@ std::array<int, 4> GameWindow::turnState() {
     return std::array<int, 4>{p, int(g.phase()), g.spinSerial(), p >= 0 ? g.handCount(p) : 0};
 }
 
+bool GameWindow::computerTurnMenuDue() {
+    const Game& g = play_.game();
+    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())
+           && !g.computerTurnRunning() && !g.spinPending();
+}
+
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
     return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer());

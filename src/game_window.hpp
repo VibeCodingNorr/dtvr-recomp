@@ -78,6 +78,8 @@ private:
     void openMenu(const std::string& name);
     std::array<int, 4> turnState();
     bool turnMenuDue();
+    bool computerTurnMenuDue(); // a computer's turn start before its first command
+    int computerMenuTurn_ = -1, computerMenuFrame_ = 0; // ONFIELD shown at that computer turn
     void openTitle();
     void startGame(bool fresh = false);
     void askQuit(bool reopenMain);
