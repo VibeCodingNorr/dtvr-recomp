@@ -87,7 +87,36 @@ offset in the instruction is the real target.
   `bits + 0xBF00`, each next one 0x100 lower. For the bottom-up 16 × 3072 DIB
   this makes tile k = image rows 16k…16k+15 counted from the top; global index
   = file × 192 + k. The four directories differ from `map/0` in 118 (`map/1`),
-  159 (`map/2`) and 760 (`map/3`) tiles.
+  159 (`map/2`) and 760 (`map/3`) tiles. By their art `map/0` is spring
+  (blossoms), `map/1` summer, `map/2` autumn (coloured leaves) and `map/3` winter
+  (snow on roofs, bare trees); all 18 files of all four sets share one palette.
+  A new game clears DS:A0FE..A122 (seg4:0DEE–0DF5, seg10:1D24(DS:A0FE, 0, 0x25)),
+  so the month DS:A100 is 0 and seg4:0E59–0E5F loads `map/3`: January is winter.
+- **Season colours** (round "season-arrows") seg5:3CB6(y, month): the grass of every
+  tile set is drawn in the palette indices 0x33–0x38 (51–56; about 166,000 pixels per
+  set, the same indices in all four sets). rally.exe rewrites these six DAC entries
+  directly: season k = DS:143E[month] (twelve bytes `3,3,0,0,0,1,1,1,2,2,2,3`, the
+  same values as the stack table above), band t = y · 15 / (0x101 − ((DS:94E0 + 15)
+  >> 4)) (seg5:3CD2–3CEE; y the map origin row DS:9568, DS:94E0 the visible height,
+  so t = 0..14 from north to south), record DS:144A + (15k + t) · 8 holding the colour
+  pairs A (+0..+2) and B (+4..+6) in percent; entry 0x33 + i = (A · (6 − i) + B · i)
+  / 6 · m / 100 per channel (seg5:3D1F–3DD7), m = seg5:39D8, the largest value read
+  back from all 256 DAC entries (port 0x3C7 / 0x3C9; **assumed** 63, a 6-bit VGA
+  DAC); written by seg5:2FB4(0x33, 6, …) unless the main window is iconic
+  (seg5:3DDA). Season 3 band 0 is (84, 98, 95) → (42, 55, 53): pale cyan-white
+  snow; band 14 is (84, 81, 0) → (41, 33, 0) in every season; summer band 7 gives
+  entry 0x33 = (30, 37, 0) · 4 ≈ the files' own (123, 151, 0). Callers:
+  seg5:3C79 with Colorcycle (DS:B5DC ≠ 0) passes (DS:9568, DS:A100 % 12); it runs
+  from seg6:2BD9 (every redraw seg2:05A8(1), the Umfeld exit seg6:3E03, seg8:6C08 …),
+  the season change seg8:1694 and the reactivation seg4:0D06. With Colorcycle off
+  seg5:186A calls seg5:3CB6(0x46, 6) at every call (seg5:1932–1936).
+  **Rebuilt** in `src/season_palette.cpp` (tests/season_palette_test.cpp) and
+  `GameScreen::applySeasonGround`, which writes the six entries into the map's palette
+  at every frame from the drawn origin. **Differences:** the DAC also recoloured
+  sprites and windows using 0x33–0x38; here only the map changes, and it follows the
+  origin at every frame instead of at the redraws listed above. Before this round the
+  map showed the winter tiles of `map/3` with the files' summer greens (the reported
+  "Initialseason ist nicht Winter").
 - **Transparent blit**: seg5:4FC6 clips and computes DIB addresses (stride
   from width × bpp rounded to 32 bits, bottom-up), then calls seg9:0024. Segment
   9 switches its own descriptor to 32-bit code via DPMI `int 31h` AX=0Bh/0Ch
@@ -962,6 +991,45 @@ window; *round 141* adds the form change's drive and Hau ab.
   Not modelled: the panel and portrait already show the new player during the
   wipe; rally.exe calls seg2:2D8D / 3708 only in seg2:0407 after it (their exact
   repaint not traced in this round).
+
+### Route arrows (round "season-arrows")
+
+- **Show** seg2:482C: d = DS:22[DS:9592] (the distance of the field under the current
+  vehicle to the destination, see "Field distances"). d = 0 (on the destination)
+  sets all four slots (seg2:4850–48EA); otherwise slot k = 0..3 (up, right, down,
+  left) is set for each link field +2 + 2k ≠ 0xFFFF with DS:22[link] < d, unsigned
+  (seg2:48ED–49BF): every shorter way, not only the first. A slot is a 13-byte record
+  at DS:A074 + 13k (+0 state, +1 x, +3 y, +5 sprite handle); x = player +0x16 + 13,
+  y = +0x18 − +0x2E + 13 (seg2:4883–48D8), then seg2:49CB moves slot 0 by (0, −0x26),
+  1 by (+0x20, −6), 2 by (0, +0x1A), 3 by (−0x20, −6). There is no test for human or
+  computer.
+- **Draw** seg2:4AD8, called by the sprite pass seg2:4F7D after the vehicles seg2:16C1
+  and Dr. Drago seg2:AF38 (both orders, by his form DS:9CFD): state 1 enters sprite
+  `PR0`..`PR3` (names DS:1B2A..1B42) of `sbs/assorted.sbs` (looked up by seg6:406D)
+  into the sprite list DS:8D90 at the slot's position (seg2:3D9C); when all four are
+  set and Umfeld is off (DS:169C = 0) the names DS:1B4A..1B62 are used instead:
+  `PR2, PR3, PR0, PR1`, i.e. the arrows point at the vehicle (seg2:4B56–4B9D).
+  State 2 removes the entry (seg2:336D, seg6:470C) and clears the slot.
+- **Hide** seg2:4A7B (state 1 → 2): at the turn start (seg2:0485, followed by
+  DS:9AD0 = 0xFF and DS:9C74 = 1 at seg2:048A / 048F), at the departure from rest in
+  the drive seg2:1CB0 (seg2:1F4F, DS:9AD0 = 0 and not a view point) and before an
+  event moves the current vehicle (seg8:2212).
+- **When** seg2:482C runs: in the drive's stop path (seg2:2021) when DS:9AD0 ≠ 0 and
+  the vehicle is on a field (DS:9592 ≠ −1) — after the stop sounds, seg2:20FC; also
+  after a refused direction (seg2:1E61 → 2015 → 2021). Because seg2:048A sets
+  DS:9AD0 = 0xFF, the first pass of each turn takes this path on the start field, so
+  the arrows show before the roll too (also seen in the reference recording). Further
+  callers: seg8:2350 after that event and seg6:3DF9 when Umfeld closes. Passing a
+  field while a direction is held does not stop and shows nothing.
+- **Rebuilt** in `src/route_arrows.cpp` (tests/route_arrows_test.cpp) with
+  `Game::distanceTable` (DS:22) and `GameScreen::updateRouteArrows` /
+  `drawRouteArrows`: the set is computed when the current vehicle comes to rest on
+  its field or a new turn starts there, cleared while it drives, and drawn after the
+  vehicles and Dr. Drago at the vehicle's position plus the offsets, minus 16 like
+  every sprite list entry. **Assumptions:** the arrows are drawn above all other
+  sprites (the sprite list order of the free slots seg2:3D9C picks was not traced),
+  and a computer's vehicle shows them whenever the recomp lets it rest on a field
+  (how long rally.exe's computer rests between its posted keys was not traced).
 
 ### Events and Eastern Europe (round 11)
 
@@ -3572,7 +3640,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   these ten indices are the sea blues (about 6,500 pixels each per set, the
   neighbouring indices 0x9A–0x9F unused): the cycle makes the water ripple.
 - **Seasons** with Colorcycle = 0 seg5:1929 fixes the tile directory to 1, so the
-  map keeps the summer tiles ("Wellen und Jahreszeiten" switches both).
+  map keeps the summer tiles ("Wellen und Jahreszeiten" switches both), and the land
+  colours 0x33–0x38 stay at July's band for origin row 0x46 (seg5:1932, see "Season
+  colours" under the map format).
 - **Rebuilt** in `GameScreen::cyclePalette` / `drawMap`: the world stays an
   indexed surface whose entries 0x90–0x99 rotate every 50 ms; only the visible area
   is converted into a streaming texture each frame. **Not rebuilt:** the hardware

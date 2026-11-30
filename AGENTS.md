@@ -117,6 +117,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
   `src/sdl_assets.{hpp,cpp}`: BMP/world loading; `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
+  with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO)
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order) and
   `src/game_window_dialogs.cpp` (game dialogs);
@@ -146,7 +147,9 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/risiko_view.{hpp,cpp}`: the Risiko window; `src/window_border.{hpp,cpp}`: the wooden non-client border; `src/sb_button.{hpp,cpp}`: the SBBUTTON
   button group (focus, press, disabled, keys) of the button windows; `src/map_scroll.{hpp,cpp}`
   (no SDL): centring, clamping and edge scrolling of the map origin; `src/season_wipe.{hpp,cpp}`
-  (no SDL): the blind wipe of the map at a season change; `src/stop_order.{hpp,cpp}` (no SDL):
+  (no SDL): the blind wipe of the map at a season change; `src/season_palette.{hpp,cpp}` (no SDL):
+  the season colours of the land; `src/route_arrows.{hpp,cpp}` (no SDL): the route arrows
+  beside the resting vehicle; `src/stop_order.{hpp,cpp}` (no SDL):
   the order of the windows at a stop (finish, message, town dialog, announcement); `src/event_scenes.{hpp,cpp}`
   (no SDL): event animation table and timing; `src/mouse_control_view.{hpp,cpp}`: the MCTRL
   mouse steering cross; `src/controller.{hpp,cpp}`: game controllers as the original joystick with `src/pad_input.{hpp,cpp}` (no SDL calls) its key logic and the recomp pad layer, `src/pad_map.{hpp,cpp}` (no SDL) the pad button remapping ([Gamepad]) and `src/game_window_pad.cpp` its context in the game window; `src/flc.{hpp,cpp}` (no SDL): FLC film decoder;

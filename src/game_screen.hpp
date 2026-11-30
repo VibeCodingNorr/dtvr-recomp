@@ -17,6 +17,8 @@
 #include "play_view.hpp"
 #include "sdl_assets.hpp"
 #include "season_wipe.hpp"
+#include "season_palette.hpp"
+#include "route_arrows.hpp"
 #include "card_view.hpp"
 #include "card_shop_view.hpp"
 #include "select_player_view.hpp"
@@ -216,6 +218,7 @@ public:
     SpriteLookup spriteLookup() { return [this](const std::string& name) { return sprite(name); }; }
 
 private:
+    static constexpr char kPortraitLetters[8] = {'D', 'F', 'E', 'M', 'U', 'J', 'I', 'V'}; // seg2:2D43
     SDL_Texture* art(const std::filesystem::path& relative); // cached, nullptr if missing
     SDL_Texture* sprite(const std::string& name);            // SBS frame by name (any loaded file)
     // seg3:2517: the 0x60 x 0x60 world pixels from (player - 0x28) for the Nägel compass.
@@ -267,6 +270,10 @@ private:
     Surface viewRgb_{nullptr, SDL_FreeSurface};    // the visible world area, converted
     Texture viewTexture_{nullptr, SDL_DestroyTexture};
     void cyclePalette(bool on);
+    // seg5:3CB6: the six season colours 0x33..0x38 of the land, last written.
+    std::array<SeasonRgb, SeasonGround::kCount> ground_{};
+    bool groundSet_ = false;
+    void applySeasonGround(SDL_Point origin);
     SlotView slot_;
     MessageView messages_;
     MenuView menu_;
@@ -315,6 +322,12 @@ private:
     std::array<VehicleAnimation, kPlayerSlots> anim_{}; // animation +0x20 and its frame +0x2C
     std::array<bool, kPlayerSlots> airSet_{};
     std::array<bool, kPlayerSlots> stepPending_{};  // a step began, its first tick is still due
+    // seg2:482C / 4A7B: the route arrows of the current vehicle, set when it comes to
+    // rest on a field (or a new turn starts there) and cleared when it drives off.
+    RouteArrows routeArrows_;
+    int arrowsPlayer_ = -1, arrowsField_ = -1, arrowsTurn_ = -1;
+    void updateRouteArrows();
+    void drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z);
     int labelField_ = -1; // DS:B632: the field the drive last reached, -1 after leaving one
     // Dr. Drago's own vehicle (seg2:9F61): its state, the holder and placement seen,
     // and the frame passes on the animation clock.
