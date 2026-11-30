@@ -4,6 +4,7 @@
 // loaded at run time from the user's installation (docs/formats.md "Game window").
 #pragma once
 
+#include "dac_texture.hpp"
 #include "layout.hpp"
 #include "map_scroll.hpp"
 #include "event_scenes.hpp"
@@ -257,11 +258,11 @@ private:
     MsRandom ambientRng_{1};
     Uint32 ambientLast_ = 0;
     std::array<int, 4> ambientView_{-1, -1, -1, -1}; // origin (tiles) and size of the listed view
-    using SpriteSet = std::map<std::string, Texture>;
+    using SpriteSet = std::map<std::string, DacTexture>; // they follow the DAC writes (dac_colours.hpp)
     // `transparent`: the colour key (0 for SBS frames; seg2:9497 callers pass their own).
     void loadSprites(const std::filesystem::path& relative, SpriteSet& into, int transparent = 0);
     void loadSprites(const std::filesystem::path& relative) { loadSprites(relative, sprites_); }
-    static SDL_Texture* find(const SpriteSet& set, const std::string& name);
+    SDL_Texture* find(SpriteSet& set, const std::string& name);
     void drawMap();
     void drawPortrait();
     void drawHandStack(); // seg3:0EE8: the hand under the portrait while the card window is closed
@@ -278,13 +279,14 @@ private:
     const Game& game_;
     std::map<int, std::string> texts_;   // language file, UTF-8
     TextRenderer text_;
-    std::map<std::string, Texture> sprites_;
+    SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)
     std::array<SpriteSet, 3> dragoSprites_; // F_BIKE / F_CAR / F_BLIMP.sbs by form (seg2:9BAE, DS:3DB6 ff.)
     ForegroundLayer foreground_; // seg6:27E0(rect, 1) after each sprite with flag +0x18
     SpriteSet buyKeyed_;     // the same with colour key 0xFF: PFEIL1 / PFEIL2 (seg1:7540)
     SpriteSet lsSprites_;    // sbs/ls.sbs of the save dialog (seg8:B1CE)
-    std::map<std::string, Texture> art_;
+    SpriteSet art_;
+    DacColours dac_; // the water cycle and season land entries as written for the map
     Surface world_{nullptr, SDL_FreeSurface};      // 8-bit world, its palette cycles
     int worldSeason_ = -1;
     SeasonWipe seasonWipe_;    // real time: the original wipe has no timer
@@ -386,7 +388,7 @@ private:
     std::vector<SceneStep> sceneSteps_;
     size_t sceneCamera_ = 0; // steps whose recentring has been applied
     Uint32 sceneStart_ = 0;
-    std::map<std::string, std::map<std::string, Texture>> sceneFrames_; // per SBS file
+    std::map<std::string, SpriteSet> sceneFrames_; // per SBS file
     Uint32 carry_ = 0;                              // milliseconds not yet spent on a tick
 };
 

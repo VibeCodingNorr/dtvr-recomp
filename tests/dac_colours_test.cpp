@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The DAC writes of rally.exe (water cycle 0x90..0x99 seg5:3BB9, season land
+// 0x33..0x38 seg5:3CB6) recolour every picture holding those indices.
+#include "dac_texture.hpp"
+
+#include <cstdio>
+
+using namespace dtvr;
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
+
+static Surface indexed(std::initializer_list<uint8_t> pixels, int key = -1) {
+    Surface s(SDL_CreateRGBSurfaceWithFormat(0, int(pixels.size()), 1, 8, SDL_PIXELFORMAT_INDEX8), SDL_FreeSurface);
+    SDL_Color colours[256];
+    for (int i = 0; i < 256; ++i) colours[i] = SDL_Color{Uint8(i), Uint8(i), Uint8(i), 255}; // the file's grey ramp
+    SDL_SetPaletteColors(s->format->palette, colours, 0, 256);
+    int x = 0;
+    for (uint8_t p : pixels) static_cast<uint8_t*>(s->pixels)[x++] = p;
+    if (key >= 0) SDL_SetColorKey(s.get(), SDL_TRUE, Uint32(key));
+    return s;
+}
+
+// The colour at x after drawing the texture over a blue target.
+static SDL_Color shown(SDL_Renderer* r, SDL_Surface* target, SDL_Texture* t, int x) {
+    SDL_SetRenderDrawColor(r, 0, 0, 255, 255);
+    SDL_RenderClear(r);
+    SDL_RenderCopy(r, t, nullptr, nullptr);
+    SDL_RenderPresent(r);
+    Uint8 cr = 0, cg = 0, cb = 0;
+    SDL_GetRGB(static_cast<Uint32*>(target->pixels)[x], target->format, &cr, &cg, &cb);
+    return SDL_Color{cr, cg, cb, 255};
+}
+
+int main() {
+    // The state alone.
+    CHECK(DacColours::affected(0x33) && DacColours::affected(0x38) && !DacColours::affected(0x39));
+    CHECK(DacColours::affected(0x90) && DacColours::affected(0x99) && !DacColours::affected(0x9A));
+    CHECK(!DacColours::affected(0x32) && !DacColours::affected(0x8F));
+    DacColours dac;
+    DacColours::Rgb c;
+    CHECK(!dac.colour(0x90, c) && !dac.colour(0x33, c)); // nothing written yet: the file's colours
+    const uint32_t first = dac.serial();
+    std::array<DacColours::Rgb, 10> water{};
+    for (int i = 0; i < 10; ++i) water[size_t(i)] = DacColours::Rgb{Uint8(10 * i), 0, 0};
+    dac.setWater(water);
+    CHECK(dac.serial() != first && dac.colour(0x93, c) && c.r == 30);
+    const uint32_t second = dac.serial();
+    dac.setWater(water); // the same colours: no change
+    CHECK(dac.serial() == second);
+    std::array<DacColours::Rgb, 6> ground{};
+    ground[5] = DacColours::Rgb{1, 2, 3};
+    dac.setGround(ground);
+    CHECK(dac.serial() != second && dac.colour(0x38, c) && c.b == 3 && !dac.colour(0x39, c));
+
+    // Textures on a software renderer.
+    Surface target(SDL_CreateRGBSurfaceWithFormat(0, 3, 1, 32, SDL_PIXELFORMAT_ARGB8888), SDL_FreeSurface);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target.get());
+    CHECK(r != nullptr);
+    if (r) {
+        DacTexture plain(r, indexed({0x10, 0x20, 0x30}));
+        CHECK(!plain.follows() && plain.get(dac) != nullptr); // no affected index: a plain texture
+        DacTexture water3(r, indexed({0x00, 0x93, 0x38}, 0));
+        CHECK(water3.follows());
+        SDL_Color s = shown(r, target.get(), water3.get(dac), 1);
+        CHECK(s.r == 30 && s.g == 0 && s.b == 0);
+        s = shown(r, target.get(), water3.get(dac), 2);
+        CHECK(s.r == 1 && s.g == 2 && s.b == 3);
+        s = shown(r, target.get(), water3.get(dac), 0); // the colour key stays transparent
+        CHECK(s.r == 0 && s.g == 0 && s.b == 255);
+        water[3] = DacColours::Rgb{0, 200, 0}; // the next phase
+        dac.setWater(water);
+        s = shown(r, target.get(), water3.get(dac), 1);
+        CHECK(s.r == 0 && s.g == 200 && s.b == 0);
+        DacColours none; // before any write: the file's colours
+        s = shown(r, target.get(), water3.get(none), 1);
+        CHECK(s.r == 0x93 && s.g == 0x93 && s.b == 0x93);
+        SDL_DestroyRenderer(r);
+    }
+    if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}

@@ -6,6 +6,7 @@
 
 #include "layout.hpp"
 #include "sb_button.hpp"
+#include "dac_texture.hpp"
 #include "sdl_assets.hpp"
 #include "settings.hpp"
 #include "text.hpp"
@@ -20,6 +21,8 @@ namespace dtvr {
 
 class OptionsView {
 public:
+    // The DAC writes of the game (water cycle, season land) the pictures follow.
+    void setDac(const DacColours* dac) { dac_ = dac; }
     OptionsView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const ScreenLayout& layout,
                 TextRenderer& text);
     // seg1:ADEE copies the values to DS:9478, but nothing reads the copy back.
@@ -51,7 +54,8 @@ private:
     const ScreenLayout& layout_; // shared; the widescreen switch changes it
     TextRenderer& text_;
     SetupGeometry geometry_;
-    std::map<std::string, Texture> cache_;
+    std::map<std::string, DacTexture> cache_; // menu.bmp and the farb switches hold water 0x90..0x99
+    const DacColours* dac_ = nullptr;
     Settings settings_;
     bool open_ = false;
     SbButtonGroup buttons_; // ids: switch index, kStar, kStop

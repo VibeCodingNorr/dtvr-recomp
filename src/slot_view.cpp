@@ -38,16 +38,11 @@ void SlotView::loadFrames(const fs::path& relative) {
 
 SDL_Texture* SlotView::housing(int reels) {
     const std::string key = "housing" + std::to_string(reels);
-    if (auto it = textures_.find(key); it != textures_.end()) return it->second.get();
-    Texture t(nullptr, SDL_DestroyTexture);
+    if (auto it = textures_.find(key); it != textures_.end()) return it->second.get(dac_ ? *dac_ : DacColours{});
+    DacTexture t;
     const fs::path path = findCaseInsensitive(root_, "bmp/slot" + std::to_string(reels) + ".bmp");
-    if (!path.empty()) {
-        auto surface = loadBmp(path);
-        t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
-    }
-    SDL_Texture* raw = t.get();
-    textures_.emplace(key, std::move(t));
-    return raw;
+    if (!path.empty()) t = DacTexture(renderer_, loadBmp(path));
+    return textures_.emplace(key, std::move(t)).first->second.get(dac_ ? *dac_ : DacColours{});
 }
 
 const SDL_Surface* SlotView::housingPalette(int reels) {
@@ -65,8 +60,8 @@ SDL_Texture* SlotView::frame(int reels, const std::string& name) {
     // Frames are drawn into the housing DIB, so they use the housing's palette
     // (seg2:6C63 sets colours 10..153 from it).
     const std::string key = std::to_string(reels) + ":" + upper(name);
-    if (auto it = textures_.find(key); it != textures_.end()) return it->second.get();
-    Texture t(nullptr, SDL_DestroyTexture);
+    if (auto it = textures_.find(key); it != textures_.end()) return it->second.get(dac_ ? *dac_ : DacColours{});
+    DacTexture t;
     const auto px = pixels_.find(upper(name));
     const SDL_Surface* palette = px != pixels_.end() ? housingPalette(reels) : nullptr;
     if (palette) {
@@ -78,12 +73,10 @@ SDL_Texture* SlotView::frame(int reels, const std::string& name) {
                 std::copy_n(&px->second[size_t(y) * size_t(w)], w, static_cast<uint8_t*>(s->pixels) + y * s->pitch);
             // No colour key: the records have +0xD = 0, so seg6:41A2 copies them opaque
             // (seg2:913A), index 0 included (count_<d> has 58 such pixels).
-            t.reset(SDL_CreateTextureFromSurface(renderer_, s.get()));
+            t = DacTexture(renderer_, std::move(s));
         }
     }
-    SDL_Texture* raw = t.get();
-    textures_.emplace(key, std::move(t));
-    return raw;
+    return textures_.emplace(key, std::move(t)).first->second.get(dac_ ? *dac_ : DacColours{});
 }
 
 void SlotView::start(const std::vector<int>& reels, Uint32 now, bool computer) {

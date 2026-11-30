@@ -28,15 +28,10 @@ SDL_Texture* OptionsView::bitmap(const fs::path& relative) {
     const std::string key = relative.generic_string();
     auto it = cache_.find(key);
     if (it == cache_.end()) {
-        Texture t(nullptr, SDL_DestroyTexture);
         const fs::path path = findCaseInsensitive(root_, relative);
-        if (!path.empty()) {
-            auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
-        }
-        it = cache_.emplace(key, std::move(t)).first;
+        it = cache_.emplace(key, path.empty() ? DacTexture() : DacTexture(renderer_, loadBmp(path))).first;
     }
-    return it->second.get();
+    return it->second.get(dac_ ? *dac_ : DacColours{});
 }
 
 void OptionsView::open(const Settings& settings) {

@@ -90,6 +90,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
     film_.setSprites([this](const std::string& name) { return sprite(name); });
     subtitles_.setSprites([this](const std::string& name) { return sprite(name); });
     balance_.setSubtitles(&subtitles_);
+    sight_.setDac(&dac_), options_.setDac(&dac_), slot_.setDac(&dac_); // windows shown over the cycling map
     seenSpin_ = game.spinSerial();
     shownField_.fill(-1);
     std::cout << "Schrift: " << text_.fontDescription() << "\n";
@@ -117,9 +118,9 @@ void GameScreen::loadDriverSprites() {
     }
 }
 
-SDL_Texture* GameScreen::find(const SpriteSet& set, const std::string& name) {
+SDL_Texture* GameScreen::find(SpriteSet& set, const std::string& name) {
     auto it = set.find(upper(name));
-    return it == set.end() ? nullptr : it->second.get();
+    return it == set.end() ? nullptr : it->second.get(dac_);
 }
 
 void GameScreen::loadSprites(const fs::path& relative, SpriteSet& into, int transparent) {
@@ -136,7 +137,7 @@ void GameScreen::loadSprites(const fs::path& relative, SpriteSet& into, int tran
             std::copy_n(&frame.pixels[size_t(y) * frame.width], frame.width,
                         static_cast<uint8_t*>(surface->pixels) + y * surface->pitch);
         SDL_SetColorKey(surface.get(), SDL_TRUE, Uint32(transparent)); // index 0 for SBS frames
-        into.emplace(upper(frame.name), Texture(SDL_CreateTextureFromSurface(renderer_, surface.get()), SDL_DestroyTexture));
+        into.emplace(upper(frame.name), DacTexture(renderer_, std::move(surface)));
     }
 }
 
@@ -146,18 +147,12 @@ SDL_Texture* GameScreen::sprite(const std::string& name) {
 
 SDL_Texture* GameScreen::art(const fs::path& relative) {
     const std::string key = relative.generic_string();
-    if (auto it = art_.find(key); it != art_.end()) return it->second.get();
-    Texture texture(nullptr, SDL_DestroyTexture);
+    if (auto it = art_.find(key); it != art_.end()) return it->second.get(dac_);
+    DacTexture texture;
     const fs::path path = findCaseInsensitive(root_, relative);
-    if (!path.empty()) {
-        auto surface = loadBmp(path);
-        texture.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
-    } else {
-        std::cerr << "Grafik fehlt: " << key << "\n";
-    }
-    SDL_Texture* raw = texture.get();
-    art_.emplace(key, std::move(texture));
-    return raw;
+    if (!path.empty()) texture = DacTexture(renderer_, loadBmp(path));
+    else std::cerr << "Grafik fehlt: " << key << "\n";
+    return art_.emplace(key, std::move(texture)).first->second.get(dac_);
 }
 
 MapViewSize GameScreen::viewSize() const {
@@ -572,12 +567,15 @@ void GameScreen::cyclePalette(bool on) {
     SDL_Color colors[10];
     for (int i = 0; i < 10; ++i) colors[i] = cycleBase_[size_t((i - phase + 10) % 10)];
     SDL_SetPaletteColors(world_->format->palette, colors, 0x90, 10);
+    std::array<DacColours::Rgb, DacColours::kWaterCount> water;
+    for (size_t i = 0; i < water.size(); ++i) water[i] = DacColours::Rgb{colors[i].r, colors[i].g, colors[i].b};
+    dac_.setWater(water); // the DAC write also recolours sprites and pictures
 }
 
 // seg5:3C79 (from seg6:2BD9 at every redraw of the map by seg2:05A8(1), the season
 // change seg8:1694 and the reactivation seg4:0D06) or, with Colorcycle off, seg5:186A:
 // the land colours for the month and the origin's latitude. Here at every frame from
-// the drawn origin; only the map's palette changes (the DAC also recoloured sprites).
+// the drawn origin; the map's palette and, through dac_, the sprites and pictures.
 void GameScreen::applySeasonGround(SDL_Point origin) {
     SDL_Palette* palette = world_ && world_->format ? world_->format->palette : nullptr;
     if (!palette || palette->ncolors < SeasonGround::kFirst + SeasonGround::kCount) return;
@@ -593,6 +591,9 @@ void GameScreen::applySeasonGround(SDL_Point origin) {
     for (int i = 0; i < SeasonGround::kCount; ++i)
         colours[i] = SDL_Color{g.colours[size_t(i)].r, g.colours[size_t(i)].g, g.colours[size_t(i)].b, 255};
     SDL_SetPaletteColors(palette, colours, SeasonGround::kFirst, SeasonGround::kCount);
+    std::array<DacColours::Rgb, DacColours::kGroundCount> ground;
+    for (size_t i = 0; i < ground.size(); ++i) ground[i] = DacColours::Rgb{colours[i].r, colours[i].g, colours[i].b};
+    dac_.setGround(ground);
 }
 
 // seg2:1CB0 for the current player DS:94E2: the stop on a field (seg2:2021 with
@@ -803,16 +804,16 @@ void GameScreen::drawMap() {
     if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
         const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);
         const SceneStep& step = sceneSteps_[std::min(pass, sceneSteps_.size() - 1)];
-        const auto& frames = sceneFrames_[scene_->file];
+        auto& frames = sceneFrames_[scene_->file];
         const auto it = step.frame ? frames.find(upperAscii(step.frame)) : frames.end();
-        if (it != frames.end() && it->second) {
+        if (SDL_Texture* frame = it != frames.end() ? it->second.get(dac_) : nullptr) {
             int w = 0, h = 0;
-            SDL_QueryTexture(it->second.get(), nullptr, nullptr, &w, &h);
+            SDL_QueryTexture(frame, nullptr, nullptr, &w, &h);
             for (const ScenePoint& at : step.at) {
                 // The records go through the same sprite list: (-16, -16) as well.
                 const SDL_Rect box{target.x + (at.x - kSpriteShift - origin.x) * z,
                                    target.y + (at.y - kSpriteShift - origin.y) * z, w * z, h * z};
-                SDL_RenderCopy(renderer_, it->second.get(), nullptr, &box);
+                SDL_RenderCopy(renderer_, frame, nullptr, &box);
             }
         }
     }

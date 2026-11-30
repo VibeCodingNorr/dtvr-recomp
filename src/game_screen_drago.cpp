@@ -67,7 +67,7 @@ void GameScreen::drawDrago(const SDL_Rect& target, SDL_Point origin, int z) {
     // F_BLIMP by DS:9CFD); seg6:406D finds a frame only in a loaded file, and seg2:3D9C
     // enters nothing for a frame that was not found (seg2:3DB0). So a record left from an
     // earlier form (the rockets DS:9D1C after the car) draws nothing.
-    const SpriteSet& set = dragoSprites_[size_t(std::clamp(dragoVehicle_.form(), 0, 2))];
+    SpriteSet& set = dragoSprites_[size_t(std::clamp(dragoVehicle_.form(), 0, 2))];
     for (const DragoVehicle::Sprite& s : dragoVehicle_.sprites()) {
         SDL_Texture* t = find(set, s.frame);
         if (!t) continue;

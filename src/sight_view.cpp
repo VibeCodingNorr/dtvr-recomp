@@ -25,8 +25,9 @@ Texture loadTexture(SDL_Renderer* renderer, const fs::path& file) {
 
 bool SightView::open(int cellX, int cellY) {
     const std::string name = std::to_string(cellX) + "_" + std::to_string(cellY); // "%d_%d" (DS:18A1 / 18B7)
-    picture_ = loadTexture(renderer_, findCaseInsensitive(root_, fs::path("butt") / "views" / (name + ".bmp")));
-    if (!picture_) return false;
+    const fs::path file = findCaseInsensitive(root_, fs::path("butt") / "views" / (name + ".bmp"));
+    picture_ = file.empty() ? DacTexture() : DacTexture(renderer_, loadBmp(file));
+    if (!picture_.plain()) return false;
     if (!paper_) paper_ = loadTexture(renderer_, findCaseInsensitive(root_, fs::path("butt") / "unipaper.bmp"));
     body_.clear();
     if (const fs::path txt = findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "views" / (name + ".txt")); !txt.empty()) {
@@ -60,9 +61,10 @@ void SightView::draw() {
         SDL_RenderCopy(renderer_, paper_.get(), &src, &box);
     }
     int pw = 0, ph = 0;
-    SDL_QueryTexture(picture_.get(), nullptr, nullptr, &pw, &ph);
+    SDL_Texture* picture = picture_.get(dac_ ? *dac_ : DacColours{});
+    SDL_QueryTexture(picture, nullptr, nullptr, &pw, &ph);
     const SDL_Rect pic{box.x + 10, box.y + 10, pw, ph}; // seg6:507D: at (10, 10)
-    SDL_RenderCopy(renderer_, picture_.get(), nullptr, &pic);
+    SDL_RenderCopy(renderer_, picture, nullptr, &pic);
     // seg6:5094: client rect, left + 200, inflated by (-10, -5); Arial 15 weight 600,
     // colour 0x45, DT_WORDBREAK | DT_NOCLIP (0x110).
     const ScreenRect area{box.x + 210, box.y + 5, box.w - 220, box.h - 10};
