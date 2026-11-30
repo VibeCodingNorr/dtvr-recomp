@@ -364,8 +364,18 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   (`barrierStop_`, the road cell `barrierStopCell` before the first cell with tile flag
   0x20 or the obstacle's cell), `GameScreen::vehicleTarget` draws the vehicle there (also
   while the card question is open), the route arrows stay hidden; `SaveSlots` refuses to
-  save then (the format holds fields). Computers turn back at once as before
-  (approximation: their routes avoid such links). Before this round the rebuild kept
+  save then (the format holds fields). **Computers** (round gap-sweep #7) never stop
+  there: state 6 of seg5:6D20 steers with seg2:5BD9 (DS:A77A = the direction of the
+  route's next link, seg5:6E43..6EB7), which is not the reversing key, so a stopped
+  computer could not get away; but the route (seg5:829D over the flag-0 graph) never
+  holds a closed barrier (masked fields lose their links) and crosses a link with nails /
+  snow / rain only while the frame's Nägel weg (0x27, frame +0xC) / Schneepflug (0x25,
+  +0xD) cards cover its counts (seg5:8338..835E, 8453..846B), using them up along the
+  path (counts cleared both ways at 848A..84C6, restored at 86E0..877D); seg2:2404 then
+  uses the card at once for the computer (seg2:5C02). `stopAtBarrier`'s computer branch
+  is kept only as a guard. Rebuilt: `aiChooseRoute` with `AiLinkCounts`
+  (src/ai.cpp, tests/ai_test.cpp); before, the computer's route avoided every
+  clearable obstacle. Before this round the rebuild kept
   the vehicle on its field, refused every repeat anew with Carb01 and the horn check
   (the user's overlapping sound) and let any other key drive on.
   The counter is probed before barriers and obstacles; for a human the horn check of
@@ -1518,10 +1528,13 @@ Rebuilt in `src/cards.cpp` (`Deck::giveBack`, `swapWithPointer`,
 - **Graph** seg5:8B1B(buffer, flag): 16 bytes per field (four links, nails count
   +8, snow count +0xC). Masked fields (DS:A10F) lose all links, links to them are
   removed. Each obstacle of type 4/8/0x10/0x900 (DS:5E) either removes its link
-  in both directions (flag ≠ 0, used by the route planner; always for rockfall)
+  in both directions (flag ≠ 0; always for rockfall, class 3 at seg5:8C5B / 8CCF)
   or counts as clearable (flag 0: seg5:8CC7 `cmp [bp+0xA], 0; jne remove`; snow /
-  rain +0xC, nails +8). *Correction (round 80):* the flag values were swapped in
-  this description; the rebuilt callers were right. Directions come from
+  rain +0xC, nails +8). *Correction (round gap-sweep #7):* the callers push flag 0 in
+  the route planner (seg5:7328, in seg5:72C2) and in the reach (seg5:99B3), flag 1 in
+  the card choice (seg5:73F0, in seg5:7386); the rebuild had the route planner and the
+  card choice swapped (`planComputerRoute` removed every obstacle link,
+  `aiChooseCard` counted them). Directions come from
   seg5:A212: the index k with `next[k] == to`, else 4.
 - **Distances** seg5:8DBF: breadth-first search from the destination DS:A10D.
 - **Route** seg5:829D(player, steps = DS:A778, …): depth-first over neighbour
@@ -1563,7 +1576,7 @@ Rebuilt in `src/ai.cpp` (tables, graph, distances, score, route, town plan) and
 
 - **Card choice** seg5:7386(player) → DS:8D20 (number), 8D21 (slot), 8D22
   (target): nothing while cards are blocked. Distances d0 come from the flag-1
-  graph (snow, rain and nails passable) and the destination; field distances of
+  graph (every obstacle link removed, seg5:73F0) and the destination; field distances of
   players from DS:22. For each hand card of category 2 the score starts at
   random(W+2) (W = card weights DS:534E), then by number (table seg5:7C44):
   2–5 Walzen W+0x14+2i if W+4+2i ≤ d0 ≤ W+0xC+2i and not under Steuerlos;

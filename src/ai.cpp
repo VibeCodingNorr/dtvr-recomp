@@ -97,7 +97,7 @@ int aiDirection(const Board& board, int from, int to) {
     return 4;
 }
 
-AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, bool clearable) {
+AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, bool countObstacles) {
     AiGraph graph(board.fields.size());
     for (size_t i = 0; i < board.fields.size(); ++i) {
         const Field& f = board.fields[i];
@@ -107,11 +107,12 @@ AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable
             graph[i][k] = n;
         }
     }
-    // Obstacle types 4, 8, 0x10, 0x900 (seg5:8C66): with flag 0 every one removes
-    // its link in both directions; investments (0x400 / 0x800) are skipped.
+    // Obstacle types 4, 8, 0x10, 0x900 (seg5:8C66) remove their link in both directions;
+    // with flag 0 of seg5:8B1B (countObstacles) only rockfall does, snow / rain / nails
+    // stay as links and are counted (aiLinkCounts). Investments (0x400 / 0x800) are skipped.
     for (const Obstacle& o : obstacles.slots()) {
         if (o.type != kRockfall && o.type != kSnow && o.type != kRain && o.type != kNails) continue;
-        if (clearable && o.type != kRockfall) continue; // flag 1: counted as clearable, link stays
+        if (countObstacles && o.type != kRockfall) continue; // flag 0: counted, link stays
         if (o.field < 0 || o.dir < 1 || o.dir > 4) continue;
         const int a = o.field, b = board.fields[size_t(a)].next[size_t(o.dir - 1)];
         if (b == Field::kNone) continue;
@@ -123,13 +124,9 @@ AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable
     return graph;
 }
 
-int reachableSteps(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, int start,
-                   int nailsCards, int ploughCards) {
-    constexpr int kCap = 0x1E; // seg5:9FE6 / A00A
-    if (start < 0 || size_t(start) >= board.fields.size()) return 0;
-    AiGraph graph = buildAiGraph(board, routeMask, obstacles, true); // flag 0: rockfall only
-    // Link counts of seg5:8B1B: +8 nails (0x900), +0xC snow / rain (8 / 0x10), both directions.
-    std::vector<std::array<int, 4>> nails(board.fields.size()), snow(board.fields.size());
+AiLinkCounts aiLinkCounts(const Board& board, const ObstacleTable& obstacles) {
+    AiLinkCounts counts{std::vector<std::array<int, 4>>(board.fields.size()),
+                        std::vector<std::array<int, 4>>(board.fields.size())};
     for (const Obstacle& o : obstacles.slots()) {
         if (o.type != kNails && o.type != kSnow && o.type != kRain) continue;
         if (o.field < 0 || o.dir < 1 || o.dir > 4) continue;
@@ -137,10 +134,21 @@ int reachableSteps(const Board& board, uint16_t routeMask, const ObstacleTable& 
         if (b == Field::kNone) continue;
         const int d = aiDirection(board, a, b);
         if (d > 3) continue;
-        auto& counts = o.type == kNails ? nails : snow;
-        ++counts[size_t(a)][size_t(d)];
-        ++counts[size_t(b)][size_t((d + 2) & 3)];
+        auto& c = o.type == kNails ? counts.nails : counts.snow;
+        ++c[size_t(a)][size_t(d)];
+        ++c[size_t(b)][size_t((d + 2) & 3)];
     }
+    return counts;
+}
+
+int reachableSteps(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, int start,
+                   int nailsCards, int ploughCards) {
+    constexpr int kCap = 0x1E; // seg5:9FE6 / A00A
+    if (start < 0 || size_t(start) >= board.fields.size()) return 0;
+    AiGraph graph = buildAiGraph(board, routeMask, obstacles, true); // flag 0: only rockfall removes a link
+    AiLinkCounts counts = aiLinkCounts(board, obstacles);
+    auto& nails = counts.nails;
+    auto& snow = counts.snow;
     std::vector<int> path{start};
     int best = 0;
     bool cycle = false;
@@ -426,7 +434,7 @@ uint16_t scoreEnd(const AiState& s, int player, int end, int dragoStart, int dra
 } // namespace
 
 std::vector<int> aiChooseRoute(const AiState& s, int player, int steps, const AiGraph& graph,
-                               const std::vector<uint16_t>& dist, MsRandom& rng) {
+                               const std::vector<uint16_t>& dist, MsRandom& rng, const AiLinkCounts* counts) {
     std::vector<int> best;
     if (steps <= 0) return best;
     const auto& players = *s.players;
@@ -434,9 +442,17 @@ std::vector<int> aiChooseRoute(const AiState& s, int player, int steps, const Ai
     // seg5:8940 evaluates the town the player stands in, not the route's end.
     const int townPurchases = aiTownPlan(s, player, start).purchases;
 
-    struct Frame { int field; std::array<int16_t, 4> next; int index; int drago; int dragoField; };
+    // The frame's card counts (+0xC Nägel weg, +0xD Schneepflug, seg5:8338 / 834D) and the
+    // counts its link cleared (+0xE / +0xF), restored when it is left (seg5:86E0..877D).
+    struct Frame {
+        int field; std::array<int16_t, 4> next; int index; int drago; int dragoField;
+        int nailsLeft = 0, ploughLeft = 0, link = -1, usedNails = 0, usedSnow = 0;
+    };
+    AiLinkCounts left = counts ? *counts : AiLinkCounts{};
     std::vector<Frame> stack;
     Frame root{start, graph[size_t(start)], 0, -1, 0};
+    root.nailsLeft = s.cardCount(player, 38);
+    root.ploughLeft = s.cardCount(player, 36);
     if (s.dragoHolder >= 0) {
         root.drago = s.dragoHolder == player ? 0 : 1;
         root.dragoField = players[size_t(s.dragoHolder)].field;
@@ -445,11 +461,32 @@ std::vector<int> aiChooseRoute(const AiState& s, int player, int steps, const Ai
     uint16_t bestScore = 0;
     while (!stack.empty()) {
         Frame& top = stack.back();
-        if (top.index >= 4) { stack.pop_back(); continue; }
+        if (top.index >= 4) {
+            if (counts && top.link >= 0 && stack.size() >= 2) { // seg5:86E0: the counts back
+                const int from = stack[stack.size() - 2].field, k = top.link, r = (k + 2) & 3;
+                left.nails[size_t(from)][size_t(k)] = left.nails[size_t(top.field)][size_t(r)] = top.usedNails;
+                left.snow[size_t(from)][size_t(k)] = left.snow[size_t(top.field)][size_t(r)] = top.usedSnow;
+            }
+            stack.pop_back();
+            continue;
+        }
         const int k = top.index++;
         const int16_t n = top.next[size_t(k)];
         if (n == Field::kNone) continue;
         Frame child{n, graph[size_t(n)], 0, top.drago, top.dragoField};
+        if (counts) { // seg5:8453..846B: too few cards for the link's obstacles -> skip it
+            const int r = (k + 2) & 3;
+            const int needNails = left.nails[size_t(top.field)][size_t(k)];
+            const int needSnow = left.snow[size_t(top.field)][size_t(k)];
+            if (top.nailsLeft < needNails || top.ploughLeft < needSnow) continue;
+            child.nailsLeft = top.nailsLeft - needNails; // seg5:8545 ff.
+            child.ploughLeft = top.ploughLeft - needSnow;
+            child.link = k;
+            child.usedNails = needNails;
+            child.usedSnow = needSnow;
+            left.nails[size_t(top.field)][size_t(k)] = left.nails[size_t(n)][size_t(r)] = 0; // seg5:848A..84C6
+            left.snow[size_t(top.field)][size_t(k)] = left.snow[size_t(n)][size_t(r)] = 0;
+        }
         child.next[size_t((k + 2) & 3)] = Field::kNone; // no immediate U-turn
         if (top.drago == 1) {                            // meet the carrier: he passes to us
             if (top.dragoField == n) child.drago = 0;

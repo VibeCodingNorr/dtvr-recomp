@@ -137,8 +137,9 @@ AiCardChoice aiChooseCard(const AiState& s, int player, const ObstacleTable& obs
     const PlayerSlot& me = players[size_t(player)];
     if (me.flags & kFlagCardsBlocked) return choice;
     const AiCardWeights& w = *aiProfile(player).cards;
-    // Distances on the graph whose snow, rain and nails count as clearable (flag 1).
-    const auto dist = aiDistances(buildAiGraph(*s.board, s.routeMask, obstacles, true), s.destination);
+    // Distances on the graph of seg5:8B1B(flag 1) (seg5:73F0 pushes 1): every obstacle's
+    // link is removed (seg5:8CC7 jne -> 8CD7).
+    const auto dist = aiDistances(buildAiGraph(*s.board, s.routeMask, obstacles, false), s.destination);
     const uint16_t d0 = dist[size_t(me.field)];
     const uint16_t myDist = fieldDistanceOf(s, me.field);
     const double cash = s.cash(player);

@@ -80,6 +80,28 @@ int main() {
     route = aiChooseRoute(s, 0, 3, lg, ld, rng);
     CHECK(route.size() == 3);
     s.steerless = false;
+    {   // seg5:829D over the flag-0 graph: nails on 1 -> 2 need a Nägel weg card (type 38).
+        ObstacleTable nails;
+        Obstacle n;
+        n.type = kNails; n.duration = 4; n.field = 1; n.dir = 2;
+        nails.add(n);
+        const AiGraph ng = buildAiGraph(line, 0, nails, true);
+        const AiLinkCounts nc = aiLinkCounts(line, nails);
+        CHECK(ng[1][1] == 2 && nc.nails[1][1] == 1 && nc.nails[2][3] == 1);
+        players[0].field = 0;
+        MsRandom r1(1);
+        CHECK(aiChooseRoute(s, 0, 4, ng, aiDistances(ng, 4), r1, &nc).empty()); // no card: blocked
+        s.handTypes[0][3] = 38;
+        MsRandom r2(1);
+        route = aiChooseRoute(s, 0, 4, ng, aiDistances(ng, 4), r2, &nc);
+        CHECK(route.size() == 4 && route.back() == 4);                         // the card clears it
+        s.handTypes[0][3] = 36;                                                 // a Schneepflug does not
+        MsRandom r3(1);
+        CHECK(aiChooseRoute(s, 0, 4, ng, aiDistances(ng, 4), r3, &nc).empty());
+        s.handTypes[0][3] = -1;
+        // The card choice's graph (flag 1) drops the link altogether.
+        CHECK(buildAiGraph(line, 0, nails, false)[1][1] == Field::kNone);
+    }
 
     // Town plan: free entries sorted by weight, bought while the spare money lasts.
     Board tb = row(2);

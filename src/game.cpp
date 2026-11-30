@@ -368,7 +368,10 @@ bool Game::step(Direction d) {
 
 void Game::stopAtBarrier(Direction d, int cellX, int cellY) {
     const int field = players_[size_t(current_)].field;
-    if (computerControls()) { // the computer's route turns back at once (approximation)
+    // Not reached by a computer: its route (seg5:72C2) never crosses a closed barrier (masked
+    // fields lose their links, seg5:8B1B) nor an obstacle it holds no clearing card for
+    // (seg5:8453), and seg2:2404 uses that card at once for it (seg2:5C02). Kept as a guard.
+    if (computerControls()) {
         honk(field);
         return;
     }

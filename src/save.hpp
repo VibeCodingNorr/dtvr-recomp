@@ -14,7 +14,7 @@ constexpr int kSaveFormat = 9;     // layout (1: no Risiko record, 2: no demo re
                                    // 4: no extensions record, 5: no worth records, 6: no flow records,
                                    // 7: no edition record, i.e. a German save; 8: no colorcycle
                                    // record, i.e. Colorcycle on)
-constexpr int kRulesRevision = 57; // rule reconstruction round the state belongs to (26: draws of the
+constexpr int kRulesRevision = 58; // rule reconstruction round the state belongs to (26: draws of the
                                    // blocked card window and the investment offer; 27: draws at the
                                    // stage end, seg2:12D8 / 136F / 1231 and seg7:3B4E; 28: the
                                    // year balance's draws, seg8:88DF / 8C49 / 8C57; 29: one more
@@ -79,7 +79,10 @@ constexpr int kRulesRevision = 57; // rule reconstruction round the state belong
                                    // 57: the stop in front of a barrier or obstacle,
                                    // seg2:1EA3 / 2246-2257, only the reversing key
                                    // returns, seg2:2180-219A / 22E1, the horn check
-                                   // on the field after the return)
+                                   // on the field after the return; 58: the computer's
+                                   // route over the flag-0 graph, crossing snow / rain /
+                                   // nails with its clearing cards, seg5:7328 / 8453; the
+                                   // card choice's distances over flag 1, seg5:73F0)
 
 // FNV-1a over the board and town records, so a save is only loaded with the data
 // it was written for.
