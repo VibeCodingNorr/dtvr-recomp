@@ -23,7 +23,7 @@ constexpr const char* kEPassive = "Protection card · not played";
 
 const ManualCard kGerman[kManualCards] = {
     {"Weihnachten", kGSpecial,
-     "Nur im Dezember: Hast du außer dieser Karte weniger als vier Karten und liegen noch Karten bereit, bekommst du die nächste Ereigniskarte geschenkt, "
+     "Nur im Dezember: Hast du außer dieser Karte weniger als vier Karten (nach Verdoppeln zählt sie mit) und liegen noch Karten bereit, bekommst du die nächste Ereigniskarte geschenkt, "
      "sonst einen Geldbetrag (10.000 bis 19.000, mit Inflation). In den anderen Monaten verlierst du "
      "damit nur deinen Zug."},
     {"Verkaufen", kGProperty,
@@ -97,7 +97,7 @@ const ManualCard kGerman[kManualCards] = {
 
 const ManualCard kEnglish[kManualCards] = {
     {"Christmas", kESpecial,
-     "December only: with fewer than four other cards and cards left in the deck you receive the next event card as a gift, otherwise "
+     "December only: with fewer than four other cards (after Double this one counts too) and cards left in the deck you receive the next event card as a gift, otherwise "
      "a sum of money (10,000 to 19,000, with inflation). In any other month it just costs your turn."},
     {"Sell", kEProperty, "Until the end of your turn you sell your properties in the town window for one and a half times their value."},
     {"Buy", kEProperty, "Until the end of your turn you buy free properties in the town window for three quarters of their value."},
@@ -187,8 +187,8 @@ const std::vector<ManualEntry> kGermanFields = {
      "Schnee, Pfützen, Geröll und Nägel sperren Straßen eine Zeit lang. Schneepflug und Nägel weg "
      "räumen sie, sonst musst du umkehren."},
     {"Osteuropa", "",
-     "Grenzen sperren den Osten. Bei einem Ereignis öffnen sie sich für alle, sobald die Spieler "
-     "zusammen genug Grundstücke im Westen besitzen oder ab dem 42. Spieljahr."},
+     "Grenzen sperren den Osten. Bei einem Ereignis öffnen sie sich für alle, sobald der Grundbesitz "
+     "aller Spieler zusammen je nach Spielerzahl 10 bis 24 Prozent vom Wert des Westens übersteigt, oder ab dem 42. Spieljahr."},
     {"Aussichtspunkte", "",
      "Mit der Option Informationen zeigt Enter auf einem Aussichtspunkt seine Sehenswürdigkeit; "
      "danach fährst du weiter."},
@@ -219,8 +219,8 @@ const std::vector<ManualEntry> kEnglishFields = {
      "Snow, puddles, rocks and nails block roads for a while. Snowplough and Clear Nails remove them; "
      "otherwise you have to turn back."},
     {"Eastern Europe", "",
-     "Border barriers close the East. At an event they open for everyone once the players together "
-     "own enough property in the West, or from the 42nd game year."},
+     "Border barriers close the East. At an event they open for everyone once the property of all "
+     "players together exceeds 10 to 24 percent of the West's value (by the number of players), or from the 42nd game year."},
     {"Viewpoints", "",
      "With the Information option, Enter on a viewpoint shows its sight; then you drive on."},
 };
