@@ -1319,7 +1319,7 @@ the types 0x400/0x800 follow in round 13).
   play Plopp02 on channel 2 when the row changes (seg3:34A8 / 34F6); Enter books
   the row; a click books the row it hits; no mouse-move selection, no Escape and no
   right button (the booking cannot be cancelled); the chosen row is white.
-  **Assumption:** the window centred.
+  The window is centred by seg6:0000 (seg3:364C, see round flight-window above).
 - **Verdoppeln** (card 40, seg3:3FBB): sets DS:2EB0 = 1; the card handler at
   seg3:0E83 then skips removing the next card (seg2:3C62) and clears the flag.
   The main window's Return clears it too (seg2:0CE8 in seg2:0BC3, see "Return
