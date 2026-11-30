@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "balance_board.hpp"
+#include "rules.hpp"
 
 #include "panel.hpp"
 
@@ -11,8 +12,6 @@ namespace {
 constexpr double kStartCapital = 30000.0; // DS:85BE via seg2:033A
 constexpr int kLeft = 0xBB;
 
-// seg10:368A (_ftol): truncation, the low 32 bits.
-int32_t ftol(double v) { return int32_t(uint32_t(uint64_t(int64_t(v)))); }
 
 // The DWORD at player +0x66 + 4 * k for k >= 0: +0x66 is the year's rent, from +0x6A the
 // worth per year (entries above 300 are not reached in a game; read as 0 here).

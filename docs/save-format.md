@@ -62,7 +62,25 @@ keep them. The game window then applies the current `[Setup] Colorcycle`
 (`Game::setColorcycle`), as rally.exe's start reads DS:B5DC from the profile and
 not from the save: a loaded game continues identically while the setting is the
 one it was saved with. `writeSaveFile` writes a temporary file next to
-the target and renames it, so an interrupted write never replaces a good save.
+the target, fsyncs it, renames it over the target and fsyncs the directory, so an
+interrupted write never replaces a good save and a completed one survives a power
+loss. A failed write or file sync removes the temporary file, keeps the old file and
+fails the save; a failed directory sync fails it too (the new file is then in place but
+possibly not durable). Every file of user state (slots, the index, the autosave,
+settings.ini, music.ini) goes through it.
+
+Robustness (code review 2026-11-30, F1-F6): saves are user files and may be damaged or
+crafted, so decode also refuses:
+
+- a player in play (status ≠ 0) without a field on the board;
+- town, property and landlord owners that are neither a player slot (0–7) nor 0xFF;
+- obstacles of an unknown type, off the 256 × 256 map, or investments without an investor;
+- numbers that do not fit their field (no silent narrowing), and doubles that are not
+  finite or exceed ±10^15 (the inflation factor must lie in (0, 10^6]).
+
+`readSaveFile` refuses files above 1 MB (real saves are about 23 KB). The `_ftol`
+model (`ftol`, src/rules.cpp, seg10:368A) returns 0 for NaN, infinities and values
+outside the 64-bit range: the low 32 bits of the x87 integer indefinite.
 
 ## Editions
 

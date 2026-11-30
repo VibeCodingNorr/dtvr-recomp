@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "save.hpp"
 
+#include <cerrno>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace dtvr {
 namespace {
@@ -28,10 +35,19 @@ std::string hexDouble(double v) {
     return buffer;
 }
 
-bool parseDouble(const std::string& token, double& out) {
+// Amounts of money in a save (cash, burdens, the west value, investments): far beyond any
+// game, but small enough that every later conversion (ftol, sums) stays defined.
+constexpr double kMoneyLimit = 1e15;
+// The inflation factor grows by at most 5 % a year (inflateYear); 1e6 is never reached.
+constexpr double kInflationLimit = 1e6;
+// Real saves are about 23 KB.
+constexpr std::streamoff kMaxSaveBytes = 1 << 20;
+
+// strtod also accepts "nan", "inf" and 1e300: only finite values inside [lo, hi] pass.
+bool parseDouble(const std::string& token, double& out, double lo, double hi) {
     char* end = nullptr;
     out = std::strtod(token.c_str(), &end);
-    return end && *end == '\0' && !token.empty();
+    return end && *end == '\0' && !token.empty() && std::isfinite(out) && out >= lo && out <= hi;
 }
 
 // Reads whitespace-separated integers / doubles from one record.
@@ -46,15 +62,18 @@ public:
         if (!end || *end || v < lo || v > hi) ok_ = false;
         return ok_;
     }
+    // The value must lie in [lo, hi] and fit T: nothing is narrowed silently.
     template <typename T> bool get(T& out, long long lo, long long hi) {
         long long v = 0;
         if (!integer(v, lo, hi)) return false;
+        using L = std::numeric_limits<T>;
+        if (v < (long long)L::min() || (v > 0 && (unsigned long long)v > (unsigned long long)L::max())) return ok_ = false;
         out = T(v);
         return true;
     }
-    bool real(double& v) {
+    bool real(double& v, double lo = -kMoneyLimit, double hi = kMoneyLimit) {
         std::string t;
-        if (!(in_ >> t) || !parseDouble(t, v)) ok_ = false;
+        if (!(in_ >> t) || !parseDouble(t, v, lo, hi)) ok_ = false;
         return ok_;
     }
     bool more() {
@@ -304,7 +323,7 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
             }
         } else if (key == "drago") ok = r.get(drago.holder, -1, kPlayerSlots - 1) && r.get(drago.form, 0, 2)
                                        && r.get(drago.countdown, -1000000, 1000000);
-        else if (key == "events") ok = r.get(events.turns, 0, 1ll << 31) && r.get(events.countdown, -1000000, 1000000)
+        else if (key == "events") ok = r.get(events.turns, 0, INT32_MAX) && r.get(events.countdown, -1000000, 1000000)
                                        && r.get(events.hold, -1000000, 1000000);
         else if (key == "places") ok = r.get(places.nessie, 0, 1000) && r.get(places.quake, 0, 1000)
                                        && r.get(places.volcano, 0, 1000) && r.get(places.rockfall, 0, 1000);
@@ -313,8 +332,9 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
             ok = r.get(i, 0, ObstacleTable::kSlots - 1);
             if (ok) {
                 Obstacle& ob = obstacles[size_t(i)];
-                ok = r.get(ob.type, 1, 0xFFFF) && r.get(ob.duration, -1000000, 1000000) && r.get(ob.x, 0, 0xFFFF)
-                     && r.get(ob.y, 0, 0xFFFF) && r.get(ob.field, -1, fields - 1) && r.get(ob.dir, 0, 4)
+                // Cells lie on the 256 x 256 map (WorldMap::kSize).
+                ok = r.get(ob.type, 1, 0xFFFF) && r.get(ob.duration, -1000000, 1000000) && r.get(ob.x, 0, 255)
+                     && r.get(ob.y, 0, 255) && r.get(ob.field, -1, fields - 1) && r.get(ob.dir, 0, 4)
                      && r.get(ob.player, -1, kPlayerSlots - 1) && r.real(ob.amount);
             }
         } else if (key == "state") {
@@ -333,7 +353,7 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
             ok = r.get(p, 0, kPlayerSlots - 1);
             for (uint8_t& s : hands[size_t(p)]) ok = ok && r.get(s, 0, 0xFF);
         } else if (key == "calendar") ok = r.get(calendar.month, 0, 1 << 24) && r.get(calendar.year, 0, 1 << 24)
-                                         && r.real(calendar.inflation);
+                                         && r.real(calendar.inflation, 0.0, kInflationLimit) && calendar.inflation > 0;
         else if (key == "counter") {
             ok = r.get(allowance, 0, 1000);
             long long d = 0;
@@ -379,6 +399,23 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
         || seen["money"] != int(money.size()))
         return fail("Spieler-, Hand-, Stadt- oder Geldeintraege unvollstaendig");
     if (!players[size_t(current)].status) return fail("aktueller Spieler ist nicht im Spiel");
+    // Indexes read from the save: a player in play stands on a field (the moves, the
+    // computer and the map index board fields with it); owners are players or free.
+    for (const PlayerSlot& p : players)
+        if (p.status != 0 && (p.field < 0 || p.field >= fields)) return fail("Spieler im Spiel ohne Feld");
+    auto ownerOk = [&](uint8_t o) { return o == kNoOwner || o < money.size(); };
+    for (const TownState& ts : towns) {
+        if (!ownerOk(ts.wholeOwner)) return fail("ungueltiger Stadtbesitzer");
+        for (const PropertyState& e : ts.entries)
+            if (!ownerOk(e.owner) || !ownerOk(e.landlord)) return fail("ungueltiger Grundstuecksbesitzer");
+    }
+    for (const Obstacle& ob : obstacles) {
+        if (!ob.type) continue;
+        const bool investment = ob.type == kProfessorInvestment || ob.type == kFootballInvestment;
+        if (!investment && ob.type != kRockfall && ob.type != kSnow && ob.type != kRain && ob.type != kNails)
+            return fail("unbekanntes Hindernis");
+        if (investment && (ob.player < 0 || size_t(ob.player) >= money.size())) return fail("Investition ohne Spieler");
+    }
     if (int(history.size()) > allowance) return fail("mehr Schritte als erlaubt");
     for (const Hand& h : hands)
         for (uint8_t s : h)
@@ -430,22 +467,72 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     return true;
 }
 
-bool writeSaveFile(const std::string& path, const std::string& text, std::string& error) {
-    const std::string temp = path + ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out || !(out << text) || !out.flush()) {
-            error = "Spielstand kann nicht geschrieben werden: " + temp;
-            std::remove(temp.c_str());
-            return false;
-        }
+namespace {
+
+std::string parentOf(const std::string& path) {
+    const size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos) return ".";
+    return slash == 0 ? "/" : path.substr(0, slash);
+}
+
+std::string errnoText() { return std::strerror(errno); }
+
+} // namespace
+
+bool syncDirectory(const std::string& directory, std::string& error, FileSync sync) {
+    const int fd = ::open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) {
+        error = "Verzeichnis nicht lesbar: " + directory + " (" + errnoText() + ")";
+        return false;
     }
-    if (std::rename(temp.c_str(), path.c_str()) != 0) {
-        error = "Spielstand kann nicht ersetzt werden: " + path;
-        std::remove(temp.c_str());
+    const int result = sync(fd);
+    const int code = errno;
+    ::close(fd);
+    if (result != 0 && code != EINVAL) {
+        errno = code;
+        error = "Verzeichnis kann nicht gesichert werden: " + directory + " (" + errnoText() + ")";
         return false;
     }
     return true;
+}
+
+bool writeFileAtomic(const std::string& path, const std::string& text, std::string& error, FileSync sync) {
+    const std::string temp = path + ".tmp";
+    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        error = "Spielstand kann nicht geschrieben werden: " + temp + " (" + errnoText() + ")";
+        return false;
+    }
+    auto fail = [&](const std::string& why) {
+        error = why + " (" + errnoText() + ")";
+        ::unlink(temp.c_str()); // the old file stays as it was
+        return false;
+    };
+    size_t done = 0;
+    while (done < text.size()) {
+        const ssize_t n = ::write(fd, text.data() + done, text.size() - done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            ::close(fd);
+            return fail("Spielstand kann nicht geschrieben werden: " + temp);
+        }
+        done += size_t(n);
+    }
+    if (sync(fd) != 0) {
+        const int code = errno;
+        ::close(fd);
+        errno = code;
+        return fail("Spielstand kann nicht gesichert werden: " + temp);
+    }
+    if (::close(fd) != 0) return fail("Spielstand kann nicht geschrieben werden: " + temp);
+    if (std::rename(temp.c_str(), path.c_str()) != 0) return fail("Spielstand kann nicht ersetzt werden: " + path);
+    // The new file is in place; without the directory sync a power loss could still
+    // bring the old one back, so that is reported as a failed save too.
+    return syncDirectory(parentOf(path), error, sync);
+}
+
+bool writeSaveFile(const std::string& path, const std::string& text, std::string& error) {
+    return writeFileAtomic(path, text, error, ::fsync);
 }
 
 bool readSaveFile(const std::string& path, std::string& text, std::string& error) {
@@ -454,9 +541,21 @@ bool readSaveFile(const std::string& path, std::string& text, std::string& error
         error = "Spielstand nicht gefunden: " + path;
         return false;
     }
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size < 0 || size > kMaxSaveBytes) {
+        error = "Spielstand zu gross oder nicht lesbar: " + path;
+        return false;
+    }
+    in.seekg(0, std::ios::beg);
     std::ostringstream buffer;
     buffer << in.rdbuf();
     text = buffer.str();
+    if (std::streamoff(text.size()) > kMaxSaveBytes) { // grew while reading
+        error = "Spielstand zu gross: " + path;
+        text.clear();
+        return false;
+    }
     return true;
 }
 

@@ -5,10 +5,16 @@
 #include "map_scroll.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <stdexcept>
 
 namespace dtvr {
+
+int32_t ftol(double v) {
+    if (!std::isfinite(v) || v >= 0x1p63 || v <= -0x1p63) return 0; // integer indefinite: low 32 bits 0
+    return int32_t(uint32_t(uint64_t(int64_t(v))));
+}
 
 int MsRandom::rand() {
     state_ = state_ * 0x343FDu + 0x269EC3u;
