@@ -2856,9 +2856,16 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   for both sequences; while one is due no computer turn runs. No save is written while a
   follow-up is due. Tests: `tests/stop_order_test.cpp`, `tests/stage_drago_test.cpp`,
   `tests/master_rallye_test.cpp`.
-- **Not rebuilt / open:** seg5:607B(1) after the reward's message; for a computer the
-  steps run at once, so Dr. Drago's vehicle may start its hand-over while the
-  announcement is shown (rally.exe: after it). The start announcement seg7:372F(2)
+- **Dr. Drago's placement after the announcement** (round finish-order): the stage
+  change runs seg7:372F (the announcement, modal) before the placement seg2:9C97
+  (seg2:1486–154A). For a computer the game reaches the placement at once; the window
+  now holds a new placement (`GameScreen::holdDragoPlacement`) while the stage
+  announcement is due or shown, so his vehicle stays where it was until it closes.
+- **seg5:607B(1) after the reward's message** (checked, no deviation): the reward is
+  booked at seg2:11FF → seg2:59E6, which ends with seg5:607B(1) itself (seg2:5A36; the
+  same in seg2:5A47 at 5A97); seg6:137F at seg2:1223 only formats the amount. The modal
+  message loop (seg6:0FB4 → 03F7) paints the invalidated panel, so the new cash shows
+  while the message is open, as in the recomp; the call at seg2:128F is redundant. The start announcement seg7:372F(2)
   (seg4:0E94) follows the first turn start seg2:0407 (seg4:0E76); its notices are not
   held back (unchanged).
 

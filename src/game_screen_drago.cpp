@@ -8,6 +8,11 @@
 namespace dtvr {
 
 void GameScreen::advanceDrago(int ticks) {
+    // The stage change places him (seg2:9C97 from seg2:1535) only after the stage
+    // announcement seg7:372F has closed (seg2:1486-154A); a computer's turn reaches the
+    // placement at once, so the window holds it until the announcement is over. He stands
+    // meanwhile, as beside the holder who stands on the destination.
+    if (dragoPlacementHold_ && game_.dragoPlacements() != dragoPlacementsSeen_) return;
     const int holder = game_.drago().holder;
     if (holder < 0 || holder >= kPlayerSlots || shownField_[size_t(holder)] < 0) { // DS:9CFC = 0xFF
         dragoVehicle_.reset();
