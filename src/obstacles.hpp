@@ -33,6 +33,16 @@ struct Obstacle {
 // (type 36) for rockfall, snow and rain, Nägel weg (type 38) for nails; -1 otherwise.
 int clearingCard(uint16_t type);
 
+// The map cell an obstacle writes (seg6:273B keeps the cell's flag bits 0xF000):
+// rockfall tile 0x826 (seg8:5E6F), snow 0x20F (seg8:59FB) and rain 0x836, a puddle
+// (seg8:48E9), all in layer 1; nails 0x20E in layer 0 (seg3:2172). The loader rewrites
+// the same tiles by type (seg8:6764-677C). The investments write no tile.
+// afterMessage: rain and snow write it only after their message window has closed
+// (seg8:488E -> 48EC, seg8:59A0 -> 59FE); rockfall after its scene, before the message
+// (seg8:5DD1 -> 5E72 -> 5EBA); nails at once (seg3:2172).
+struct ObstacleTile { uint16_t tile = 0; int layer = -1; bool afterMessage = false; }; // layer -1: none
+ObstacleTile obstacleTile(uint16_t type);
+
 class ObstacleTable {
 public:
     static constexpr int kSlots = 30;

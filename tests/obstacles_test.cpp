@@ -25,6 +25,15 @@ static Board row() {
 int main() {
     CHECK(clearingCard(kRain) == 36 && clearingCard(kSnow) == 36 && clearingCard(kRockfall) == 36);
     CHECK(clearingCard(kNails) == 38 && clearingCard(0x400) == -1);
+    // The tiles the obstacles write (seg8:48E9 / 59FB / 5E6F, seg3:2172; loader seg8:6764).
+    CHECK(obstacleTile(kRain).tile == 0x836 && obstacleTile(kRain).layer == 1); // the puddle
+    CHECK(obstacleTile(kRain).afterMessage && obstacleTile(kSnow).afterMessage);
+    CHECK(!obstacleTile(kRockfall).afterMessage && !obstacleTile(kNails).afterMessage);
+    CHECK(obstacleTile(kSnow).tile == 0x20F && obstacleTile(kSnow).layer == 1);
+    CHECK(obstacleTile(kRockfall).tile == 0x826 && obstacleTile(kRockfall).layer == 1);
+    CHECK(obstacleTile(kNails).tile == 0x20E && obstacleTile(kNails).layer == 0);
+    CHECK(obstacleTile(kProfessorInvestment).layer == -1 && obstacleTile(kFootballInvestment).layer == -1);
+    CHECK(obstacleTile(0).layer == -1);
 
     const Board board = row();
     CHECK(linkAtCell(board, 2, 0).field == 0 && linkAtCell(board, 2, 0).dir == 2);

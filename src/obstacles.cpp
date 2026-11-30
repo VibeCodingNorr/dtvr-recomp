@@ -19,6 +19,16 @@ int randomActive(const std::vector<PlayerSlot>& players, int current, MsRandom& 
 
 } // namespace
 
+ObstacleTile obstacleTile(uint16_t type) {
+    switch (type) {
+    case kRockfall: return {0x826, 1, false};
+    case kSnow: return {0x20F, 1, true};
+    case kRain: return {0x836, 1, true};
+    case kNails: return {0x20E, 0, false};
+    default: return {};
+    }
+}
+
 int clearingCard(uint16_t type) {
     if (type == kRockfall || type == kSnow || type == kRain) return 36; // card number 0x25
     if (type == kNails) return 38;                                    // card number 0x27

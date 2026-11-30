@@ -683,8 +683,10 @@ void GameScreen::drawMap() {
             for (int i = 0; i < 10; ++i) cycleBase_[size_t(i)] = world_->format->palette->colors[0x90 + i];
         cyclePhase_ = 0;
         groundSet_ = false; // the loaded palette holds the files' entries 0x33..0x38 again
+        obstacleTiles_ = {}; // the fresh map has none of them yet
     }
     if (!world_) return;
+    syncObstacleTiles(settings_.value[Settings::Views] != 0);
     cyclePalette(colorcycle);
     tickAmbient(settings_.value[Settings::Views] != 0);
     const SDL_Point origin = viewOrigin();
