@@ -20,7 +20,7 @@ def main():
                         "sine=frequency=440:sample_rate=44100:duration=2.12", "-ac", "2",
                         "-c:a", "libvorbis", str(tone)], check=True)
         for pack_id in ("tone", "dry", "hybrid", "missing", "linked", "corrupt", "unsafe", "tail", "recorded",
-                        "release", "release-silence", "release-kind"):
+                        "release", "release-silence", "release-kind", "levels", "loud"):
             pack = root / "packs" / pack_id
             (pack / "cues").mkdir(parents=True)
             catalog = {"schema_version": 1, "id": pack_id, "name": pack_id,
@@ -48,6 +48,11 @@ def main():
                 catalog["cues"]["g0"]["trailing_silence_seconds"] = 1.0
             if pack_id == "release-kind":  # release recordings only in release-ogg-hybrid sets
                 catalog["source_kind"] = "cd-hybrid"
+            if pack_id == "levels":  # measured playback gains (tools/soundtrack_levels.py)
+                for cue in CUES:
+                    catalog["cues"][cue].update(gain_db=-6.0, loudness_lufs=-14.0, true_peak_dbtp=-0.2)
+            if pack_id == "loud":  # a gain beyond +20 dB is refused
+                catalog["cues"]["g0"]["gain_db"] = 30.0
             if pack_id == "missing":
                 (pack / "cues/g2.ogg").unlink()
             if pack_id == "linked":

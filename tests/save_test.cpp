@@ -316,6 +316,17 @@ int main() {
     CHECK(Settings::decode("Wave=0\n").value[Settings::Wave] == 0 && loadSettings(dir / "none.ini").value[0] == 1);
     // [Display] (round 63): window by default, whole-number scaling on.
     CHECK(!back.fullscreen && back.integerScale && !back.widescreen); // widescreen is optional, off
+    CHECK(back.musicVolume == 100 && back.effectsVolume == 100 && back.voiceVolume == 100);
+    {
+        Settings levels;
+        levels.musicVolume = 30;
+        levels.effectsVolume = 80;
+        levels.voiceVolume = 0;
+        const Settings read = Settings::decode(levels.encode());
+        CHECK(read.musicVolume == 30 && read.effectsVolume == 80 && read.voiceVolume == 0);
+        CHECK(Settings::decode("MusicVolume=101\nEffectsVolume=-1\nVoiceVolume=x\n").musicVolume == 100
+              && Settings::decode("EffectsVolume=-1\n").effectsVolume == 100);
+    }
     CHECK(back.masterVolume == 100 && Settings::decode("MasterVolume=35\n").masterVolume == 35
           && Settings::decode("MasterVolume=300\n").masterVolume == 100);
     CHECK(back.animationTempo == 1 && back.computerTempo == 1 && Settings::decode("AnimationTempo=4\n").animationTempo == 2

@@ -19,4 +19,17 @@ int16_t mixSample(int music, int effects, int voice) {
     return softLimit(music + std::clamp(effects, -32768, 32767) + voice);
 }
 
+int scaleLevel(int sample, int percent) {
+    return sample * std::clamp(percent, 0, 100) / 100;
+}
+
+double gainFactor(double db) {
+    return std::isfinite(db) ? std::pow(10.0, std::clamp(db, -60.0, 24.0) / 20.0) : 1.0;
+}
+
+int16_t applyGain(double sample, double factor) {
+    const double v = std::round(sample * factor);
+    return int16_t(std::clamp(v, -32768.0, 32767.0));
+}
+
 } // namespace dtvr

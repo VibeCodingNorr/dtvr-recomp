@@ -73,8 +73,12 @@ RecompMenuView::Geometry RecompMenuView::geometry() const {
         }
         return g;
     }
+    // Rows of 46 pixels; a page with more entries than fit (Audio with its level sliders)
+    // closes them up so that the last one stays above the footer.
+    const int n = std::max<int>(1, int(page.items.size()));
+    const int step = std::min(px(46), (g.content.h - px(52)) / n);
     for (size_t i = 0; i < page.items.size(); ++i)
-        g.rows.push_back({g.content.x, g.content.y + px(52) + int(i) * px(46), g.content.w, px(40)});
+        g.rows.push_back({g.content.x, g.content.y + px(52) + int(i) * step, g.content.w, std::min(px(40), step - px(4))});
     return g;
 }
 

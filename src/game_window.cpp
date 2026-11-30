@@ -92,7 +92,9 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     const fs::path musicConfig = defaultSettingsFile().parent_path() / "music.ini";
     MusicPlayer music(std::move(musicPacks), loadMusicPreferences(musicConfig));
     music.setEnabled(screen.settings().value[Settings::Midi] != 0);
-    music.setVolume(100); // like the MIDI device at full volume (seg5:2194); [Audio] MasterVolume scales all
+    // rally.exe runs the MIDI device at full volume (seg5:2194); the recomp's [Audio]
+    // MusicVolume (default 100) sets the music's level, the set's gains its loudness.
+    music.setVolume(screen.settings().musicVolume);
     music.interrupt(options.title ? "i" : "a1");
     DisplayControl displayControl(window.get(), renderer.get(), layout);
     ScriptedInput scripted(options.pressKeys); // --press (smoke tests)

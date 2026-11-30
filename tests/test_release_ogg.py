@@ -52,6 +52,14 @@ def release_dir(root):
     return folder, profile
 
 
+
+def setUpModule():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_soundtrack import fake_levels
+    patcher = patch("soundtrack_levels.measure_loudness", side_effect=fake_levels)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
 class ProfileTests(unittest.TestCase):
     def test_pinned_english_profile(self):
         self.assertIs(release_profile(ENGLISH_RETAIL["iso_sha256"]), ENGLISH_RETAIL)

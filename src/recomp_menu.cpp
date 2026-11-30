@@ -160,9 +160,20 @@ void RecompMenu::build(bool inGame) {
     volume.kind = Kind::Slider;
     volume.label = "Gesamtlautstärke";
     volume.field = Field::MasterVolume;
-    volume.hint = "Musik, Effekte und Sprache gemeinsam; das Original kennt nur Ein / Aus, ihr Verhältnis bleibt.";
+    volume.hint = "Musik, Effekte und Sprache gemeinsam; das Original kennt nur Ein / Aus.";
+    auto slider = [](const char* label, Field field, const char* hint) {
+        Item item;
+        item.kind = Kind::Slider;
+        item.label = label;
+        item.field = field;
+        item.hint = hint;
+        return item;
+    };
     Page audio{"Audio", {
         volume,
+        slider("Musiklautstärke", Field::MusicVolume, "Lautstärke der Musik. Die Klangsets sind auf einen gemeinsamen Pegel eingemessen."),
+        slider("Effektlautstärke", Field::EffectsVolume, "Lautstärke der Geräusche des Spiels."),
+        slider("Sprachlautstärke", Field::VoiceVolume, "Lautstärke der Sprachausgabe."),
         toggle("Musik", Field::Midi, "Die MIDI-Musik des Originals, gespielt aus dem gewählten Klangset.", true),
     }};
     if (music_.ids.empty()) {
@@ -260,6 +271,9 @@ int RecompMenu::fieldValue(Field f) const {
     switch (f) {
     case Field::MusicPack: return music_.pack;
     case Field::MasterVolume: return settings_.masterVolume;
+    case Field::MusicVolume: return settings_.musicVolume;
+    case Field::EffectsVolume: return settings_.effectsVolume;
+    case Field::VoiceVolume: return settings_.voiceVolume;
     case Field::Fullscreen: return settings_.fullscreen;
     case Field::IntegerScale: return settings_.integerScale;
     case Field::Widescreen: return settings_.widescreen;
@@ -304,6 +318,9 @@ void RecompMenu::setFieldValue(Field f, int v) {
     case Field::ComputerTempo: settings_.computerTempo = v == 2 ? 4 : v == 1 ? 2 : 1; break;
     case Field::MusicPack: music_.pack = v; break;
     case Field::MasterVolume: settings_.masterVolume = std::clamp(v, 0, 100); break;
+    case Field::MusicVolume: settings_.musicVolume = std::clamp(v, 0, 100); break;
+    case Field::EffectsVolume: settings_.effectsVolume = std::clamp(v, 0, 100); break;
+    case Field::VoiceVolume: settings_.voiceVolume = std::clamp(v, 0, 100); break;
     case Field::PadSticks: settings_.pad.swapSticks = v != 0; break;
     case Field::MusicPlaying: case Field::MusicNote: case Field::PadReset: case Field::None: break;
     }

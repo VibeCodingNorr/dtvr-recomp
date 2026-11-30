@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 
 from inspect_music import read_midi
+import soundtrack_levels
 
 REPO = Path(__file__).resolve().parents[1]
 CUES = ("a1", *(f"e{i}" for i in range(1, 12)), *(f"f{i}" for i in range(1, 4)),
@@ -107,6 +108,7 @@ def validate_catalog(catalog):
                 or not 0 <= logical <= 3600 or media < logical
                 or abs(media - logical - SETTINGS["tail_seconds"]) > 0.05):
             raise ValueError("Invalid soundtrack timeline")
+        soundtrack_levels.validate_cue_level(entry)
 
 
 def verify_pack(root):
@@ -121,6 +123,22 @@ def verify_pack(root):
             raise ValueError(f"Soundtrack hash mismatch: {cue}")
         probe_ogg(path, entry["media_duration_seconds"])
     return catalog
+
+
+def add_render_levels(catalog, root):
+    """Measured loudness of every cue and the rendering's one playback gain
+    (tools/soundtrack_levels.py). Identical files are measured once."""
+    measured, levels = {}, {}
+    for cue, entry in catalog["cues"].items():
+        key = entry["ogg_sha256"]
+        if key not in measured:
+            measured[key] = soundtrack_levels.measure_loudness(root / entry["file"])
+        levels[cue] = measured[key]
+    gain = soundtrack_levels.render_gain(levels)
+    for cue, entry in catalog["cues"].items():
+        entry.update({**levels[cue], "gain_db": soundtrack_levels.cue_gain(levels[cue], gain)})
+    catalog["levels"] = soundtrack_levels.levels_record(gain)
+    return gain
 
 
 def render_pack(midi_dir, soundfonts, output, pack_id="rendered-gm", name="Rendered SoundFont", style="classic"):
@@ -192,6 +210,7 @@ def render_pack(midi_dir, soundfonts, output, pack_id="rendered-gm", name="Rende
                                      "nominal_end_seconds": logical_end, "media_duration_seconds": duration,
                                      "nominal_end_source": "smf-tempo-map-and-end-of-track",
                                      "render_warnings": warnings, "loop": False}
+        add_render_levels(catalog, stage)
         validate_catalog(catalog)
         (stage / "pack.json").write_text(json.dumps(catalog, indent=2) + "\n")
         if output.exists() or output.is_symlink():

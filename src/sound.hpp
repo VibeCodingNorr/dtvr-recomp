@@ -49,6 +49,10 @@ public:
     void stop(int channel);
     // [Audio] MasterVolume 0..100 for everything this device plays (music included).
     void setMasterVolume(int percent) { master_ = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
+    // [Audio] EffectsVolume / VoiceVolume 0..100 (recomp): the effects' sum and the voice
+    // before they meet the music (the music's own level is MusicPlayer::setVolume).
+    void setEffectsVolume(int percent) { effects_ = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
+    void setVoiceVolume(int percent) { voice_ = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
     // WM_ACTIVATEAPP (seg4:0CAE): without the focus a voice pauses, the effects stop.
     void setFocused(bool focused);
     // Whether a sound still plays on the channel (seg1:3E64 waits for voices).
@@ -69,6 +73,7 @@ private:
     int voiceChannel_ = -1;             // its channel while it sounds (callback clears it)
     bool focused_ = true;
     std::atomic<int> master_{100};
+    std::atomic<int> effects_{100}, voice_{100};
 
     std::filesystem::path root_;
     bool initialized_ = false;

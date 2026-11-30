@@ -14,11 +14,21 @@ Deliberate deviation: in the title menu MAIN, rally.exe's Escape posts the check
 GETMENUSTATE & MF_CHECKED → WM_COMMAND), which is "Neues Spiel"; the recomp opens its
 menu there instead. MAIN1 (Weiter spielen) and RIGHTBTN (Zurück) keep seg5:543D. Pages: Pause, Grafik,
 Audio, Spiel, Steuerung. While it is open the game loop treats it as modal and the
-time limit stops. The Audio page holds the master volume and the sound set (F8
-opens it; the former F8 overlay is gone); the options window opens the menu through
-its recomp entry "Weitere Einstellungen". Separate effect / speech / music levels are
-deliberately not offered: rally.exe only switches them on and off at full volume
-(round 132). The controller's Start (Menu) button opens and closes it on the Pause page
+time limit stops. The Audio page holds the master volume, the levels of music,
+effects and speech, and the sound set (F8 opens it; the former F8 overlay is gone);
+the options window opens the menu through its recomp entry "Weitere Einstellungen".
+**Levels (user decision 2026-11-30, round audio-levels):** after Gesamtlautstärke
+come the sliders Musiklautstärke, Effektlautstärke and Sprachlautstärke (0–100 %,
+steps of 5, `[Audio] MusicVolume` / `EffectsVolume` / `VoiceVolume`, default 100
+each). rally.exe has only on / off switches and runs its devices at full volume
+(seg5:2164 / 2194, round 132); the relation of MIDI music and samples was set by the
+player's sound-card mixer, which the program never touches. The recomp's sound sets
+carry measured playback gains instead (docs/soundtracks.md "Levels"), so at 100 %
+each the background music sits about 8 LU below the effects; the sliders let the
+player move from there. Music no longer starts at a fixed 100 %: it follows
+Musiklautstärke. The levels scale each source before the mix (src/audio_mix.cpp
+`scaleLevel`, src/sound.cpp, the music in `MusicStream`), the master volume the
+sum. The controller's Start (Menu) button opens and closes it on the Pause page
 (src/game_window_pad.cpp); Tab / Shift+Tab (the pad's RB / LB) go to the next /
 previous page, staying in the entries when the page has any. The page Steuerung
 (`controlsPage(PadMap)`, pad rounds 3 and 4) is a table page with the columns
@@ -87,7 +97,7 @@ Controls as Steuerung, Quit as Rallye beenden; the others are not):
 | Entry | Purpose / behavior |
 | --- | --- |
 | Resume | Close the overlay and restore the previous UI focus. |
-| Audio | Master volume (no separate music / speech / effect levels, see above), music and effect switches and installed Ogg sound-set selection. |
+| Audio | Master volume, music / effects / speech levels (see above), music and effect switches and installed Ogg sound-set selection. |
 | Graphics | Window/fullscreen, scaling, interface scale and optional installed effects. |
 | Controls | Controller bindings (keyboard keys stay fixed), reset defaults and visible focus navigation. |
 | Accessibility | Reduced motion, color-independent field markers and readable text options. |

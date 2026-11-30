@@ -28,6 +28,21 @@ def inputs(root):
     return midi, bank
 
 
+def fake_levels(path):
+    """Synthetic EBU R128 measurements: renderings quiet, recordings loud (as measured on
+    the real sets: about -29 and -14 LUFS)."""
+    data = Path(path).read_bytes()
+    if b"recording" in data or b"release" in data:
+        return {"loudness_lufs": -14.0, "true_peak_dbtp": -0.2}
+    return {"loudness_lufs": -29.0, "true_peak_dbtp": -10.0}
+
+
+def setUpModule():
+    patcher = patch("soundtrack_levels.measure_loudness", side_effect=fake_levels)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
+
 def fake_run(command):
     if command[0] == "fluidsynth":
         Path(command[command.index("-F") + 1]).write_bytes(b"synthetic PCM placeholder")

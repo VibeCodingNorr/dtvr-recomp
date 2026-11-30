@@ -800,6 +800,8 @@ void GameScreen::draw() {
     if (sound_) {
         sound_->setEnabled(settings_.value[Settings::Wave] != 0);
         sound_->setMasterVolume(settings_.masterVolume);
+        sound_->setEffectsVolume(settings_.effectsVolume);
+        sound_->setVoiceVolume(settings_.voiceVolume);
         sound_->setVoiceEnabled(settings_.value[Settings::Voice] != 0); // DS:B5D4
     }
     if (intro_.active()) { // INTRO (seg7:0000, before the title) as a child of the canvas, which
