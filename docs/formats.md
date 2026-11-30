@@ -1109,10 +1109,18 @@ window; *round 141* adds the form change's drive and Hau ab.
   `Game::seasonChanges` (seg8:1624's reload) and `GameScreen::updateSeasonWipe`:
   black strips over the map client, the old tiles kept until the first pass ends,
   the turn centring and the game (computer turns, ONFIELD) held while it runs.
-  Recomp timing: 10 ms per pass, 0.4 s per wipe (unverified against the original).
-  Not modelled: the panel and portrait already show the new player during the
-  wipe; rally.exe calls seg2:2D8D / 3708 only in seg2:0407 after it (their exact
-  repaint not traced in this round).
+  Recomp timing: 10 ms per pass, 0.4 s per wipe. Mode 0 has no delay, so the
+  original's duration was the repaint speed of the machine: there is nothing to match.
+- **Panel during the wipe** (round gap-sweep #3): nextPlayer writes the new player to
+  DS:94E2 at seg2:074E, before seg8:1624 (07EF / 07FC). The season path 1667–16AA
+  invalidates and updates only the map window (DS:A6F0) and redraws the map
+  (seg2:05A8, which paints no other window: 05BC–05FB), then returns 1 at 16A7; the
+  portrait / name plate / PLINFO repaint seg2:2D8D / 3708 / seg5:607B(-1) is at
+  16CB–16D7 on the event path only. So the portrait window (WM_PAINT reads DS:94E2,
+  seg2:2E38) is not repainted and keeps the previous player's picture until the turn
+  start seg2:0407 after the wipe repaints portrait, name plate, PLINFO (seg5:607B) and
+  the hand stack (seg3:0EE8 at 047D). Rebuilt: `GameScreen::shownPlayer` /
+  `turnPlayer` return the players drawn when the wipe started while it runs.
 
 ### Route arrows (round "season-arrows")
 

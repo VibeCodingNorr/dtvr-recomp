@@ -165,11 +165,13 @@ const Notice* GameScreen::nextNotice() const {
 }
 
 int GameScreen::turnPlayer() const {
+    if (wipeTurn_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeTurn_; // seg2:0407 comes after the wipe
     const Notice* n = nextNotice();
     return n && n->started >= 0 ? n->started : game_.currentPlayer();
 }
 
 int GameScreen::shownPlayer() const {
+    if (wipeShown_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeShown_;
     const Notice* n = nextNotice();
     return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
 }
@@ -248,7 +250,10 @@ void GameScreen::updateSeasonWipe(Uint32 realNow) {
     seasonChangesSeen_ = game_.seasonChanges();
     // seg5:186A returns non-zero only for a new tile directory (DS:2CA, Game::loadedSeason,
     // which follows [Setup] Colorcycle), and not before the first map is loaded.
-    if (worldSeason_ >= 0 && game_.loadedSeason() != worldSeason_) seasonWipe_.start(realNow);
+    if (worldSeason_ >= 0 && game_.loadedSeason() != worldSeason_) {
+        seasonWipe_.start(realNow);
+        wipeShown_ = drawnShown_, wipeTurn_ = drawnTurn_; // the panel stays as last drawn
+    }
 }
 
 void GameScreen::advanceVehicles(Uint32 now) {
@@ -889,6 +894,7 @@ void GameScreen::draw() {
             SDL_RenderFillRect(renderer_, &band);
         }
     }
+    drawnShown_ = shownPlayer(), drawnTurn_ = turnPlayer();
     drawPortrait();
     drawHandStack();
     drawPlayerInfo();

@@ -299,6 +299,11 @@ private:
     int worldSeason_ = -1;
     SeasonWipe seasonWipe_;    // real time: the original wipe has no timer
     int seasonChangesSeen_ = 0; // Game::seasonChanges() already wiped
+    // The players the panel showed on the last frame, and while a season wipe runs the
+    // ones it showed when it started: seg8:1624's wipe (1667-16AA) repaints only the map
+    // window; the portrait, name plate, PLINFO and hand stack keep the previous player
+    // until the turn start seg2:0407 after it (2D8D / 3708 / 607B / 0EE8).
+    int drawnShown_ = -1, drawnTurn_ = -1, wipeShown_ = -1, wipeTurn_ = -1;
     void updateSeasonWipe(Uint32 realNow);
     std::array<SDL_Color, 10> cycleBase_{};        // palette entries 0x90..0x99 as loaded
     int cyclePhase_ = 0;
