@@ -2552,6 +2552,28 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Master-Rallye** (A104 = 0): music Z1 without a draw (seg2:11C2), seg7:2628,
   the reward, text 354 + random(2) (seg2:1231: player, amount), the victory
   sequence seg7:71C4 (window SIEG) and WM_COMMAND 0x424.
+- **Music of a stop and the year balance** (round "audio cues"): seg1:2A30 plays a
+  cue (`open sequencer!%s\midi\%s alias playerSnd`, `play … from 0 notify`, DS:3376 /
+  33A0), seg1:275E closes it (DS:3357 / 3366) and opens the next background piece
+  DS:3332 (0–5) from 0 with DS:A111 = 6; the MCI notify handler seg1:2AF3 calls
+  seg1:275E when a cue ends (1, MCI_NOTIFY_SUCCESSFUL). Neither draws a number. At a
+  stage with stages left: Z1 / Z2 (seg2:12ED / 12FC) before the finish, seg1:275E at
+  seg2:13E2 after the reward's message (seg2:13D0) and before the town dialog, A1
+  (DS:1A52 / 1A55, seg2:1449 / 147C) before the announcement seg7:372F(3 / 1), seg1:275E
+  at seg2:153D right after Dr. Drago's placement (seg2:146D / 1535; seg2:9C97 runs 9BAE,
+  4CEB, B477, 9CF9 → 4C7D / 3260 → seg6:26B6 without a message pump or wait, so the
+  music changes once the announcement has closed). The finish ZIEL itself
+  (seg7:2628) makes no music call, whether it runs out or is closed. Master-Rallye: Z1
+  (seg2:11C5), no seg1:275E, the victory plays S (seg7:71DC) and WM_COMMAND 0x424
+  (seg4:075B → seg8:03AB, the title) makes no music call either: S runs on over the
+  title until it ends (then seg1:2AF3); a new game plays A1 (seg4:0E8A) and after its
+  announcement seg1:275E (seg4:0EB5). Year change: A1 (DS:1A23, seg2:0788) before the
+  settlement and BILANZ (seg8:88C6, no music call inside), seg1:275E at seg2:07D4. The
+  only volume calls are waveOutSetVolume / midiOutSetVolume(…, 0xFFFFFFFF) at the start
+  (seg5:2164 / 2194): no cue plays softer. Rebuilt in `GameWindow::updateFrame`
+  (`StopMusic`, `noticeClosed`, `announcementMusicOver` in src/stop_order.hpp); before,
+  the Z cue ran on over the town dialog and the next stage, the announcements and the
+  balance kept the background piece and no seg1:275E followed them.
 - **Corrections:** the rebuild did not draw these numbers before round 43
   (rules revision 27) and did not keep the total stage count DS:A106 (save
   format 4, record `stages`).
@@ -3187,14 +3209,19 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   Walze10 endless on channel 3; seg2:7C83 Zaehler1 on channel 4 when the count
   starts; seg2:7E74 flushes channel 3), money fields (seg2:0EF1 moneywin /
   seg2:1081 Fate03, channel 3), Zucker / Schlafen sit-outs (seg2:095B Sfx08,
-  09F9 Schlaf01, channel 5), blocked cards (seg2:0B8D Sfx08), keys 1–4
+  09F9 Schlaf01, channel 5), blocked cards (seg2:0B8D Sfx08, before the message
+  seg6:51EA at 0BA1, so it sounds with the message's opening; round "audio cues"), keys 1–4
   (seg6:0DA0: MEMO sounds), driving (seg2:1F75 Plopp01, 2082 / 21EB Carb01),
   Dr. Drago (seg2:BB73 / BB84 Lachen01 / 02), Risiko (seg7 Gamble01–04),
   animals in seg8:848C.
 - **Rebuilt** (`src/sound.cpp`, cues in the simulation as `Game::takeSounds`):
   eight channels mixed with SDL audio (a new sound replaces the channel's),
   played only with Wave on; wired so far: menu sounds, the slot machine, money
-  fields, the two sit-outs and blocked cards. Music (snd/midi) is not played.
+  fields, the two sit-outs and blocked cards. Music: the MIDI files of snd/midi, which
+  rally.exe plays through MCI (seg1:2A30 / 275E), are not played directly; the rebuild
+  plays the same cues from a locally prepared Ogg sound set (`src/music_player.cpp`,
+  docs/soundtracks.md, docs/native-music.md), only with Midi on, at the points listed
+  under "Music of a stop and the year balance" and the event music (round 133).
 - **Round sound-takeover, field sounds** (dispatch seg2:160C, handlers per kind): blue
   (1) seg2:0EF1 moneywin and red (2) seg2:1081 Fate03 on channel 3 before the message
   (rebuilt since round 40); yellow (3) seg2:10A5: with a full hand (seg2:3C00 = 8)

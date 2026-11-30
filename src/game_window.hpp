@@ -146,6 +146,7 @@ private:
     std::vector<SoundCue> pendingSounds_;
     int noticesTaken_ = 0; // one past the highest notice sequence taken from the game
     int eventMusicNotice_ = -1; // the notice whose closing ends the event music, -1 none
+    StopMusic stopMusic_;       // seg1:275E after the finish's reward / the announcement
     std::vector<FilmCue> pendingFilms_;
     int finishSeen_, balanceSeen_, announceSeen_, risikoPressSeen_; // serials already shown
     bool victoryShown_ = false;
