@@ -46,6 +46,7 @@ void GameWindow::updateFrame(int frame) {
         && play_.game().finishSpin())
         report();
     screen_.setNoticeLimit(noticeLimit(stopSequences())); // turnPlayer / shownPlayer
+    screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
     screen_.advanceVehicles(screen_.presentationNow());
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
     // The original handles a field when the vehicle has reached it (the arrival

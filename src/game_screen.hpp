@@ -204,6 +204,8 @@ public:
     SDL_Point vehicleTarget(int player) const; // its field, or the road cell before a barrier
     // DS:9CFE: Dr. Drago travels (form change, Hau ab); rally.exe waits (seg2:B454 / B55E).
     // DS:9CFE, and a travel the window has still to start (a form change after a Hau ab).
+    // While the stage announcement is due or shown, a new placement of Dr. Drago waits.
+    void holdDragoPlacement(bool hold) { dragoPlacementHold_ = hold; }
     bool dragoTravelling() const {
         return dragoVehicle_.travelling()
                || (dragoVehicle_.placed() && (game_.dragoFormChanges() != dragoFormChangesSeen_
@@ -363,6 +365,7 @@ private:
     uint32_t dragoAnimPass_ = 0;
     bool dragoAnimStarted_ = false;
     void advanceDrago(int ticks);
+    bool dragoPlacementHold_ = false;
     void drawDrago(const SDL_Rect& target, SDL_Point origin, int z);
     Uint32 lastAdvance_ = 0;
     bool advanced_ = false;                         // lastAdvance_ is set
