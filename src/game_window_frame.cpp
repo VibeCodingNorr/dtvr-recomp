@@ -54,6 +54,9 @@ void GameWindow::updateFrame(int frame) {
     // seg7:6A79: a CHANCE press blinks for 2.4 s before its result and the next level.
     if (play_.game().risikoPressSerial() != risikoPressSeen_) {
         risikoPressSeen_ = play_.game().risikoPressSerial();
+        // Every CHANCE press, a computer's too (seg7:6957 sends VK_RETURN, the only key
+        // seg7:6927 uses), goes through the window's input: the button and its light.
+        screen_.risiko().press(1, play_.game().risikoPressLight());
         screen_.risiko().blink(play_.game().risikoPressLight(), SDL_GetTicks());
         play_.holdRisiko(SDL_GetTicks() + RisikoView::kBlinkMs);
     }

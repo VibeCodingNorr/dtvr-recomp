@@ -154,6 +154,10 @@ add_executable(options-view-test tests/options_view_test.cpp
 target_compile_options(options-view-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(options-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME options-view COMMAND options-view-test)
+add_executable(risiko-view-test tests/risiko_view_test.cpp)
+target_compile_options(risiko-view-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(risiko-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
+add_test(NAME risiko-view COMMAND risiko-view-test)
 add_executable(card-shop-view-test tests/card_shop_view_test.cpp
     src/card_shop_view.cpp src/sdl_assets.cpp src/scene.cpp src/text.cpp)
 target_compile_options(card-shop-view-test PRIVATE -Wall -Wextra -Wpedantic)
