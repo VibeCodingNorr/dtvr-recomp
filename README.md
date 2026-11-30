@@ -331,7 +331,7 @@ python3 tools/installation_manifest.py /path/to/installation
 
 Run the installed `play` launcher without arguments (or **Spiel starten** in the
 installer). The title menu offers Neues Spiel, Spiel laden, Spiel fortsetzen
-(autosave of each turn start), Optionen, Demo, Credits and Rallye beenden.
+(the newest save of the edition: the autosave of each turn start or a slot; recomp), Optionen, Demo, Credits and Rallye beenden.
 A new game asks for the drivers (free / human / computer, names) and then the
 number of stages (1–300).
 

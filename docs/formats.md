@@ -4359,7 +4359,8 @@ a recomp element and now reads the pad itself:
   command line (round 36: through the player setup PLAYER);
   Spiel laden uses the save dialog with text 801; the autosave is `as.sav` in
   the save directory, written at each turn start (turn counter
-  `Game::turnSerial`, not saved), and its presence enables Spiel fortsetzen.
+  `Game::turnSerial`, not saved), and Spiel fortsetzen loads the newest save of the edition, autosave or slot (recomp
+  deviation, docs/save-format.md "Continue").
   Optionen, Demo and Credits return to the title for now.
 
 ### Statistik (round 34)

@@ -3,6 +3,7 @@
 
 #include "save.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -78,6 +79,13 @@ bool present(const fs::path& path) {
 
 bool readable(const fs::path& file) { return std::ifstream(file, std::ios::binary).is_open(); }
 
+// A copy keeps the original's time, which "Spiel fortsetzen" compares (continueCandidates).
+void keepWriteTime(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    const auto time = fs::last_write_time(from, ec);
+    if (!ec) fs::last_write_time(to, time, ec);
+}
+
 bool copySave(const fs::path& from, const fs::path& to, std::string& error) {
     std::string text;
     return readSaveFile(from.string(), text, error) && writeSaveFile(to.string(), text, error);
@@ -122,12 +130,14 @@ bool adoptEditionSaves(const fs::path& shared, const fs::path& own, Edition edit
     std::string error;
     for (const auto& [s, description] : slots) {
         if (!copyFile(from.file(s), to.file(s), error)) return fail(error);
+        keepWriteTime(from.file(s), to.file(s));
         index << "Slot" << s << '=' << description << '\n';
         ++result.copied;
     }
     if (!slots.empty() && !writeSaveFile((temporary / kIndex).string(), index.str(), error)) return fail(error);
     if (autosave) {
         if (!copyFile(from.autoFile(), to.autoFile(), error)) return fail(error);
+        keepWriteTime(from.autoFile(), to.autoFile());
         ++result.copied;
     }
     fs::rename(temporary, own, ec);
@@ -260,6 +270,42 @@ bool SaveSlots::load(int slot, Game& game, std::string& error) const {
     if (!SaveCodec::decode(game, text, error, SaveCodec::Random::Session)) return false;
     game.resumeLoaded(); // seg8:B3E1 -> seg8:AC9A, then seg4:069B ff.
     return true;
+}
+
+std::vector<SaveSlots::Candidate> SaveSlots::continueCandidates() const {
+    std::vector<Candidate> out;
+    const std::string own = editionProfile(edition_).id;
+    auto consider = [&](int slot, const fs::path& path) {
+        std::error_code ec;
+        if (!present(path) || !fs::is_regular_file(path, ec) || ec || fileEdition(path) != own) return;
+        const auto written = fs::last_write_time(path, ec);
+        if (!ec) out.push_back({slot, written});
+    };
+    consider(-1, autoFile());
+    for (int s = 0; s < kSaveSlots; ++s) consider(s, file(s));
+    // Newest first; the stable sort keeps the autosave, then the lower slot, ahead on equal times.
+    std::stable_sort(out.begin(), out.end(), [](const Candidate& a, const Candidate& b) { return a.written > b.written; });
+    return out;
+}
+
+bool SaveSlots::loadNewest(Game& game, std::string& error, int* loaded) const {
+    const auto candidates = continueCandidates();
+    if (candidates.empty()) {
+        error = "kein Spielstand dieser Ausgabe";
+        return false;
+    }
+    std::string reasons;
+    for (const Candidate& c : candidates) {
+        std::string why;
+        if (c.slot < 0 ? loadAuto(game, why) : load(c.slot, game, why)) {
+            if (loaded) *loaded = c.slot;
+            error = reasons;
+            return true;
+        }
+        reasons += (reasons.empty() ? "" : "; ") + why;
+    }
+    error = reasons;
+    return false;
 }
 
 } // namespace dtvr
