@@ -12,6 +12,8 @@ void GameScreen::advanceDrago(int ticks) {
     if (holder < 0 || holder >= kPlayerSlots || shownField_[size_t(holder)] < 0) { // DS:9CFC = 0xFF
         dragoVehicle_.reset();
         dragoHolderSeen_ = -1;
+        dragoFormChangesSeen_ = game_.dragoFormChanges(); // nothing to drive without him
+        dragoHandOversSeen_ = game_.dragoHandOvers();
         return;
     }
     const SDL_Point at = shown_[size_t(holder)];
@@ -23,21 +25,31 @@ void GameScreen::advanceDrago(int ticks) {
     if (!dragoVehicle_.placed() || game_.dragoPlacements() != dragoPlacementsSeen_) { // seg2:9C97
         dragoVehicle_.reset();
         dragoVehicle_.place(form, at.x, at.y, game_.facing(holder), ctx.holderField, board_, cell);
-    } else {
+        dragoFormChangesSeen_ = game_.dragoFormChanges(); // placed in the current form
+        dragoHandOversSeen_ = game_.dragoHandOvers();
+        dragoHolderSeen_ = holder;
+    } else if (!dragoVehicle_.travelling()) {
+        // rally.exe runs his travels one after the other: Hau ab waits in seg2:B55E and the
+        // form change in seg2:B454 until DS:96A0 = 1, so the next one starts from where the
+        // last one ended. The game can reach both in one frame here (a Hau ab that ends the
+        // turn, then the next holder's turn start); a travel started over a running one
+        // made him head straight from the old holder across the map.
         if (game_.dragoHandOvers() != dragoHandOversSeen_) { // Hau ab: seg2:B4E3
             dragoVehicle_.startHandOver(game_.dragoHandOverFrom(), ctx);
+            dragoHandOversSeen_ = game_.dragoHandOvers();
         } else if (holder != dragoHolderSeen_) { // seg2:B33E / B38D: handed over at a meeting
             dragoVehicle_.trail().push(ctx.holderField);
         }
-        if (game_.dragoFormChanges() != dragoFormChangesSeen_ // seg2:9804
-            && !dragoVehicle_.startFormChange(form, game_.dragoStartSide(), ctx))
-            dragoVehicle_.setForm(form); // no start field or route: switch in place
+        dragoHolderSeen_ = holder;
+        if (!dragoVehicle_.travelling() && game_.dragoFormChanges() != dragoFormChangesSeen_) { // seg2:9804
+            if (!dragoVehicle_.startFormChange(form, game_.dragoStartSide(), ctx))
+                dragoVehicle_.setForm(form); // no start field or route: switch in place
+            dragoFormChangesSeen_ = game_.dragoFormChanges();
+        }
     }
-    if (!dragoVehicle_.travelling() && dragoVehicle_.form() != form) dragoVehicle_.setForm(form);
+    if (!dragoVehicle_.travelling() && game_.dragoFormChanges() == dragoFormChangesSeen_ && dragoVehicle_.form() != form)
+        dragoVehicle_.setForm(form);
     dragoPlacementsSeen_ = game_.dragoPlacements();
-    dragoFormChangesSeen_ = game_.dragoFormChanges();
-    dragoHandOversSeen_ = game_.dragoHandOvers();
-    dragoHolderSeen_ = holder;
     for (int t = 0; t < ticks; ++t) dragoVehicle_.movePass(ctx); // seg2:1C71
     // The frames follow the animation clock like the vehicles' (seg2:4F7D -> AF38).
     const uint32_t pass = animClock_.now() / kVehicleTickMs;

@@ -202,7 +202,12 @@ public:
     }
     bool vehicleMoving(int player) const;
     // DS:9CFE: Dr. Drago travels (form change, Hau ab); rally.exe waits (seg2:B454 / B55E).
-    bool dragoTravelling() const { return dragoVehicle_.travelling(); }
+    // DS:9CFE, and a travel the window has still to start (a form change after a Hau ab).
+    bool dragoTravelling() const {
+        return dragoVehicle_.travelling()
+               || (dragoVehicle_.placed() && (game_.dragoFormChanges() != dragoFormChangesSeen_
+                                              || game_.dragoHandOvers() != dragoHandOversSeen_));
+    }
     // Umfeld (seg6:3C94, round 37): the view leaves the player; a left click in a
     // 60-pixel edge strip (seg6:1798) or an arrow key moves it by a third of the view;
     // the right button (seg6:176E), Enter, Escape or Space end it. While it is open it

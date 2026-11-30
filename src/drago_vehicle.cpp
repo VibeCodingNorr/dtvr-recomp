@@ -80,7 +80,13 @@ size_t idx(int dir) { return dir >= 0 && dir < 9 ? size_t(dir) : 0; }
 
 } // namespace
 
-void DragoTrail::clear() { head_ = tail_ = count_ = 0; }
+void DragoTrail::clear() {
+    // seg2:4CFF-4D21 fills all 1000 words with 0xFFFF before resetting DS:28 / 2A / 26.
+    // cutLoop (seg2:4F40-4F4D) compares the word at the head before it checks for the end,
+    // so a stale field left there from an earlier, longer trail would empty the trail.
+    buffer_.fill(-1);
+    head_ = tail_ = count_ = 0;
+}
 
 bool DragoTrail::push(int field) {
     if (!empty() && buffer_[size_t(head_ == 0 ? kSize - 1 : head_ - 1)] == field) return false;
@@ -222,7 +228,7 @@ bool DragoVehicle::route(int from, int to, const Board& board) {
 }
 
 bool DragoVehicle::startFormChange(int newForm, int startSide, const DragoContext& ctx) {
-    if (!placed_ || newForm == form_) return false;
+    if (!placed_ || newForm == form_ || travelling()) return false; // one travel at a time (seg2:B454)
     startField_ = dragoStartField(ctx.board, ctx.holderField, startSide, ctx.view);
     if (startField_ < 0 || !route(ctx.holderField, startField_, ctx.board)) return false;
     travel_ = Travel::Leaving; // DS:9CFE = 1, DS:9566 = 0, DS:94EC = the new form
@@ -231,7 +237,7 @@ bool DragoVehicle::startFormChange(int newForm, int startSide, const DragoContex
 }
 
 bool DragoVehicle::startHandOver(int fromField, const DragoContext& ctx) {
-    if (!placed_ || !route(fromField, ctx.holderField, ctx.board)) return false;
+    if (!placed_ || travelling() || !route(fromField, ctx.holderField, ctx.board)) return false; // seg2:B55E
     travel_ = Travel::HandOver; // DS:9566 = 2, DS:94EC = 0xFF
     pendingForm_ = -1;
     return true;
