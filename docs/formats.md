@@ -3092,15 +3092,50 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   **Voice length:** every state waits for its voice's end (seg1:3E64); the voices run
   up to 79.3 s (Master1; Part01d 29.0 s, Master2 20.3 s). The rebuild's 20 s cap cut
   them; it is now a 120 s safety cap against a stalled audio device only.
-  **Show master's frames (traced, not rebuilt yet):** in every state the speaker follows
-  the sync.dat talk intervals like the balance and the victory: seg1:4071 (talking) →
-  record +0x8 = 2 and +0xC = 0 (modes 1 / 2: states 0 / 1 at 3BF3, state 6 at 42FA) or
-  +0xC = 4 (states 3 / 4 at 3F09 / 404D; mode 3 state 0 at 476E with 0, state 1 at
-  496B with 4); seg1:414C (past the cue) in state 6 (4331) and in mode 3 state 1
-  (49A2) switch the speaker to DS:4B1E (sm_rlyy1–5, delay 3, at 0x50 / 0x8F) followed
-  by DS:4B48 (sm_rlyy5 held, +0xA = 999 at 4A4D). Records DS:4A30 (pull, 3C34),
-  DS:4938 (hold, 3E92) and DS:4800 (speaking, 419D) are set at the state changes. The
-  rebuild still animates the speaking record whenever it is shown.
+  **Show master's frames** (round gap-sweep #4b): the loop is rebuilt pass by pass in
+  `AnnounceShow` (`src/announce_show.{hpp,cpp}`, tests/announce_show_test.cpp), as the
+  balance's show (records stepped by seg2:6DCB after the state tests, one pass per
+  seg6:0CDF(20)). Before the loop seg7:3935..3AC0 set record 0 (DS:30) to DS:4800
+  (redet, 16 frames, delay 3) at (0x4F, 0x9B), follow-up 0, repetitions 999, record 1
+  to the foot DS:4798 and record 2 to the lever DS:4AE8 at (0x96, 0xB8); modes 1 / 2
+  start Part01 and state 1 (3BB0), mode 3 Master1 and state 0 (4725). One pass, modes 1 / 2:
+  1. counter [bp−0x32] + 1 up to 0x7530 (3BB5), the subtitles;
+  2. states 0 / 1: seg1:4071 (a sync.dat talk interval of the current voice) → record 0
+     countdown 2, frame 0 (3BF3); state 1 and seg1:3E64 = 0 → state 2, counter 0, record 0
+     = DS:4A30 (the pull) with follow-up DS:4968, repetitions 0, at (0x50, 0x9F), and
+     **record 2 cleared** (3C26..3CBB): the separate lever is not drawn from the pull on;
+  3. state 2 and DS:4A30 on frame 9 with countdown 1 → the light is armed and
+     `%s\FX\HEBEL01.wav` plays **through the voice path** seg1:3579 / 37EA (3CC0..3D30);
+     while armed, the light's pass (3D35);
+  4. state 2, seg1:3E64 = 0 (Hebel01 over) and (DS:4A30 past frame 13, or DS:4968) →
+     record 0 = DS:4938 (HEBEL02, 03, 02, 03, 04; delay 3), frame 0, countdown 0,
+     repetitions 999, follow-up kept (3E92..3EB2); Part02, state 3 (3ECF..3EF7);
+  5. state 3: talking → countdown 2, frame 4 (HEBEL04, 3F09); Part02 over → state 4, the
+     light disarmed and on the destination (3F3E..4000), Part03 (401D);
+  6. state 4: talking → frame 4 (404D); Part03 over → state 5, the town's name (4078..4176);
+  7. state 5 (no talk test): the name over → state 6, record 0 = DS:4800 at (0x4F, 0x9B),
+     repetitions 999, follow-up 0 (419D..4215), record 2 = the lever again (421D..42A4),
+     Part04 (42C0);
+  8. state 6: talking → frame 0 (42FA); record 0 = DS:4800 and seg1:414C (the sync.dat
+     cue passed) → record 0 = DS:4B1E (sm_rlyy1–5, delay 3, 5 frames, from
+     `intro\sm_rlyy.sbs` of the list DS:4C90) with follow-up DS:4B48 (sm_rlyy5 twice,
+     delay 2), repetitions 0, at (0x50, 0x8F) (4319..43BC); record 0 = DS:4B48 →
+     repetitions 999 (43C0..43DC), so the risen show master stays;
+  9. seg2:74E4, 6DCB (step), 6F69 (draw), seg6:0CDF(20), the pump, the key test (44B1) and
+     the end test: state 6, counter ≥ 30 and seg1:3E64 = 0 (46C1..46DD).
+  Mode 3 (4730..4B85): states 0 / 1 talking → frame 0 (476E); state 0 and Master1 over →
+  state 1, Brussels lit, Master2 (4795..495E); state 1: talking → frame 4 of DS:4800
+  (496B), the cue → DS:4B1E / 4B48 as in state 6 (498A..4A4D), Master2 over → state 2
+  (4A53); end at state 2 with counter ≥ 30 and the voice over (4B5E). The key at 44D4..4550
+  sets record 0 to DS:4938 with repetitions 9999 at (0x50, 0x9F) and record 2 to the lever.
+  Changed in the rebuild: the speaker held DS:4800 animated whenever shown, the pull and
+  the hold ran on fixed times, Hebel01 played as an effect, Part02 started when the pull's
+  23 frames had run (now when Hebel01 is over and the pull is past frame 13), each voice
+  waited at least 0.8–3 s and the last one ended without the 30-pass minimum, the lever
+  was drawn during the search and the sm_rlyy rise was missing. Since seg1:4071 / 414C
+  read the position of the current voice (0 once seg1:38B7 stopped it, seg1:3F5A), the
+  rebuild measures it in passes from the voice's start as `BalanceView` does. A voice
+  counts as over after 120 s (6000 passes; not in rally.exe, a stalled audio device).
 - **Input** (round 91): ZIEL (seg7:50D6) handles WM_KEYDOWN with Escape, Space or
   Enter and WM_LBUTTONDOWN only: seg5:607B(−1) (the PLINFO repaint, no voice
   effect) and DS:A29C = 0 end the current loop. Modes 1 / 2 run the loop

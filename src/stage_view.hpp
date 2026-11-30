@@ -9,10 +9,12 @@
 #include "window_border.hpp"
 
 #include "announce_light.hpp"
+#include "announce_show.hpp"
 #include "board.hpp"
 #include "sdl_assets.hpp"
 #include "sound.hpp"
 #include "subtitle_view.hpp"
+#include "voice_sync.hpp"
 
 #include <SDL.h>
 
@@ -46,12 +48,12 @@ public:
     void draw(Uint32 now);
 
 private:
+    class ShowIo; // AnnounceShow::Io on this window's sound, sync.dat and light
     SpriteLookup borderSprites_;
-    enum class Stage { Intro, Pull, Search, Final };
-    void enter(Stage stage, Uint32 now, bool skipPart03 = false);
     void voice(const std::string& name);
-    bool voiceDone(Uint32 now, Uint32 minimum) const;
-    int passes(Uint32 now) const;
+    // One pass at least every kSceneStepMs (seg6:0CDF(20) at seg7:444E / 4AD5).
+    void runPasses(Uint32 now);
+    std::string voiceName(AnnounceShow::Voice voice) const;
 
     SDL_Renderer* renderer_;
     std::filesystem::path root_;
@@ -65,14 +67,17 @@ private:
     SoundPlayer* sound_ = nullptr;
     SubtitleView* subtitles_ = nullptr;
     int mode_ = 1, variant_ = 0, destination_ = -1;
+    AnnounceShow show_;            // the loop seg7:3BB5..46E8 / 4730..4B85
     AnnouncementLight light_;      // the jumping light (seg7:3CFA / 3D35..3E0C)
     const std::vector<PlayerSlot>* players_ = nullptr;
-    int lastPass_ = 0;
-    std::vector<std::string> queue_; // voices of the final stage
+    std::vector<VoiceSyncRecord> sync_; // dat/<c>/sync.dat: talk intervals and cue
+    // The voice that seg1:3E64 / 4071 / 414C look at: its sync.dat record (nullptr when
+    // none or stopped) and the pass in which it started.
+    const VoiceSyncRecord* voiceSync_ = nullptr;
+    bool voiceOn_ = false; // a voice was started and not stopped (DS:3E44 clear)
+    int pass_ = 0, voicePass_ = 0;
+    Uint32 nextPass_ = 0, started_ = 0;
     bool active_ = false;
-    bool skipped_ = false; // the voice of this stage was stopped by a key
-    Stage stage_ = Stage::Intro;
-    Uint32 stageStart_ = 0;
 };
 
 } // namespace dtvr
