@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "panel.hpp"
+#include "rules.hpp"
 
 #include <cstdint>
 
@@ -12,7 +13,7 @@ std::string formatMoney(double value) {
     // negative value (seg6:13BC) the first two characters swap ("$-" -> "-$", but "$0"
     // -> "0$" for -1 < value < 0), then a '.' after every three digits (seg6:13FF ff.).
     char raw[32];
-    std::snprintf(raw, sizeof raw, "$%ld", long(int32_t(uint32_t(uint64_t(int64_t(value))))));
+    std::snprintf(raw, sizeof raw, "$%ld", long(ftol(value)));
     const std::string s = raw;
     std::string out;
     size_t from;

@@ -69,6 +69,16 @@ int main() {
     CHECK(eco.buy(1, 1, 0, BuyMode::BuyFromPlayer));
     CHECK(eco.money(2).cash == sellerBefore + 50000 && eco.town(1).entries[0].owner == 1);
     CHECK(!eco.buy(1, 1, 0, BuyMode::BuyFromPlayer));             // own entry
+    { // F6 (code review 2026-11-30): an owner beyond the players is refused, not paid
+        Economy damaged(towns, 3);
+        std::vector<TownState> states{damaged.town(0), damaged.town(1)};
+        states[1].entries[0].owner = 9;
+        std::vector<PlayerMoney> money{damaged.money(0), damaged.money(1), damaged.money(2)};
+        CHECK(damaged.restore(states, money));
+        damaged.addMoney(1, 100000);
+        const double cash = damaged.money(1).cash;
+        CHECK(!damaged.buy(1, 1, 0, BuyMode::BuyFromPlayer) && damaged.money(1).cash == cash);
+    }
     // Round 147, seg1:806C -> 8176: with Abkaufen a free entry is a normal purchase at
     // its value; too little cash refuses it.
     {

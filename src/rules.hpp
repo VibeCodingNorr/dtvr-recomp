@@ -12,6 +12,12 @@
 
 namespace dtvr {
 
+// seg10:368A (_ftol): the control word is set to chop (or ah,0x0C at 36A4), the value
+// stored with fistp QWORD (36AE) and its low 32 bits returned in dx:ax (36B6 / 36B9).
+// NaN, infinities and values outside the 64-bit range make fistp store the integer
+// indefinite 0x8000000000000000 (invalid operation masked), whose low 32 bits are 0.
+int32_t ftol(double v);
+
 // Microsoft C runtime rand()/srand() as linked into rally.exe (seg10:1DDE / 1DC6).
 class MsRandom {
 public:

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "economy.hpp"
+#include "rules.hpp"
 
 #include <stdexcept>
 
@@ -71,6 +72,7 @@ bool Economy::buy(int player, int town, int entry, BuyMode mode) {
         // The own entry (seg1:8093) or too little cash (seg1:80E4) reach seg1:8176 too,
         // where seg1:8192 refuses an entry that is not free.
         if (p.owner == me || buyer.cash < cost) return false;
+        if (p.owner >= money_.size()) return false; // no such player (only a damaged state; saves refuse it)
         pay(money_[p.owner], cost); // seg1:8115 -> seg2:59E6
         pay(buyer, -cost);          // seg1:8150 -> seg2:5A47
         p.owner = me;
@@ -235,10 +237,6 @@ void Economy::updateWholeOwner(int town) {
     if (any) t.wholeOwner = owner;
 }
 
-namespace {
-// seg10:368A (_ftol): truncation through a 64-bit fistp, the low 32 bits are kept.
-int32_t ftol(double v) { return int32_t(uint32_t(uint64_t(int64_t(v)))); }
-} // namespace
 
 void Economy::settleMonth() {
     std::vector<int> all;

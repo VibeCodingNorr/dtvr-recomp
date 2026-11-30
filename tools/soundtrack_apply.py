@@ -20,6 +20,7 @@ but only while the manifest vouches for the pack.json being replaced (write_pack
 """
 
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -62,18 +63,35 @@ def load_pack(root):
     return catalog
 
 
-def write_atomic(path, text):
+def sync_directory(directory, fsync=os.fsync):
+    """fsync a directory after a rename in it; filesystems without it (EINVAL) pass."""
+    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        fsync(descriptor)
+    except OSError as error:
+        if error.errno != errno.EINVAL:
+            raise
+    finally:
+        os.close(descriptor)
+
+
+def write_atomic(path, text, fsync=os.fsync):
+    """Temporary file fsync'ed, renamed over `path`, then the directory fsync'ed. A
+    failure before the rename removes the temporary file and keeps the old one."""
     path = Path(path)
     descriptor, temporary = tempfile.mkstemp(prefix=".pack-", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(descriptor, "w") as handle:
             handle.write(text)
+            handle.flush()
+            fsync(handle.fileno())
         os.chmod(temporary, 0o644)
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):
             os.unlink(temporary)
         raise
+    sync_directory(path.parent, fsync)
 
 
 def manifest_entry(pack_root):

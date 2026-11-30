@@ -103,8 +103,18 @@ public:
     static std::string editionOf(const std::string& text);
 };
 
-// Writes atomically (temporary file in the same directory, then rename).
+// Writes atomically and durably: a temporary file in the same directory is written and
+// fsync'ed, renamed over `path`, then the directory is fsync'ed. A failure before the
+// rename removes the temporary file and leaves the old file untouched.
 bool writeSaveFile(const std::string& path, const std::string& text, std::string& error);
+// The same with the sync call given (::fsync; tests inject a failing one). It receives a
+// file descriptor of the temporary file and then of the directory and returns 0 on success.
+using FileSync = int (*)(int descriptor);
+bool writeFileAtomic(const std::string& path, const std::string& text, std::string& error, FileSync sync);
+// fsync of a directory after a rename inside it (filesystems that cannot sync a
+// directory, EINVAL, count as success).
+bool syncDirectory(const std::string& directory, std::string& error, FileSync sync);
+// Refuses files above 1 MB (real saves are about 23 KB).
 bool readSaveFile(const std::string& path, std::string& text, std::string& error);
 
 } // namespace dtvr

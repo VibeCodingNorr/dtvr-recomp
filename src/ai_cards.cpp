@@ -114,7 +114,7 @@ int aiChooseTarget(const AiState& s, int player, int mode, MsRandom& rng) {
             v += rng.random(w.at(0x94 + 2 * p));
         } else {         // wealth: cash + property value, truncated (seg10:368A)
             const PlayerMoney& m = s.economy->money(p);
-            v = int32_t(m.cash + m.propertyValue);
+            v = ftol(m.cash + m.propertyValue);
         }
         list.push_back({v, p});
     }

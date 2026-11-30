@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cd_soundtrack import build_cd_hybrid
 import soundtrack_levels
 from soundtrack import render_pack
-from soundtrack_apply import apply_pack, load_pack, pack_roots
+from soundtrack_apply import apply_pack, load_pack, pack_roots, write_atomic
 from test_cd_soundtrack import music_dir
 from test_soundtrack import fake_levels, fake_run, inputs
 
@@ -139,6 +139,30 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(soundtrack_levels.main(["--apply", str(self.packs)]), 0)
         self.assertIn("gain_db", json.loads((self.packs / "cd-hybrid/pack.json").read_text())["cues"]["g0"])
         self.assertEqual(soundtrack_levels.main(["--apply", str(self.root / "nothing")]), 1)
+
+
+class WriteAtomicTests(unittest.TestCase):
+    """write_atomic syncs the file and its directory; a failed sync keeps the old file."""
+
+    def setUp(self):
+        self.directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.path = self.directory / "pack.json"
+        self.path.write_text("old")
+
+    def test_syncs_file_and_directory(self):
+        calls = []
+        write_atomic(self.path, "new", fsync=calls.append)
+        self.assertEqual(self.path.read_text(), "new")
+        self.assertEqual(len(calls), 2)  # the temporary file, then the directory
+
+    def test_failed_file_sync_keeps_old_file(self):
+        def failing(_descriptor):
+            raise OSError(5, "injected")
+        with self.assertRaises(OSError):
+            write_atomic(self.path, "new", fsync=failing)
+        self.assertEqual(self.path.read_text(), "old")
+        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ["pack.json"])
 
 
 if __name__ == "__main__":

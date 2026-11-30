@@ -11,6 +11,8 @@
 #include <vector>
 #include <system_error>
 
+#include <unistd.h>
+
 namespace fs = std::filesystem;
 
 namespace dtvr {
@@ -142,6 +144,10 @@ bool adoptEditionSaves(const fs::path& shared, const fs::path& own, Edition edit
     }
     fs::rename(temporary, own, ec);
     if (ec) return fail("Verzeichnis " + own.string() + ": " + ec.message());
+    // The copied files were synced by writeSaveFile; now the renamed directory entry. The
+    // copy is complete either way and the originals stay in `shared`, so a failed sync
+    // only means the next start may adopt them again: it does not fail the adoption.
+    syncDirectory(own.parent_path().string(), error, ::fsync);
     return true;
 }
 
