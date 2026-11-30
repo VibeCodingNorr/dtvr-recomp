@@ -699,21 +699,6 @@ void GameScreen::tickAmbient(bool views) {
     if (sound_) for (int s : sounds) sound_->play(6, s); // seg8:848C: channel 6
 }
 
-SDL_Texture* GameScreen::compassTexture() {
-    const int p = game_.currentPlayer();
-    if (!world_ || p < 0) return nullptr;
-    const Field& f = board_.fields[size_t(game_.players()[size_t(p)].field)];
-    // Without the vehicles of the map DIB (approximation: the world bitmap only).
-    SDL_Rect source{f.x * WorldMap::kTile - 0x28, f.y * WorldMap::kTile - 0x28, 0x60, 0x60};
-    Surface rgb(SDL_CreateRGBSurfaceWithFormat(0, 0x60, 0x60, 32, SDL_PIXELFORMAT_ARGB8888), SDL_FreeSurface);
-    if (!rgb) return nullptr;
-    SDL_FillRect(rgb.get(), nullptr, SDL_MapRGB(rgb->format, 0, 0, 0));
-    SDL_Rect to{0, 0, 0x60, 0x60};
-    SDL_BlitSurface(world_.get(), &source, rgb.get(), &to);
-    compass_.reset(SDL_CreateTextureFromSurface(renderer_, rgb.get()));
-    return compass_.get();
-}
-
 void GameScreen::drawMap() {
     // The map window clears its WinG bitmap (PATBLT BLACKNESS, seg6:171E) and draws
     // the world from the tile origin DS:956A/9568 into DS:94DA..94DE.
@@ -770,61 +755,9 @@ void GameScreen::drawMap() {
     if (ambientMap_) // the cells' foreground pass in the colours of this frame
         foreground_.build(renderer_, *ambientMap_, tiles_, settings_.value[Settings::Views] != 0,
                           *world_->format->palette, source);
-    // Vehicles (seg2:1846): frame of the facing's animation (table DS:1994, mode 1:
-    // <letter>UP / R / DOWN / L 1-4, six passes per frame), entered into the sprite list at
-    // (+0x16, +0x18 - +0x2E + 2) (+0x2E: the boat counter, 0 on land); seg2:3EB0
-    // moves every sprite by (-16, -16) before seg2:1A91 draws it minus the origin.
-    static const char* kFacing[5] = {"", "UP", "R", "DOWN", "L"};
-    // The frames follow AnimationTempo; ComputerTempo only speeds the drive (advanceVehicles).
-    const Uint32 tick = animClock_.now() / kVehicleTickMs;
-    SDL_RenderSetClipRect(renderer_, &target);
-    // seg2:4F91: Dr. Drago below the vehicles, the blimp (form 2) above them.
-    const bool dragoAbove = dragoVehicle_.form() == 2;
-    if (!dragoAbove) drawDrago(target, origin, z);
-    // seg2:16C1 starts from DS:94E2, the candidate while nextPlayer asks (seg2:074E):
-    // shownPlayer(), as for the portrait.
-    for (const int p : vehicleDrawOrder(shownPlayer())) { // DS:94E2's vehicle on top
-        if (!game_.players()[size_t(p)].status) continue;
-        const Field& f = board_.fields[size_t(game_.playerField(p))];
-        SDL_Point at{f.x * WorldMap::kTile, f.y * WorldMap::kTile};
-        if (shownField_[size_t(p)] >= 0) at = shown_[size_t(p)];
-        const VehicleAir& air = air_[size_t(p)]; // seg2:2318: plane frames ?f… unless on the ground
-        // Every vehicle animates on every pass, standing ones too (mode 2, src/vehicle_anim.hpp).
-        const int facing = std::clamp(game_.facing(p), 1, 4);
-        anim_[size_t(p)].select(VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing), tick);
-        const int frameNo = anim_[size_t(p)].frame(tick) + 1;
-        const std::string name = std::string(1, kPortraitLetters[p]) + (air.plane() ? "F" : "")
-                                 + kFacing[facing] + std::to_string(frameNo);
-        SDL_Texture* vehicle = sprite(name);
-        if (!vehicle) continue;
-        int w = 0, h = 0;
-        SDL_QueryTexture(vehicle, nullptr, nullptr, &w, &h);
-        const SDL_Rect box{target.x + (at.x - origin.x - kSpriteShift) * z,
-                           target.y + (at.y + 2 - air.height - origin.y - kSpriteShift) * z, w * z, h * z};
-        SDL_RenderCopy(renderer_, vehicle, nullptr, &box);
-        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (Tschuess, not modelled): the foreground over it.
-        foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
-                            target, z);
-    }
-    if (dragoAbove) drawDrago(target, origin, z);
-    drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
-    if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
-        const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);
-        const SceneStep& step = sceneSteps_[std::min(pass, sceneSteps_.size() - 1)];
-        auto& frames = sceneFrames_[scene_->file];
-        const auto it = step.frame ? frames.find(upperAscii(step.frame)) : frames.end();
-        if (SDL_Texture* frame = it != frames.end() ? it->second.get(dac_) : nullptr) {
-            int w = 0, h = 0;
-            SDL_QueryTexture(frame, nullptr, nullptr, &w, &h);
-            for (const ScenePoint& at : step.at) {
-                // The records go through the same sprite list: (-16, -16) as well.
-                const SDL_Rect box{target.x + (at.x - kSpriteShift - origin.x) * z,
-                                   target.y + (at.y - kSpriteShift - origin.y) * z, w * z, h * z};
-                SDL_RenderCopy(renderer_, frame, nullptr, &box);
-            }
-        }
-    }
-    SDL_RenderSetClipRect(renderer_, nullptr);
+    drawMapSprites(target, origin, z);
+    if (nails_.isOpen() && !compassCaptured_) captureCompass(source, origin);
+    if (!nails_.isOpen()) compassCaptured_ = false;
 }
 
 void GameScreen::draw() {
@@ -946,7 +879,7 @@ void GameScreen::draw() {
     cards_.draw(sprite(std::string("dis_") + language_)); // "dis_%c" with the language letter DS:A0F0 (seg1:190D)
     selectPlayer_.draw();
     flight_.draw();
-    if (nails_.isOpen()) nails_.draw(compassTexture());
+    if (nails_.isOpen()) nails_.draw(compassCaptured_ ? compass_.get() : nullptr);
     invest_.draw();
     stat_.draw();
     save_.draw(slots_);

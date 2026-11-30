@@ -3679,8 +3679,18 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (seg3:1FF2 ff.); Enter or a click on (0x118, 0xD2)–(0x1FE, 0xF0) confirms it
   (seg3:1FA4, seg3:2096).
 - **Rebuilt** (`src/nails_view.cpp`, `Game::nailsDirections`, rules revision 36):
-  all of the above. **Approximations:** the compass shows the world bitmap
-  without the vehicles of the map DIB; the film follows as before; the window
+  all of the above. **Compass** (round gap-sweep #6): WM_PAINT stretches with
+  WinGStretchBlt from the WinG DC DS:A7B2, i.e. the map DIB (seg3:250A..255B), the 0x60 ×
+  0x60 pixels from (player +0x16 / +0x18 − origin DS:956A / 9568 · 16 − 0x28). The DIB
+  holds the viewport's world area 1:1 (at zoom 1 the map paint stretches half of it,
+  seg6:2639..26A2) with all the pass drew into it: world, vehicles, Dr. Drago, route
+  arrows, event records; the rest is black (PATBLT BLACKNESS, seg6:171E). The modal loop
+  seg6:0FB4 keeps running game passes (seg2:1C37 at seg6:1086), but a selection change
+  invalidates only the two triangle regions (seg3:21D6..222D), which lie outside the
+  compass, so the compass keeps its first paint. Rebuilt in `GameScreen::captureCompass`
+  (src/game_screen_map.cpp): the first frame with the window open draws the view and its
+  sprites 1:1 into a 0x60 × 0x60 target, black outside the view; before, the world
+  bitmap alone was shown. **Approximations:** the film follows as before; the window
   centred.
 - **Water case** (round 75, rules revision 32): player record +0x2D is the
   vehicle state — 0 land, 1 turning into a boat (+0x2E counts up to 0x18,
