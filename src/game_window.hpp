@@ -146,7 +146,10 @@ private:
     int musicEnabled_;
     std::array<int, 4> cardWindowState_{-2, 0, 0, 0}; // turn state when the card window opened
     bool running_ = true;
-    int autosaved_ = -1; // turn serial of the last autosave
+    int autosaved_ = -1; // turn serial when the game started or was last autosaved
+    // A game the user started or loaded (or a direct start without the title): only then
+    // is there an autosave (autosaveDue). Not the start-up game behind the intro / title.
+    bool gameRunning_ = false;
     std::vector<SoundCue> pendingSounds_;
     int noticesTaken_ = 0; // one past the highest notice sequence taken from the game
     int eventMusicNotice_ = -1; // the notice whose closing ends the event music, -1 none

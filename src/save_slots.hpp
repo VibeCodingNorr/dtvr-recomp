@@ -104,4 +104,23 @@ private:
     Edition edition_;
 };
 
+// When the game window writes the autosave. rally.exe calls seg8:A870 only from the
+// player change nextPlayer (seg2:06FC), at seg2:0837 after the new turn start seg2:0407
+// and the sit-out loop, and only when seg2:5C5A says the new current player is a human.
+// A new game (seg4:0E76) and a loaded one (seg4:0630) call seg2:0407 directly: no
+// autosave. So nothing is written for a game the user has not started or loaded (the
+// start-up game behind the intro and the title, a menu-only start, the demo), nor for
+// the first turn of a started or loaded game; `lastTurn` is the turn serial when the
+// game started or was last autosaved.
+struct AutosaveState {
+    bool gameRunning = false; // started or loaded by the user (or a direct start)
+    bool demo = false;
+    bool humansLeft = false;
+    bool computerTurnRunning = false;
+    bool waiting = false;     // the year balance, STAT or an investment offer comes first
+    int turn = 0;             // Game::turnSerial()
+    int lastTurn = 0;
+};
+bool autosaveDue(const AutosaveState& s);
+
 } // namespace dtvr

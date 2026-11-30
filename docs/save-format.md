@@ -145,7 +145,19 @@ A save of an older revision loads, but continues with the current rules.
 The game window's save dialog (round 33) writes slot `n` (0–8) to
 `slot<n>.sav` in the edition's save directory, and its description to `saves.ini` in
 the same directory (`[Save]`, one `Slot<n>=<description>` line per slot). The
-autosave of each turn start (round 35) is `as.sav` in the same directory.
+autosave (round 35) is `as.sav` in the same directory.
+
+When the autosave is written (`autosaveDue`, src/save_slots.cpp): rally.exe calls
+seg8:A870 only from the player change nextPlayer (seg2:06FC), at seg2:0837 after the
+new turn start seg2:0407 and the sit-out loop seg2:089D, and only when seg2:5C5A
+reports a human as the new current player. A new game (seg4:0E76) and a loaded one
+(seg4:0630, after seg8:A8DF) call seg2:0407 directly, so neither writes it for its
+first turn. The game window follows this: no autosave from the start-up game that
+runs behind the logo, the intro and the title (it was written while the intro
+played until round autosave-startup, which made a fresh, never-played game the newest
+save and "Spiel fortsetzen" loaded it instead of the user's own), none from a
+menu-only start or the demo, and none for the first turn of a started or loaded
+game; then one at each player change to a human.
 
 Save directories (round E3, `saveDirectory` in src/save_slots.cpp), below
 `$XDG_DATA_HOME/dtvr-recomp` (default `~/.local/share/dtvr-recomp`):
