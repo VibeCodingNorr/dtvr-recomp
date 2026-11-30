@@ -117,7 +117,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
   `src/sdl_assets.{hpp,cpp}`: BMP/world loading; `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
-  with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO)
+  with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`
+  (Dr. Drago's vehicle) and `src/map_foreground.{hpp,cpp}` (foreground tiles over sprites)
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order) and
   `src/game_window_dialogs.cpp` (game dialogs);

@@ -78,6 +78,7 @@ public:
     struct Sprite {
         const char* frame;
         int x, y; // before the sprite list's (-16, -16) of seg2:3EB0
+        bool foreground; // flag +0x18 of seg2:3D9C: the foreground tiles are redrawn over it
     };
 
     // seg2:9C97 / 9CF9: three cells beside the holder at (holderX, holderY) on its

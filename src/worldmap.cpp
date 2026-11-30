@@ -91,4 +91,35 @@ void renderCell(const WorldMap& map, const std::vector<Tile>& tiles, bool views,
     }
 }
 
+CellSpan coveredCells(int x, int y, int w, int h) {
+    CellSpan s;
+    if (w <= 0 || h <= 0) return s;
+    s.x = x >> 4; // arithmetic shift as sar at seg6:285A (and 0xFFF0 at seg6:2844)
+    s.y = y >> 4;
+    s.columns = ((x & 15) + w + 15) >> 4; // seg6:27FE-281A
+    s.rows = ((y & 15) + h + 15) >> 4;    // seg6:281D-283B
+    return s;
+}
+
+bool drawsForeground(uint16_t cell, bool views, size_t tileCount) {
+    const unsigned index = cell & WorldMap::kTileMask;
+    if (!(cell & WorldMap::kForeground) || index == WorldMap::kEmptyTile) return false;
+    if (!views && index == WorldMap::kViewTile) return false;
+    return index < tileCount;
+}
+
+void renderForegroundCell(const WorldMap& map, const std::vector<Tile>& tiles, bool views, int x, int y,
+                          uint8_t* out, int pitch) {
+    constexpr int T = WorldMap::kTile;
+    const uint16_t c = map.cell(1, x, y);
+    if (!drawsForeground(c, views, tiles.size())) return;
+    const bool mirror = c & WorldMap::kMirror;
+    const auto& tile = tiles[c & WorldMap::kTileMask];
+    for (int py = 0; py < T; ++py)
+        for (int px = 0; px < T; ++px) {
+            const uint8_t p = tile[size_t(py) * T + (mirror ? T - 1 - px : px)];
+            if (p != 0) out[size_t(py) * size_t(pitch) + size_t(px)] = p;
+        }
+}
+
 } // namespace dtvr

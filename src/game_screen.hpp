@@ -19,6 +19,7 @@
 #include "season_wipe.hpp"
 #include "season_palette.hpp"
 #include "route_arrows.hpp"
+#include "map_foreground.hpp"
 #include "card_view.hpp"
 #include "card_shop_view.hpp"
 #include "select_player_view.hpp"
@@ -219,6 +220,12 @@ public:
 
 private:
     static constexpr char kPortraitLetters[8] = {'D', 'F', 'E', 'M', 'U', 'J', 'I', 'V'}; // seg2:2D43
+    // seg2:1C87-1C90 synchronizes the driving loop with seg6:0CDF(20), independently
+    // of the 50 ms palette timer. Vehicle definitions have delay 4; seg2:1941-1971
+    // advances only when the old countdown is negative (src/vehicle_anim.hpp).
+    static constexpr Uint32 kVehicleTickMs = 20;
+    static constexpr int kSpriteShift = 16; // seg2:3F21 ff.: sprites drawn at (-16, -16)
+    static constexpr const char* kDragoFiles[3] = {"f_bike.sbs", "f_car.sbs", "f_blimp.sbs"};
     SDL_Texture* art(const std::filesystem::path& relative); // cached, nullptr if missing
     SDL_Texture* sprite(const std::string& name);            // SBS frame by name (any loaded file)
     // seg3:2517: the 0x60 x 0x60 world pixels from (player - 0x28) for the Nägel compass.
@@ -256,7 +263,8 @@ private:
     TextRenderer text_;
     std::map<std::string, Texture> sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)
-    SpriteSet dragoSprites_; // sbs/F_BIKE / F_CAR / F_BLIMP.sbs (seg2:9BAE, DS:3DB6 ff.)
+    std::array<SpriteSet, 3> dragoSprites_; // F_BIKE / F_CAR / F_BLIMP.sbs by form (seg2:9BAE, DS:3DB6 ff.)
+    ForegroundLayer foreground_; // seg6:27E0(rect, 1) after each sprite with flag +0x18
     SpriteSet buyKeyed_;     // the same with colour key 0xFF: PFEIL1 / PFEIL2 (seg1:7540)
     SpriteSet lsSprites_;    // sbs/ls.sbs of the save dialog (seg8:B1CE)
     std::map<std::string, Texture> art_;

@@ -50,4 +50,15 @@ std::vector<uint8_t> renderWorld(const WorldMap& map, const std::vector<Tile>& t
 void renderCell(const WorldMap& map, const std::vector<Tile>& tiles, bool views, int x, int y, uint8_t* out,
                 int pitch, uint8_t background = 0);
 
+// The cells seg6:27E0 redraws for a drawn sprite rectangle (x, y, w, h in world
+// pixels): first cell x >> 4, count ((x & 15) + w + 15) >> 4, the same for y.
+struct CellSpan { int x = 0, y = 0, columns = 0, rows = 0; };
+CellSpan coveredCells(int x, int y, int w, int h);
+// The foreground pass of seg6:2C0A with flags 0x8001 (seg6:28A3): layer 1, bit 15
+// set, not the empty tile, the Views tile only with [Setup] Views, a loaded tile.
+bool drawsForeground(uint16_t cell, bool views, size_t tileCount);
+// Only that pass for one cell into an index buffer (pixels not covered stay as they are).
+void renderForegroundCell(const WorldMap& map, const std::vector<Tile>& tiles, bool views, int x, int y,
+                          uint8_t* out, int pitch);
+
 } // namespace dtvr

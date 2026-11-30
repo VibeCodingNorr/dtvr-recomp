@@ -465,17 +465,19 @@ std::vector<DragoVehicle::Sprite> DragoVehicle::sprites() const {
     std::vector<Sprite> out;
     if (!placed_) return out;
     if (const char* n = main_.name()) { // seg2:B017 ff.
-        if (form_ == 0) out.push_back({n, x_, y_ - 10});
-        else if (form_ == 1) out.push_back({n, x_, y_ - height_ + 2});
-        else out.push_back({n, x_ - 5, y_ - 0x2D});
+        if (form_ == 0) out.push_back({n, x_, y_ - 10, true});               // seg2:B020: flag 1
+        else if (form_ == 1) out.push_back({n, x_, y_ - height_ + 2, true}); // seg2:B05A: flag 1
+        else out.push_back({n, x_ - 5, y_ - 0x2D, false});                   // seg2:B098: flag 0
     }
     if (const char* n = second_.name()) { // seg2:B153 ff.: rockets beside the car, else the blimp
         int sx = x_ - 5, sy = y_ - 0x55;
+        const bool rockets = second_.record == &kRocketUp || second_.record == &kRocketRight
+                             || second_.record == &kRocketDown || second_.record == &kRocketLeft;
         if (second_.record == &kRocketUp) sx = x_ + 0x10, sy = y_ + 0x1C;
         else if (second_.record == &kRocketRight) sx = x_ - 7, sy = y_ + 0x12;
         else if (second_.record == &kRocketDown) sx = x_ + 0x10, sy = y_ - 4;
         else if (second_.record == &kRocketLeft) sx = x_ + 0x2A, sy = y_ + 0x12;
-        out.push_back({n, sx, sy - height_});
+        out.push_back({n, sx, sy - height_, rockets}); // flag [bp-0x10]: 1, the blimp 0 (seg2:B111 / B1DB)
     }
     return out;
 }

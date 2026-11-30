@@ -499,6 +499,7 @@ private:
     // seg2:2676: the moving vehicle reaches `field`; the first other driver in play
     // standing there draws random(1), on 0 the horn Hupe of the mover sounds.
     void honk(int field);
+    void meetDrago(); // seg2:B290 on the current player's field
     static NoticeArg playerArg(int p) { NoticeArg a; a.kind = NoticeArg::Kind::Player; a.player = p; return a; }
     static NoticeArg moneyArg(double m) { NoticeArg a; a.kind = NoticeArg::Kind::Money; a.money = m; return a; }
     NoticeArg townArg(int town) const;

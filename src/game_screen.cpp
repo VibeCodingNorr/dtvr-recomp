@@ -19,11 +19,6 @@ namespace fs = std::filesystem;
 namespace dtvr {
 namespace {
 
-// seg2:1C87-1C90 synchronizes the driving loop with seg6:0CDF(20), independently
-// of the 50 ms palette timer. Vehicle definitions have delay 4; seg2:1941-1971
-// advances only when the old countdown is negative (src/vehicle_anim.hpp).
-constexpr Uint32 kVehicleTickMs = 20;
-constexpr int kSpriteShift = 16;                           // seg2:3F21 ff.: sprites drawn at (-16, -16)
 constexpr int kVehicleWidth = 48, kVehicleHeight = 32;     // frames of sbs/<letter>.sbs
 constexpr int kVehiclePixelsPerTick = 2 << 1;
 
@@ -106,8 +101,8 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
     loadSprites(fs::path("sbs") / "buy.sbs", buySprites_); // town dialog (DS:3FCC, seg1:4C45)
     loadSprites(fs::path("sbs") / "buy.sbs", buyKeyed_, 0xFF); // the header arrows via seg2:9497(…, 0xFF)
     loadSprites(fs::path("sbs") / "ls.sbs", lsSprites_);   // save dialog (DS:8081)
-    for (const char* file : {"f_bike.sbs", "f_car.sbs", "f_blimp.sbs"}) // Dr. Drago (DS:3DB6 ff.)
-        loadSprites(fs::path("sbs") / file, dragoSprites_);
+    for (int form = 0; form < 3; ++form) // Dr. Drago (DS:3DB6 ff.), one file per form (seg2:9BAE)
+        loadSprites(fs::path("sbs") / kDragoFiles[form], dragoSprites_[size_t(form)]);
     loadDriverSprites();
 }
 
@@ -383,56 +378,6 @@ void GameScreen::advanceVehicles(Uint32 now) {
         seenTurn_ = game_.turnSerial();
         seenCentreSpin_ = game_.spinSerial();
         centreOnPlayer();
-    }
-}
-
-void GameScreen::advanceDrago(int ticks) {
-    const int holder = game_.drago().holder;
-    if (holder < 0 || holder >= kPlayerSlots || shownField_[size_t(holder)] < 0) { // DS:9CFC = 0xFF
-        dragoVehicle_.reset();
-        dragoHolderSeen_ = -1;
-        return;
-    }
-    const SDL_Point at = shown_[size_t(holder)];
-    const DragoCellProperties cell = [this](int x, int y) { return game_.cellProperties(x, y); };
-    const MapViewSize size = viewSize();
-    const DragoContext ctx{at.x, at.y, game_.playerField(holder), board_, cell,
-                           DragoView{origin_.x * 16, origin_.y * 16, size.width, size.height}};
-    const int form = std::clamp(game_.drago().form, 0, 2);
-    if (!dragoVehicle_.placed() || game_.dragoPlacements() != dragoPlacementsSeen_) { // seg2:9C97
-        dragoVehicle_.reset();
-        dragoVehicle_.place(form, at.x, at.y, game_.facing(holder), ctx.holderField, board_, cell);
-    } else {
-        if (game_.dragoHandOvers() != dragoHandOversSeen_) { // Hau ab: seg2:B4E3
-            dragoVehicle_.startHandOver(game_.dragoHandOverFrom(), ctx);
-        } else if (holder != dragoHolderSeen_) { // seg2:B33E / B38D: handed over at a meeting
-            dragoVehicle_.trail().push(ctx.holderField);
-        }
-        if (game_.dragoFormChanges() != dragoFormChangesSeen_ // seg2:9804
-            && !dragoVehicle_.startFormChange(form, game_.dragoStartSide(), ctx))
-            dragoVehicle_.setForm(form); // no start field or route: switch in place
-    }
-    if (!dragoVehicle_.travelling() && dragoVehicle_.form() != form) dragoVehicle_.setForm(form);
-    dragoPlacementsSeen_ = game_.dragoPlacements();
-    dragoFormChangesSeen_ = game_.dragoFormChanges();
-    dragoHandOversSeen_ = game_.dragoHandOvers();
-    dragoHolderSeen_ = holder;
-    for (int t = 0; t < ticks; ++t) dragoVehicle_.movePass(ctx); // seg2:1C71
-    // The frames follow the animation clock like the vehicles' (seg2:4F7D -> AF38).
-    const uint32_t pass = animClock_.now() / kVehicleTickMs;
-    if (!dragoAnimStarted_) dragoAnimPass_ = pass, dragoAnimStarted_ = true;
-    for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();
-}
-
-void GameScreen::drawDrago(const SDL_Rect& target, SDL_Point origin, int z) {
-    for (const DragoVehicle::Sprite& s : dragoVehicle_.sprites()) {
-        SDL_Texture* t = find(dragoSprites_, s.frame);
-        if (!t) continue;
-        int w = 0, h = 0;
-        SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
-        const SDL_Rect box{target.x + (s.x - origin.x - kSpriteShift) * z,
-                           target.y + (s.y - origin.y - kSpriteShift) * z, w * z, h * z};
-        SDL_RenderCopy(renderer_, t, nullptr, &box);
     }
 }
 
@@ -758,6 +703,9 @@ void GameScreen::drawMap() {
     SDL_BlitSurface(world_.get(), &source, viewRgb_.get(), nullptr);
     SDL_UpdateTexture(viewTexture_.get(), nullptr, viewRgb_->pixels, viewRgb_->pitch);
     SDL_RenderCopy(renderer_, viewTexture_.get(), nullptr, &target);
+    if (ambientMap_) // the cells' foreground pass in the colours of this frame
+        foreground_.build(renderer_, *ambientMap_, tiles_, settings_.value[Settings::Views] != 0,
+                          *world_->format->palette, source);
     // Vehicles (seg2:1846): frame of the facing's animation (table DS:1994, mode 1:
     // <letter>UP / R / DOWN / L 1-4, six passes per frame), entered into the sprite list at
     // (+0x16, +0x18 - +0x2E + 2) (+0x2E: the boat counter, 0 on land); seg2:3EB0
@@ -788,6 +736,9 @@ void GameScreen::drawMap() {
         const SDL_Rect box{target.x + (at.x - origin.x - kSpriteShift) * z,
                            target.y + (at.y + 2 - air.height - origin.y - kSpriteShift) * z, w * z, h * z};
         SDL_RenderCopy(renderer_, vehicle, nullptr, &box);
+        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (Tschuess, not modelled): the foreground over it.
+        foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
+                            target, z);
     }
     if (dragoAbove) drawDrago(target, origin, z);
     drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
