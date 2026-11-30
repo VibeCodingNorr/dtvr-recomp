@@ -134,7 +134,10 @@ Drago's placement after the destination's town dialog, seg2:141A / 1438 ff.), 55
 turn start seg2:0407 for every candidate of nextPlayer, sleepers too, seg2:07F4 / 0801
 before the sit-out check 0806), 57 (a human's vehicle stops in front of a barrier or an
 obstacle with the step counted, seg2:1EA3 / 2246; only the reversing key returns and
-gives it back, seg2:2180-219A / 22E1; the horn check after the return). No
+gives it back, seg2:2180-219A / 22E1; the horn check after the return), 58 (the
+computer's route over the flag-0 graph of seg5:8B1B, crossing snow / rain / nails only
+with its Schneepflug / Nägel weg cards, seg5:7328 / 8453; the card choice's distances
+over the flag-1 graph without obstacle links, seg5:73F0). No
 save is written while the rest of such a stop is still due (`Game::fieldFollowUpPending`)
 or while the vehicle stands in front of a barrier (`Game::stoppedAtBarrier`: the format
 holds fields, not road cells).
