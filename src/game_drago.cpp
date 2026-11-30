@@ -105,6 +105,14 @@ void Game::placeDragoForStage(int reached) {
     messages_.push_back("Dr. Drago steigt bei Spieler " + std::to_string(chosen + 1) + " ein");
 }
 
+void Game::meetDrago() {
+    // seg2:B290: the holder hands Dr. Drago to the first other driver on his field, or the
+    // current driver takes him from the holder there (src/drago.hpp).
+    const int before = drago_.holder;
+    if (passDragoOnMeeting(drago_, players_, current_) != before)
+        messages_.push_back("Dr. Drago faehrt jetzt bei " + playerName(drago_.holder) + " mit");
+}
+
 std::vector<uint16_t> Game::distanceTable() const {
     return dtvr::distanceTable(board_, destination_, routeMask());
 }

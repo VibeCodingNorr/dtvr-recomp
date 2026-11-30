@@ -211,7 +211,8 @@ is claimed.
 130. Taking over a computer (round sound-takeover): Escape, a right click or the pad's B on a computer's turn make that driver a human with the Elefant sound, as seg1:01D7 (not in the demo, not during a Steuerlos turn); in the demo they end it with the same sound. The yellow field sounds Hebel05 with its card and Sfx08 before a full hand's discard ([evidence](docs/formats.md#taking-over-a-computer-round-sound-takeover)).
 131. Colorcycle as a rule input (round colorcycle-rule): with "Wellen und Jahreszeiten" off the season never changes and the event trigger runs at months 2, 5, 8 and 11 too (seg5:1929); toggling it reloads the tiles at once as OPTION's close (seg1:B539); saved (format 9, rules revision 52).
 132. Season colours and route arrows (round season-arrows): the land colours 0x33–0x38 follow month and latitude (seg5:3CB6), so January shows the snow of rally.exe; the PR0–PR3 arrows beside the resting vehicle show every shorter way to the destination (seg2:482C / 4AD8).
-133. *Next:* remaining presentation details (compare windows with rally.exe).
+133. Dr. Drago fixes (round drago-fixes): he changes hands at every field reached forward, so overtaking hands him over (seg2:B290 from 1F92 / 2057, rules revision 56); the foreground tiles cover vehicles and Dr. Drago on the ground (seg6:27E0); each of his forms draws from its own SBS file, so no rockets beside the bicycle (seg2:9BAE).
+134. *Next:* remaining presentation details (compare windows with rally.exe).
 
 </details>
 

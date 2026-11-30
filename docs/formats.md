@@ -781,10 +781,19 @@ negative balance.
   year > 5 and random(2) ≠ 0, else 0. The change itself is animated through
   seg2:9804 (route of Dr. Drago's own vehicle; the vehicle pictures are not
   matched to the forms yet).
-- **Meetings** seg2:B290 (called while a vehicle stops, seg2:1F67/1F92/1FA0/2057):
-  with more than one active player, the holder passes Dr. Drago to the first
-  other active player on the same field (+0x3C); a player stopping on the
-  holder's field takes him.
+- **Meetings** seg2:B290 (seg2:1F67/1F92/1FA0/2057): nothing while he travels
+  (DS:9CFE = 1, seg2:B2A4) or with one active player (seg2:0368, B2BC); otherwise the
+  holder passes Dr. Drago to the first other active player on the same field (+0x3C);
+  a player on the holder's field takes him. *Round drago-fixes, calls:* the step
+  counter seg2:3620 sets DS:9488 = 1 for a step back (seg2:36B5) and 0 for a forward
+  step (36F3), DS:9578 = the old DS:9488 (seg2:3634), 1 for the first step (3680).
+  The drive calls B290 when it drives on through a field after a forward step
+  (seg2:1F89, DS:9578 = 0), when it stops on a field after one (seg2:2045–2057,
+  DS:9488 = 0, not in the turn's first pass DS:9C74), and for a step back on the field
+  being left (seg2:1F5E from rest, 1F97 driving on). So every field reached forward
+  runs it once — overtaking hands him over, not only the last field — and undoing the
+  step hands him back. Rebuilt in `Game::step` / `Game::meetDrago` (rules revision 56,
+  tests/drago_overtake_test.cpp); previously only the last field of a move ran it.
 - **Actions** seg2:B58C after field actions of kinds 1, 2, 3, 5, non-destination
   towns and sit-out turns (seg2:0977/0A15): form 0 → spend; form 1 / 2 →
   16-entry tables indexed by random(15):
@@ -941,7 +950,43 @@ window; *round 141* adds the form change's drive and Hau ab.
   rally.exe: loading frees his sprites and calls seg2:9C97(holder) (seg8:B05D ff.),
   so he is placed anew beside the holder. seg5:5E9D (a dialog that moves the
   current player to a town chosen by name, seg5:5D06) re-places him too; how that
-  dialog is reached is not traced. Unread: the sprite list argument +0x18 (1, or 0 for the blimp).
+  dialog is reached is not traced.
+- **Sprite sets by form** (round drago-fixes): seg2:9BAE frees the loaded set
+  DS:9D32 (seg6:3F02) and loads only the new form's file (`F_BIKE` / `F_CAR` /
+  `F_BLIMP`, DS:3DB6 / 3DC4 / 3DD1 by DS:9CFD). The second record DS:9D1C (rockets
+  or blimp) is drawn whenever it is set (seg2:B106), and only the placement clears it
+  (seg2:9DFE), so after the car's form change it still names `rup1` etc.; seg6:406D
+  searches the loaded sets only (DS:9224, 30 entries, seg6:40B4–4190), finds no such
+  frame (only `f_car.sbs` holds them) and seg2:3D9C enters nothing for a null sprite
+  (seg2:3DB0). The recomp loaded all three files into one set and so drew the rockets
+  beside the bicycle (the reported "Düsen unter dem Fahrrad"); now each form has its own
+  set (`GameScreen::drawDrago`).
+- **Foreground flag**: the last argument of seg2:3D9C (entry +0x18) is 1 for the
+  bicycle (seg2:B020) and the car (B05A), 0 for the blimp's figure (B098); the second
+  record 1 for the rockets, 0 for the blimp (seg2:B111 / B1DB). See "Foreground over
+  sprites".
+
+### Foreground over sprites (round drago-fixes)
+
+- **Sprite list draw** seg2:3EB0 (loop seg2:4150–421D): each entry is drawn by
+  seg2:1A91, which stores the drawn rectangle (frame position minus 16 and minus the
+  origin, frame size) in the far rectangle of entry +0x12 (seg2:1BF3–1C16); when entry
+  +0x18 ≠ 0 seg6:27E0(rect, 1) follows at once (seg2:41CE–41E8). seg6:27E0 takes the
+  cells under the rectangle (first cell x >> 4 + DS:956A, count ((x & 15) + w + 15)
+  >> 4, the same for y, seg6:27FE–286E) and with argument 1 runs only the pass
+  seg6:2C0A(…, 0x8001) (seg6:289B–28CA): layer-1 cells with bit 15, colour key 0. So
+  the 1,578 foreground cells of layer 1 (tree tops, mountain peaks, roofs) cover every
+  flagged sprite.
+- **Flags**: the vehicles 1 unless player +0x40 has bit 0x10 (seg2:188F–18A3; set by
+  Tschüss, seg3:2B88); Dr. Drago's bicycle, car and rockets 1, his blimp 0 (see his
+  section); the route arrows 0 (seg2:4BBA).
+- **Rebuilt** in `ForegroundLayer` (src/map_foreground.cpp) with `coveredCells` /
+  `drawsForeground` / `renderForegroundCell` (src/worldmap.cpp, tests/foreground_test.cpp):
+  each frame the foreground of the visible cells is built in the current colours; after
+  each vehicle and each flagged Drago frame the covered cells' foreground is drawn over
+  it. Previously everything was drawn above the whole map (the reported Dr. Drago on top
+  of a mountain). **Not modelled:** the Tschüss bit 0x10; the slot order of the sprite
+  list (the recomp's draw order is kept).
 
 ### Season change
 

@@ -317,6 +317,11 @@ bool Game::step(Direction d) {
         obstacles_.remove(o);                                   // seg8:697C
     }
     if (!counter_.step(d, true)) return false;
+    // seg2:B290 runs at every field the drive reaches by a forward step (seg2:1F92 when it
+    // drives on, DS:9578 = 0; seg2:2057 when it stops there, DS:9488 = 0) and, for a step
+    // back, on the field being left (seg2:1F5E / 1FA0, DS:9488 = 1 from seg2:36B5).
+    const bool back = counter_.lastWasBacktrack();
+    if (back) meetDrago();
     p.field = next;
     lastDirection_[size_t(current_)] = int(d);
     // seg2:206B: Carb01 when the last field of the move is reached, Plopp01 otherwise (channel 1).
@@ -325,12 +330,7 @@ bool Game::step(Direction d) {
     // seg2:1F81 (driving on) and seg2:209F (stopping before the last field): the horn
     // check follows Plopp01; the stop with Carb01 (seg2:2082) has none.
     if (!last) honk(next);
-    // seg2:B290 when the vehicle stops on a field: Dr. Drago changes hands.
-    if (counter_.taken() == counter_.allowance()) {
-        const int before = drago_.holder;
-        if (passDragoOnMeeting(drago_, players_, current_) != before)
-            messages_.push_back("Dr. Drago faehrt jetzt bei " + playerName(drago_.holder) + " mit");
-    }
+    if (!back) meetDrago(); // overtaking hands him over too, not only the last field
     // Field-to-field movement keeps the vehicle grid-aligned; no dialog is modelled.
     // A human with a game window accepts the field with Return (pressReturn).
     if (arrivalTriggers(next, 0, 0, counter_.taken(), counter_.allowance(), false)
