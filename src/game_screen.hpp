@@ -345,6 +345,10 @@ private:
     int arrowsPlayer_ = -1, arrowsField_ = -1, arrowsTurn_ = -1;
     void updateRouteArrows();
     void drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z);
+    // Umfeld's blinking edge arrows (seg6:3A14); surroundShownAt_ is their last show.
+    void drawSurroundingsArrows(const SDL_Rect& target, SDL_Point origin, int z);
+    void moveSurroundings(TilePoint to);
+    Uint32 surroundShownAt_ = 0;
     int labelField_ = -1; // DS:B632: the field the drive last reached, -1 after leaving one
     // Dr. Drago's own vehicle (seg2:9F61): its state, the holder and placement seen,
     // and the frame passes on the animation clock.

@@ -462,6 +462,15 @@ void GameScreen::startSurroundings() {
     const SDL_Point o = viewOrigin(); // seg6:3CC5: from the current origin
     surroundOrigin_ = {o.x / WorldMap::kTile, o.y / WorldMap::kTile};
     surroundings_ = true;
+    surroundShownAt_ = SDL_GetTicks(); // seg6:3CDF: seg6:3A14(1)
+}
+
+void GameScreen::moveSurroundings(TilePoint to) {
+    // seg6:3CF0: a target that differs from the origin hides the edge arrows (3D06), moves
+    // (3D1C), shows them again (3D40) and restarts the blink count (3D80).
+    if (to.x == surroundOrigin_.x && to.y == surroundOrigin_.y) return;
+    surroundOrigin_ = SDL_Point{to.x, to.y};
+    surroundShownAt_ = SDL_GetTicks();
 }
 
 bool GameScreen::handleSurroundings(const SDL_Event& event) {
@@ -472,7 +481,7 @@ bool GameScreen::handleSurroundings(const SDL_Event& event) {
     const MapViewSize view = viewSize(); // seg6:2EE9: halved with zoom
     auto move = [&](int dx, int dy) {
         const TilePoint o = surroundingsMove(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, dx, dy, view);
-        surroundOrigin_ = SDL_Point{o.x, o.y};
+        moveSurroundings(o);
     };
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
         surroundings_ = false; // WM_RBUTTONDOWN seg6:176E: clears DS:169C (seg6:1777)
@@ -484,8 +493,7 @@ bool GameScreen::handleSurroundings(const SDL_Event& event) {
         const int x = event.button.x - layout_.mapClient().x, y = event.button.y - layout_.mapClient().y;
         if (x >= 0 && y >= 0) { // captured clicks left / above the client fail every strip test
             const int z = zoomFactor();
-            const TilePoint o = surroundingsClick(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, x / z, y / z, view);
-            surroundOrigin_ = SDL_Point{o.x, o.y};
+            moveSurroundings(surroundingsClick(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, x / z, y / z, view));
         }
         return true;
     }
@@ -589,6 +597,10 @@ void GameScreen::updateRouteArrows() {
 
 void GameScreen::drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z) {
     updateRouteArrows();
+    if (surroundings_) { // the slots hold Umfeld's edge arrows (seg6:3A14); 3DF9 recomputes the route
+        drawSurroundingsArrows(target, origin, z);
+        return;
+    }
     const int p = arrowsPlayer_;
     if (p < 0 || !routeArrows_.any()) return;
     // The vehicle's sprite list entry is (+0x16, +0x18 - +0x2E); every entry is drawn
@@ -604,6 +616,25 @@ void GameScreen::drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z
         const ArrowOffset d = routeArrowOffset(k);
         const SDL_Rect box{target.x + (at.x + d.x - origin.x - kSpriteShift) * z,
                            target.y + (at.y - height + d.y - origin.y - kSpriteShift) * z, w * z, h * z};
+        SDL_RenderCopy(renderer_, arrow, nullptr, &box);
+    }
+}
+
+void GameScreen::drawSurroundingsArrows(const SDL_Rect& target, SDL_Point origin, int z) {
+    if (!surroundingsArrowsVisible(SDL_GetTicks() - surroundShownAt_)) return;
+    // The slots' state 1 makes the sprite pass seg2:4AD8 enter PR0..PR3 (DS:1B2A, the
+    // outward table while DS:169C != 0) at the slot position; seg6:3A14's own names
+    // P_UP / P_RIGHT / P_DOWN / P_LEFT (DS:1795..17BF) are in no .sbs of the data.
+    const SurroundingsArrows a = surroundingsArrows(TilePoint{surroundOrigin_.x, surroundOrigin_.y}, viewSize());
+    static const char* const kNames[4] = {"PR0", "PR1", "PR2", "PR3"};
+    for (int k = 0; k < 4; ++k) {
+        if (!a.shown[k]) continue;
+        SDL_Texture* arrow = sprite(kNames[k]);
+        if (!arrow) continue;
+        int w = 0, h = 0;
+        SDL_QueryTexture(arrow, nullptr, nullptr, &w, &h);
+        const SDL_Rect box{target.x + (a.x[k] - origin.x - kSpriteShift) * z,
+                           target.y + (a.y[k] - origin.y - kSpriteShift) * z, w * z, h * z};
         SDL_RenderCopy(renderer_, arrow, nullptr, &box);
     }
 }

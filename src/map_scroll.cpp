@@ -62,4 +62,28 @@ TilePoint surroundingsClick(TilePoint origin, int x, int y, const MapViewSize& v
     return clampOrigin(target, view); // the loop at seg6:3D1C moves there and calls seg6:2B19(1)
 }
 
+SurroundingsArrows surroundingsArrows(TilePoint origin, const MapViewSize& view) {
+    SurroundingsArrows a;
+    auto valid = [&](int dx, int dy) { // seg6:2B19(0): 1 when nothing would be clamped
+        const TilePoint moved{origin.x + dx, origin.y + dy};
+        const TilePoint kept = clampOrigin(moved, view);
+        return kept.x == moved.x && kept.y == moved.y;
+    };
+    a.shown[0] = valid(0, -1); // DS:9568 - 1 -> DS:A074
+    a.shown[1] = valid(1, 0);  // DS:956A + 1 -> DS:A081
+    a.shown[2] = valid(0, 1);  // DS:9568 + 1 -> DS:A08E
+    a.shown[3] = valid(-1, 0); // DS:956A - 1 -> DS:A09B
+    const int w = view.width, h = view.height;
+    const int midX = w / 2 + (origin.x + 1) * kTile, midY = h / 2 + (origin.y + 1) * kTile;
+    a.x[0] = midX;                            a.y[0] = origin.y * kTile + 0x16;     // seg6:3B3A-3B5C
+    a.x[1] = origin.x * kTile + w - 0xC;      a.y[1] = midY;                        // seg6:3AE8-3B0E
+    a.x[2] = midX;                            a.y[2] = origin.y * kTile + h - 0xC;  // seg6:3B11-3B37
+    a.x[3] = origin.x * kTile + 0x16;         a.y[3] = midY;                        // seg6:3B5F-3B81
+    return a;
+}
+
+bool surroundingsArrowsVisible(unsigned msSinceShown) {
+    return (msSinceShown / kSurroundingsPassMs) % 20 < 12; // seg6:3D94 / 3DA6
+}
+
 } // namespace dtvr

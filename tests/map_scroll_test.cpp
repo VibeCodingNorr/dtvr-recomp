@@ -73,6 +73,27 @@ int main() {
     o = surroundingsClick(c, 200, 104, zoom); // right strip of 208
     CHECK(o.x == 54 && o.y == 50);
 
+    // Umfeld's edge arrows (seg6:3A14): a direction shows when the origin moved one tile
+    // that way stays inside seg6:2B19's bounds (x <= 0xFF - 26 = 229, y <= 0x100 - 26 = 230).
+    {
+        SurroundingsArrows a = surroundingsArrows(TilePoint{50, 50}, view);
+        CHECK(a.shown[0] && a.shown[1] && a.shown[2] && a.shown[3]);
+        CHECK(a.x[0] == 208 + 51 * 16 && a.y[0] == 50 * 16 + 0x16);   // up
+        CHECK(a.x[1] == 50 * 16 + 416 - 12 && a.y[1] == 208 + 51 * 16); // right
+        CHECK(a.x[2] == 208 + 51 * 16 && a.y[2] == 50 * 16 + 416 - 12); // down
+        CHECK(a.x[3] == 50 * 16 + 0x16 && a.y[3] == 208 + 51 * 16);     // left
+        a = surroundingsArrows(TilePoint{0, 0}, view);
+        CHECK(!a.shown[0] && a.shown[1] && a.shown[2] && !a.shown[3]);
+        a = surroundingsArrows(TilePoint{229, 230}, view);
+        CHECK(a.shown[0] && !a.shown[1] && !a.shown[2] && a.shown[3]);
+        a = surroundingsArrows(TilePoint{228, 229}, view);
+        CHECK(a.shown[1] && a.shown[2]);
+        // Blinking: shown for 12 passes of 30 ms, hidden for 8, then again.
+        CHECK(surroundingsArrowsVisible(0) && surroundingsArrowsVisible(359));
+        CHECK(!surroundingsArrowsVisible(360) && !surroundingsArrowsVisible(599));
+        CHECK(surroundingsArrowsVisible(600) && surroundingsArrowsVisible(959) && !surroundingsArrowsVisible(960));
+    }
+
     if (failures) std::fprintf(stderr, "%d Fehler\n", failures);
     else std::puts("map_scroll_test: OK");
     return failures != 0;

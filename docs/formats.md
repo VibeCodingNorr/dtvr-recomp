@@ -3643,8 +3643,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   to DefWindowProc (seg6:19E6). There is **no** WM_MOUSEMOVE (0x200), button-up
   (0x202 / 0x205) or WM_TIMER case. The Umfeld loop seg6:3CE7..3DE0 (DS:169C ≠ 0)
   only moves the origin to the target DS:96A2 / 96A4 (seg6:3D1C, clamp seg6:2B19(1)),
-  redraws, calls seg6:3A14(0) / (1) after 12 / 20 passes of seg6:0CDF(10, 0) (a
-  show / hide toggle, not identified further) and pumps
+  redraws, calls seg6:3A14(0) / (1) after 12 / 20 passes of seg6:0CDF(10, 0) (the
+  blinking edge arrows, below) and pumps
   messages (seg6:03F7); it reads no cursor position. SetFocus / SetCapture to the
   map window (seg6:3CAD / 3CB9) send all keys and mouse messages there.
   - Right button: seg6:176E with DS:169C ≠ 0 clears DS:169C (seg6:1777) and
@@ -3668,7 +3668,30 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
     SDL-free `surroundingsClick` / `surroundingsMove` / `surroundingsStep`
     (`src/map_scroll.cpp`, tests in `tests/map_scroll_test.cpp`); while Umfeld is open
     it swallows all mouse events (capture). The recomp's pad right stick still posts
-    arrow steps (`PadOutput::scroll`). The seg6:3A14 toggle is not rebuilt.
+    arrow steps (`PadOutput::scroll`).
+  - **Edge arrows** (round umfeld-arrows): seg6:3A14(1) reuses the route arrows' slots
+    DS:A074 + 13k (k = 0 up, 1 right, 2 down, 3 left). A slot is set when the origin
+    moved one tile that way passes seg6:2B19(0) (no clamp, 1 = inside; seg6:3A50–3AE4),
+    so an arrow shows only where the view can still scroll. Positions in world pixels
+    (seg6:3AE8–3B81; DS:94DA / 94DC are 0, w / h = DS:94DE / 94E0, origin = the target
+    DS:96A2 / 96A4): up (w / 2 + (x + 1)·16, y·16 + 0x16), right (x·16 + w − 12,
+    h / 2 + (y + 1)·16), down (w / 2 + (x + 1)·16, y·16 + h − 12), left (x·16 + 0x16,
+    h / 2 + (y + 1)·16), entered into the sprite list with seg2:3D9C and drawn at
+    (−16, −16) minus the origin like every entry. 3A14's names P_UP / P_RIGHT / P_DOWN /
+    P_LEFT (DS:1795–17BF) exist in no .sbs of the German data; the sprite pass seg2:4AD8
+    (via seg2:1C37 / 05A8 → 4F7D) enters state-1 slots as PR0..PR3 (DS:1B2A, the outward
+    table, since DS:169C ≠ 0), so the arrows show as PR0..PR3. 3A14(0) clears the slots
+    (seg2:336D). Timing: shown at the start (seg6:3CDF); every move hides, moves, shows
+    and resets the pass count (3D06 / 3D1C / 3D40 / 3D80); at pass 12 hidden (3D94), at
+    pass 20 shown again and counted from 0 (3DA6). A pass is seg6:0CDF(10) plus the idle
+    pass seg2:1C37, which ends with seg6:0CDF(20); since 0CDF waits until that many ms
+    have passed since its previous call, a pass takes 30 ms in a running game with the
+    window active (derived; longer if drawing takes more): 360 ms on, 240 ms off. At
+    the end 3A14(0) (seg6:3DF1) and seg2:482C (3DF9) recompute the route arrows. The
+    arrows only show; clicks and keys act through the edge strips and keys above.
+    Rebuilt in `surroundingsArrows` / `surroundingsArrowsVisible` (`src/map_scroll.cpp`,
+    tests/map_scroll_test.cpp) and `GameScreen::drawSurroundingsArrows`; the route
+    arrows are not drawn while Umfeld is open.
 - **Rebuilt** (`src/overview_view.cpp`, Umfeld in `src/game_screen.cpp`).
   **Input** (round 101, from `docs/original-overview-audit.md`, checked at
   seg1:AA00 / AB34): Enter, a double click or (unzoomed) a left click toggle the
