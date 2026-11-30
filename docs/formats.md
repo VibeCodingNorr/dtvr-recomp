@@ -1037,7 +1037,9 @@ window; *round 141* adds the form change's drive and Hau ab.
   vehicles before Dr. Drago. seg2:16C1 starts at the slot before the current player
   DS:94E2 (seg2:1A0F: slot − 1, below 0 back to 7) and walks down eight slots
   (seg2:16F0 / 19C6), skipping slots with status 0 or no animation (+0x20, seg2:1708 /
-  1725): the current player's vehicle is drawn last, over the others. Rebuilt in
+  1725): the vehicle of DS:94E2 is drawn last, over the others; while nextPlayer asks the
+  candidates DS:94E2 is the candidate (seg2:074E), so the rebuild uses the notice's
+  candidate like the portrait (`GameScreen::shownPlayer`). Rebuilt in
   `vehicleDrawOrder` (src/vehicle_anim.cpp, tests/vehicle_anim_test.cpp); the rebuild
   drew the slots 0–7 upwards before.
 
