@@ -4410,8 +4410,19 @@ a recomp element and now reads the pad itself:
   later (e.g. when the subtitle window closes) and the paint rectangle's +1 at right /
   bottom, clamped to 0x1DF / 0x167 (seg7:23A8–23C0), have no visible counterpart to
   rebuild: the window draws its whole image every frame (`IntroView::draw`). The wipe draws from the session's generator,
-  seeded before the intro (round 143, see "Random numbers"). **Assumptions:** the fade back steps each channel by 0x1E towards the bitmap colour; a
-  close stops the voice; the window is centred like the victory.
+  seeded before the intro (round 143, see "Random numbers"). *Traced (round intro-fade):* the fade back
+  seg5:3623 reads the shown entries 1–0xFE of DS:A130 and the targets of DS:9CD2
+  (GetPaletteEntries 364F / 3663), starts a 16-bit work value per channel at target +
+  0xFF (3682–36D2) and per 15 ms step (seg6:0CDF(15), 38AF), while target + 0x1E <
+  shown (3704–371B), takes 0x1E off it and shows min(work, 0xFF) (372A–375E), else the
+  target (376A); it ends after the first step without a change (38B7), sets the DIB
+  colour table (3921) and DS:13A4 = 1, which restarts the water cycle (3932). Bright
+  channels therefore stay white longer and every channel arrives after at most eight
+  steps (the rebuild had stepped every channel down by 0x1E from white).
+  `fadeBackFromWhite` / `fadeToWhite` (src/palette_fade.hpp, tests/palette_fade_test.cpp).
+  The close stops the voice: WM_DESTROY calls seg1:3C3B (seg7:2332), waveOutReset
+  with a wave device and Voice on (seg1:3C4F–3C71). The window is centred by
+  seg6:0000 in WM_CREATE (seg7:2294), then lifted by 22 with subtitles (seg7:0476).
 - **End and skip** (intro-escape round): both ends leave the loop the same way. At
   pass 555 of state 11 seg7:1C9F destroys DS:9502; Esc / Space / Enter or a left
   click after the first pass (DS:1198, seg7:2118 / 25C2) destroys it from the window
