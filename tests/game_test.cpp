@@ -277,7 +277,18 @@ int main() {
         CHECK(stats[0].yieldPercent == 5 * 1.2 && !stats[0].disabled && stats[0].townName == oemToUtf8(shopTowns[0].name));
         CHECK(statisticsRows(shop, 0, shopTowns[0].entries[0].words[1] + 1, 0).empty());
         CHECK(statisticsRows(shop, 1, 0, 0).empty());
+        // seg1:6348: the category icon (entry +0x1E) from DS:3F7E; "m" in the statistics
+        // variant for the current player's entries (seg1:63E9), in the town list for a
+        // whole town (DS:948C, seg1:6489).
+        CHECK(stats[0].category == shopTowns[0].entries[0].words[1] && stats[0].iconMarked == (shop.currentPlayer() == 0));
+        const auto list = estateRows(shop, 0, EstatesTab::Buy);
+        CHECK(!list.empty() && list[0].category == shopTowns[0].entries[0].words[1]);
+        CHECK(list[0].iconMarked == list[0].wholeTown);
     }
+    CHECK(estateCategoryIcon(0, false) == "0N" && estateCategoryIcon(1, false) == "IN");
+    CHECK(estateCategoryIcon(2, true) == "HM" && estateCategoryIcon(3, false) == "AN");
+    CHECK(estateCategoryIcon(4, true) == "RM" && estateCategoryIcon(5, false) == "LN");
+    CHECK(estateCategoryIcon(6, true) == "SM" && estateCategoryIcon(7, false).empty() && estateCategoryIcon(-1, true).empty());
 
     // Ranking (round 46, seg1:8EE1): cash + property value, slot order on a tie.
     {

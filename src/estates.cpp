@@ -53,6 +53,8 @@ std::vector<EstateRow> estateRows(const Game& game, int town, EstatesTab tab) {
             else enabled = false;                                                       // mode 2 (Verkaufen): no rule
         }
         row.disabled = !enabled;
+        row.category = entry.words[1];  // entry +0x1E
+        row.iconMarked = row.wholeTown; // seg1:6489: DS:948C
         rows.push_back(row);
     }
     return rows;
@@ -82,6 +84,12 @@ std::vector<int> collationKey(const std::string& oem) {
 
 } // namespace
 
+std::string estateCategoryIcon(int category, bool marked) {
+    static constexpr char kLetters[7] = {'0', 'I', 'H', 'A', 'R', 'L', 'S'}; // strings DS:3F54..3F7B
+    if (category < 0 || category > 6) return {};
+    return std::string(1, kLetters[category]) + (marked ? "M" : "N");
+}
+
 std::vector<EstateRow> statisticsRows(const Game& game, int player, int category, int sort, bool withRented) {
     std::vector<EstateRow> rows;
     const Economy& economy = game.economy();
@@ -104,6 +112,8 @@ std::vector<EstateRow> statisticsRows(const Game& game, int player, int category
             row.price = entry.value * 0.7;                                                 // DS:868E
             row.income = entry.value * 0.001 * entry.words[0] * (row.wholeTown ? 2.0 : 1.0); // DS:86BE, 86C6
             row.yieldPercent = entry.words[0] * 1.2;                                       // DS:86CE
+            row.category = entry.words[1];
+            row.iconMarked = player == game.currentPlayer(); // seg1:63E9: owner == DS:94E2
             rows.push_back(row);
         }
     }
