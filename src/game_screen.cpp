@@ -374,7 +374,13 @@ void GameScreen::advanceVehicles(Uint32 now) {
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
     if (!wiping && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
                     || (turnPlayer() != centredTurn_ && !focus_.active))) {
-        if (game_.turnSerial() != seenTurn_) viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
+        if (game_.turnSerial() != seenTurn_) {
+            viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
+            // seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the
+            // stop path on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it.
+            const int p = turnPlayer();
+            if (p >= 0 && !vehicleMoving(p)) labelField_ = game_.playerField(p);
+        }
         seenTurn_ = game_.turnSerial();
         seenCentreSpin_ = game_.spinSerial();
         centreOnPlayer();

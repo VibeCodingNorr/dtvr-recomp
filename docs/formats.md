@@ -1838,8 +1838,12 @@ Arial, else Liberation Sans; bold face for weight 600). *Round 137:* DS:B632
 (slots 6 / 7) is written only by the drive: seg2:20CF → seg2:5AA8 fills it each
 time a vehicle reaches a field (after Plopp01 / Carb01), seg2:1F36 empties it when
 the vehicle leaves its field (also SELPLAYER seg2:51EA / 562C refill it for a
-moment). So the panel names every field passed, also mid-move; a player change
-keeps it. The rebuild formerly showed it only in phase Arrived; now
+moment). So the panel names every field passed, also mid-move. *Round
+panel-start-label:* seg2:20CF lies in the stop path seg2:2021, which the first drive
+pass of every turn takes on the start field (seg2:048A sets DS:9AD0 = 0xFF, see
+"Route arrows"), so at a turn start the panel shows the new player's field (e.g.
+"London" before the first roll); the rebuild set it at the turn change
+(`GameScreen::advanceVehicles`). The rebuild formerly showed it only in phase Arrived; now
 `GameScreen::labelField_` follows the drawn vehicle.
 
 ### Hand stack (round 114)
@@ -2538,9 +2542,7 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   header ignores clicks; a row click selects and acts only with a tab (seg1:6037).
   A purchase or sale that succeeds sends VK_DOWN to the dialog (seg1:55A5 / 5646),
   so the selection moves on. DS:3FB8 = 3 marks the forced sale (Statistik).
-  **Assumptions:** the category
-  icons and the statistics variant (ZW_Z rows, PFEIL1 / PFEIL2 page buttons,
-  seg1:7506, paging by seven at seg1:59C7 / 5B15) are not drawn yet; the card
+  **Assumptions:** the card
   modes Abkaufen / Kredit use the checks of the economy. Scrolling follows
   seg1:494F: past the eighth visible row the selection moves to the top (at most
   to count − 7), above the top the list goes back by seven; a tab selects the
