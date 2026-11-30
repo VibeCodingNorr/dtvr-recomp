@@ -43,6 +43,7 @@ void GameWindow::updateFrame(int frame) {
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
         && play_.game().finishSpin())
         report();
+    screen_.setNoticeLimit(noticeLimit(stopSequences())); // turnPlayer / shownPlayer
     screen_.advanceVehicles(screen_.presentationNow());
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
     // The original handles a field when the vehicle has reached it (the arrival

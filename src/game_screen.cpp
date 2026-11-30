@@ -172,13 +172,17 @@ MapViewSize GameScreen::viewSize() const {
     return MapViewSize{layout_.viewport.w / z, layout_.viewport.h / z, z == 2};
 }
 
+const Notice* GameScreen::nextNotice() const {
+    return messages_.open() ? messages_.front() : game_.peekNotice(noticeLimit_);
+}
+
 int GameScreen::turnPlayer() const {
-    const Notice* n = messages_.open() ? messages_.front() : game_.peekNotice();
+    const Notice* n = nextNotice();
     return n && n->started >= 0 ? n->started : game_.currentPlayer();
 }
 
 int GameScreen::shownPlayer() const {
-    const Notice* n = messages_.open() ? messages_.front() : game_.peekNotice();
+    const Notice* n = nextNotice();
     return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
 }
 

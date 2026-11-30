@@ -129,6 +129,11 @@ int main() {
                 // Dr. Drago acted afterwards (seg2:0A15): his countdown is not touched there.
                 CHECK(g.drago().countdown == countdown);
                 CHECK(g.players()[1].flags == 0);
+                // The screen peeks only below the stop's notice limit (stop_order.hpp): a change
+                // message held behind the announcement does not show its player early.
+                const Notice* next = g.peekNotice();
+                CHECK(next && next->candidate == 1);
+                if (next) CHECK(g.peekNotice(next->seq) == nullptr && g.peekNotice(next->seq + 1) == next);
                 const auto notices = g.takeNotices();
                 // Compacted before Dr. Drago's action: the card is in slot 0, unless he tore
                 // it there (seg2:BE05 random(0) picks slot 0, texts 3051-3058; with the gap
@@ -166,6 +171,53 @@ int main() {
         }
     }
     CHECK(sleepers >= 20 && normals >= 20);
+
+    // At a reached destination the announcement (seg2:1486) and Dr. Drago's placement
+    // (seg2:146D) precede nextPlayer (seg2:161D): a sleeper's change messages are numbered
+    // after the announcement, so the window holds them (and the screen does not peek at
+    // them) until it has run. The computer path: settleFieldFollowUp, then endTurn.
+    {
+        std::vector<Town> forkTowns(3);
+        Board fork;
+        fork.fields.resize(3);
+        for (int i = 0; i < 3; ++i) {
+            fork.fields[size_t(i)].kind = 6;
+            fork.fields[size_t(i)].x = uint8_t(i * 4);
+            forkTowns[size_t(i)].x = uint8_t(i * 4);
+            forkTowns[size_t(i)].name = i == 0 ? "London" : "T" + std::to_string(i);
+        }
+        fork.fields[0].next = {Field::kNone, 1, 2, Field::kNone};
+        fork.fields[1].next[3] = 0;
+        int checked = 0;
+        for (uint16_t seed = 1; seed < 4000 && checked < 4; ++seed) {
+            Game g(fork, forkTowns, 2, 2, seed, 1, nullptr, nullptr, false);
+            g.setRandomEvents(false);
+            if (g.destination() != 1 || g.currentPlayer() != 0) continue;
+            std::string save = SaveCodec::encode(g);
+            std::istringstream p1(findLine(save, "player 1 ").substr(9));
+            int status = 0, flags = 0, field = 0;
+            p1 >> status >> flags >> field;
+            save = replaceLine(save, "player 1 ", "player 1 " + std::to_string(status) + " 4 " + std::to_string(field));
+            std::string error;
+            if (!SaveCodec::decode(g, save, error)) { std::fprintf(stderr, "decode: %s\n", error.c_str()); continue; }
+            g.setRandomEvents(false);
+            if (!g.roll() || g.allowance() != 1 || !g.step(Direction::Right)) continue;
+            g.settleFieldFollowUp();
+            const int announced = g.announceNotice();
+            CHECK(g.announceSerial() > 0 && g.endTurn());
+            const Notice* next = g.peekNotice(announced);
+            CHECK(!next || next->candidate < 0);
+            bool sleeper = false;
+            for (const Notice& n : g.takeNotices())
+                if (n.candidate >= 0) {
+                    sleeper = true;
+                    CHECK(n.seq >= announced && n.candidate == 1);
+                }
+            CHECK(sleeper);
+            ++checked;
+        }
+        CHECK(checked == 4);
+    }
 
     // Messages outside the player change carry no change players.
     {

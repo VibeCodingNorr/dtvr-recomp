@@ -476,7 +476,12 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   after the event dice (16C6 seg8:1B91, then 16CB / 16D0 / 16D7) before the handler
   (seg8:180B). An event message of the final player so shows his portrait while the map
   still centres on the previous player. The computer's auto close of the message
-  (seg6:0FB4 → seg2:5C02) asks about `candidate`. Not modelled: the zoom DS:9C70 of a
+  (seg6:0FB4 → seg2:5C02) asks about `candidate`. A queued message counts only once the
+  window may take it (`GameScreen::setNoticeLimit`, `noticeLimit` in src/stop_order.hpp):
+  at a reached destination rally.exe shows the announcement (seg2:1486) and places Dr.
+  Drago (seg2:146D) before nextPlayer (seg2:161D) writes DS:94E2 (seg2:074E), so a
+  computer's change messages, numbered after `Game::announceNotice`, wait behind the
+  announcement and the arriving player stays shown until then. Not modelled: the zoom DS:9C70 of a
   sleeper (the view keeps the current player's zoom), Dr. Drago's form-change drive
   (seg2:9804), which rally.exe waits for inside the turn start and the window plays
   after the change, and the restart of the ambient animations by seg2:05A8 at a

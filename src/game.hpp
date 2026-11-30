@@ -12,6 +12,7 @@
 #include "rules.hpp"
 
 #include <array>
+#include <climits>
 #include <string>
 #include <vector>
 
@@ -241,7 +242,10 @@ public:
         return false;
     }
     bool hasNotices() const { return !notices_.empty() || !films_.empty(); }
-    const Notice* peekNotice() const { return notices_.empty() ? nullptr : &notices_.front(); }
+    // The first queued notice numbered below `before` (the next the window may take).
+    const Notice* peekNotice(int before = INT_MAX) const {
+        return notices_.empty() || notices_.front().seq >= before ? nullptr : &notices_.front();
+    }
     // Vehicle facing of a slot (1 up, 2 right, 3 down, 4 left; frame byte +2).
     int facing(int player) const { return lastDirection_[size_t(player & 7)]; }
     // Counts the jumps of a slot's vehicle (seg2:04AD and the Master-Rallye start
