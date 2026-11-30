@@ -1105,7 +1105,8 @@ window; *round 141* adds the form change's drive and Hau ab.
   the vehicle is on a field (DS:9592 ≠ −1) — after the stop sounds, seg2:20FC; also
   after a refused direction (seg2:1E61 → 2015 → 2021). Because seg2:048A sets
   DS:9AD0 = 0xFF, the first pass of each turn takes this path on the start field, so
-  the arrows show before the roll too (also seen in the reference recording). Further
+  the arrows show before the roll too (also seen in a recording of a different German
+  build, a hint only). Further
   callers: seg8:2350 after that event and seg6:3DF9 when Umfeld closes. Passing a
   field while a direction is held does not stop and shows nothing.
 - **Rebuilt** in `src/route_arrows.cpp` (tests/route_arrows_test.cpp) with
@@ -3867,10 +3868,13 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - All 73 calls of the message window seg6:51EA were listed with their text id or
   random base (private helper `msgbases.py`) and compared with the rebuild: every
   language text shown by the original during a game is rebuilt (shut-in texts
-  6003–6011 were the last gap, round 80). Not rebuilt: the English save / load
-  errors stored in rally.exe itself (DS:7EE9 ff., e.g. "Error saving player",
-  "Wrong structsize. File not compatible", seg8:ABE5 ff. / B08D ff.); the native
-  save format reports its own errors on stderr.
+  6003–6011 were the last gap, round 80). Known gap: rally.exe's English
+  data-segment error texts DS:7EE9 ff. / DS:7FA8 are not shown ("Error saving <record>"
+  in the message window when a record's _hwrite fails, seg8:ABDE–AC78; "Wrong
+  structsize. File not compatible" when a save's first dword is not 0x48, seg8:ACE9 /
+  ADD7 → B083; a failed OpenFile shows nothing, seg8:A95A / ACC8). They are not in the
+  language file, so showing them needs a reader of rally.exe's data segment (original
+  text is not committed); the native save format reports its own errors on stderr.
 
 ### Mouse steering (round 78)
 
@@ -4295,9 +4299,10 @@ a recomp element and now reads the pad itself:
 - Rebuilt in `src/intro_script.cpp` (no SDL, tested; the definitions compared
   with the data segment), `src/record_paint.cpp` (no SDL, tested: seg2:74E4 /
   6F69 / 72DE, seg6:41A2, seg7:1CE0, WM_PAINT) and `src/intro_view.cpp` (DIB and
-  window image as 8-bit images, palette fades on them). Not modelled: WM_PAINT
-  for parts uncovered later (e.g. when the subtitle window closes), and the
-  paint rectangle's +1 at right / bottom (seg7:23A8). The wipe draws from the session's generator,
+  window image as 8-bit images, palette fades on them). WM_PAINT for parts uncovered
+  later (e.g. when the subtitle window closes) and the paint rectangle's +1 at right /
+  bottom, clamped to 0x1DF / 0x167 (seg7:23A8–23C0), have no visible counterpart to
+  rebuild: the window draws its whole image every frame (`IntroView::draw`). The wipe draws from the session's generator,
   seeded before the intro (round 143, see "Random numbers"). **Assumptions:** the fade back steps each channel by 0x1E towards the bitmap colour; a
   close stops the voice; the window is centred like the victory.
 - **End and skip** (intro-escape round): both ends leave the loop the same way. At
