@@ -445,7 +445,9 @@ of the map scrolls by a third of the view (seg6:1798); mouse motion does not scr
 or `--widescreen` widens the canvas to the display's aspect (at most 21:9; `--aspect
 16:9` chooses one, `--no-widescreen` overrides the setting). The map window grows and
 shows more of the world; portrait, hand stack and info panel move to the right edge.
-Title, player setup, options and the overview keep their original 4:3 size, centred.
+Title, player setup and options keep their original 4:3 size, centred. The overview
+(OUTLINE, which rally.exe gives the map window's rectangle) is as wide as the wide map
+window; its map picture keeps its size, centred, with black on both sides.
 The wide canvas always fills the display's height (`IntegerScale` applies to 4:3 only).
 At a fractional scale the frame is drawn at the next whole multiple and scaled to the
 display once (no gaps between window border pieces).

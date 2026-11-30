@@ -27,7 +27,8 @@ struct ScreenLayout {
     // The original 4:3 canvas centred in the wide one: full-canvas pictures (title,
     // PLAYER, OPTION, PICT) keep their size and coordinates there.
     ScreenRect stage() const { return {extra() / 2, 0, baseWidth, height}; }
-    // OUTLINE (seg1:AAD4) has the original square map window, centred in a wide map.
+    // OUTLINE (seg1:AAD4) has the map window's rectangle (DS:9C84..9C8A), in the
+    // widescreen extension the wide one; map.bmp stays 1:1, centred (recomp addition).
     ScreenRect overview;
     // Its client area inside the 8-pixel border of seg6:1A68 (seg6:1763), the size of
     // the drawn area DS:94DE / 94E0 (round 112).

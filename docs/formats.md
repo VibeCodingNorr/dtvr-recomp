@@ -3785,6 +3785,10 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   17 / 20 pixels in `<n>_assort.sbs`) at each driver's pixel position (+0x16 /
   +0x18) ÷ scale, starting after the current player so that its flag is drawn
   last.
+  *Widescreen (recomp extension, round overview-widescreen):* OUTLINE keeps the map
+  window's rectangle, so it is as wide as the wide map window (`widenLayout`); the
+  picture stays 1:1, centred, the rest of the DIB black. Before, the window kept the
+  original square width, centred in the wide map window.
 - **Umfeld** seg6:3C94 (commands 1035 / 1043): capture and focus to the map,
   DS:169C = 1, target DS:96A2 / 96A4 = origin; a loop moves the origin
   DS:956A / 9568 to the target (seg6:2B19 keeps it inside the world) and
