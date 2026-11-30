@@ -15,10 +15,12 @@ again measures again and writes the same values.
 
 When the set belongs to an installation whose manifest.json hashes its pack.json (sets the
 installer built), the entry is updated to the new hash, so that the installation still
-verifies and can be updated (tools/installation_manifest.py, tools/installer_update.py).
+verifies and can be updated (tools/installation_manifest.py, tools/installer_update.py) --
+but only while the manifest vouches for the pack.json being replaced (write_pack).
 """
 
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -74,23 +76,51 @@ def write_atomic(path, text):
         raise
 
 
-def refresh_manifest(pack_root):
-    """Update the installation manifest's hash of this pack.json, if it lists one."""
+def manifest_entry(pack_root):
+    """(manifest path, manifest, entry name) when an installation manifest lists this
+    set's pack.json, else None."""
     pack_root = Path(pack_root).resolve()
     if len(pack_root.parents) < 4 or pack_root.parent.name != "packs" or pack_root.parents[1].name != "music":
-        return False
+        return None
     install = pack_root.parents[3]
     manifest_path = install / "manifest.json"
     if manifest_path.is_symlink() or not manifest_path.is_file():
-        return False
+        return None
     manifest = json.loads(manifest_path.read_text())
     files = manifest.get("files") if isinstance(manifest, dict) else None
     name = (pack_root / "pack.json").relative_to(install).as_posix()
     if not isinstance(files, dict) or name not in files:
-        return False
-    files[name] = digest(pack_root / "pack.json")
-    write_atomic(manifest_path, json.dumps(manifest, indent=2) + "\n")
-    return True
+        return None
+    return manifest_path, manifest, name
+
+
+def text_digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def write_pack(root, text):
+    """Write the new pack.json and keep the installation manifest consistent.
+
+    The manifest's hash is only replaced when it vouches for the file being replaced:
+    it equals the current pack.json (the installer's file, or one this command wrote and
+    recorded), or it already equals the new text (a run that stopped after writing the
+    manifest and before the pack.json; the measurement is deterministic, so a re-run
+    produces the same text). Anything else means pack.json was changed by hand or the
+    installation is damaged: the set is left alone. The manifest is written first, then
+    pack.json, so an interruption leaves exactly that recoverable second case."""
+    root = Path(root)
+    listed = manifest_entry(root)
+    if listed is not None:
+        manifest_path, manifest, name = listed
+        recorded, current, new = manifest["files"][name], digest(root / "pack.json"), text_digest(text)
+        if recorded not in (current, new):
+            raise ValueError("pack.json stimmt nicht mit manifest.json der Installation überein "
+                             "(von Hand geändert?). Installation neu aufsetzen oder "
+                             "aktualisieren, dann erneut versuchen.")
+        if recorded != new:
+            manifest["files"][name] = new
+            write_atomic(manifest_path, json.dumps(manifest, indent=2) + "\n")
+    write_atomic(root / "pack.json", text)
 
 
 def rendering_beside(root, catalog):
@@ -158,8 +188,7 @@ def apply_pack(root):
         apply_hybrid(root, catalog)
     for entry in catalog["cues"].values():
         levels.validate_cue_level(entry)
-    write_atomic(root / "pack.json", json.dumps(catalog, indent=2, ensure_ascii=False) + "\n")
-    refresh_manifest(root)
+    write_pack(root, json.dumps(catalog, indent=2, ensure_ascii=False) + "\n")
     return catalog
 
 
