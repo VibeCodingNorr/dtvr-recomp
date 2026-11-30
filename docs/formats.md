@@ -1164,6 +1164,24 @@ and Nessie), Nebel (text 5180, not in the tables).
   each advanced before use. Text draws: one random(2) before the damage, two for
   the volcano.
 
+- **The tile on the map** (round obstacle-tiles): seg6:273B(tile, x, y, layer) writes
+  the obstacle into europe.map keeping the cell's flag bits 0xF000 (seg6:27CB–27D4):
+  Regen tile 0x836, a puddle, in layer 1 (seg8:48E9); Schnee 0x20F, a snow drift, in
+  layer 1 (seg8:59FB); Steinschlag 0x826, rocks, in layer 1 (seg8:5E6F); the Nägel card
+  0x20E in layer 0 (seg3:2172). seg8:67F8 saves the cell value first (+0xC via
+  seg6:26B6, seg8:68D3, only for layer ≤ 1); the expiry seg8:62FB writes it back
+  (seg8:6354–6358); the loader seg8:6709 rewrites the tiles by type (seg8:6764–677C).
+  Order: rain and snow show their message (seg8:488E / 59A0) and enter the obstacle and
+  its tile after it closes; rockfall enters it after its scene (seg8:5DD1) and before its
+  message (seg8:5EBA); the map is redrawn with seg2:05A8(1) after each. Investments
+  write no tile. **Rebuilt** in `obstacleTile` (src/obstacles.cpp,
+  tests/obstacles_test.cpp) and `GameScreen::syncObstacleTiles`
+  (src/game_screen_obstacles.cpp): the window writes the tiles into its copy of the map,
+  redraws the cell and restores the saved cell when the entry is gone; a rain or snow
+  tile waits while its place's message is open, any new tile while an event scene runs.
+  Before this round the obstacles were only rules: no puddle, drift, rocks or nails
+  were drawn (the reported "keine Pfütze").
+
 Rebuilt in `src/obstacles.cpp`, `src/events.cpp`, `src/economy.cpp` and
 `src/game_events.cpp`: obstacle table, expiry, placement, clearing with the
 cards, rockfall cells, the six damage events and the protection cards. In the

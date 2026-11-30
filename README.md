@@ -212,7 +212,8 @@ is claimed.
 131. Colorcycle as a rule input (round colorcycle-rule): with "Wellen und Jahreszeiten" off the season never changes and the event trigger runs at months 2, 5, 8 and 11 too (seg5:1929); toggling it reloads the tiles at once as OPTION's close (seg1:B539); saved (format 9, rules revision 52).
 132. Season colours and route arrows (round season-arrows): the land colours 0x33–0x38 follow month and latitude (seg5:3CB6), so January shows the snow of rally.exe; the PR0–PR3 arrows beside the resting vehicle show every shorter way to the destination (seg2:482C / 4AD8).
 133. Dr. Drago fixes (round drago-fixes): he changes hands at every field reached forward, so overtaking hands him over (seg2:B290 from 1F92 / 2057, rules revision 56); the foreground tiles cover vehicles and Dr. Drago on the ground (seg6:27E0); each of his forms draws from its own SBS file, so no rockets beside the bicycle (seg2:9BAE).
-134. *Next:* remaining presentation details (compare windows with rally.exe).
+134. Obstacle tiles (round obstacle-tiles): Regen's puddle, Schnee's drift, Steinschlag's rocks and the nails are written into the map as rally.exe does (seg6:273B at seg8:48E9 / 59FB / 5E6F, seg3:2172) and removed on expiry.
+135. *Next:* remaining presentation details (compare windows with rally.exe).
 
 </details>
 

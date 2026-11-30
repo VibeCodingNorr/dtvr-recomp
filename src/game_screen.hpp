@@ -234,6 +234,12 @@ private:
     // [Setup] Animations: the ambient map animations (seg8:83A0 from seg2:1C37), on a
     // copy of the map with their own random numbers; cells are redrawn into world_.
     void tickAmbient(bool views);
+    // The obstacle tiles written into the map (seg6:273B at seg8:48E9 / 59FB / 5E6F,
+    // seg3:2172) and the cell values they replaced (+0xC, restored at seg8:6358).
+    struct ShownObstacle { bool active = false; int x = 0, y = 0, layer = 0; uint16_t tile = 0, saved = 0; };
+    std::array<ShownObstacle, ObstacleTable::kSlots> obstacleTiles_{};
+    void syncObstacleTiles(bool views);
+    void redrawCell(int x, int y, bool views); // seg6:2C0A's three passes into the world DIB
     std::vector<Tile> tiles_;
     std::unique_ptr<WorldMap> ambientMap_;
     AmbientAnimations ambient_;
