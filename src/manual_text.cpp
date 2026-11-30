@@ -12,18 +12,18 @@ constexpr const char* kGMoney = "Geldkarte · beendet den Zug";
 constexpr const char* kGStatus = "Karte gegen einen Mitspieler";
 constexpr const char* kGMove = "Bewegungskarte · statt des Würfelns";
 constexpr const char* kGSpecial = "Sonderkarte";
-constexpr const char* kGPassive = "Schutzkarte · wirkt von selbst";
+constexpr const char* kGPassive = "Schutzkarte · nicht ausspielbar";
 
 constexpr const char* kEProperty = "Property card · town window only";
 constexpr const char* kEMoney = "Money card · ends your turn";
 constexpr const char* kEStatus = "Card against another player";
 constexpr const char* kEMove = "Movement card · instead of spinning";
 constexpr const char* kESpecial = "Special card";
-constexpr const char* kEPassive = "Protection card · works by itself";
+constexpr const char* kEPassive = "Protection card · not played";
 
 const ManualCard kGerman[kManualCards] = {
     {"Weihnachten", kGSpecial,
-     "Nur im Dezember: Hast du weniger als vier Karten und liegen noch Karten bereit, bekommst du die nächste Ereigniskarte geschenkt, "
+     "Nur im Dezember: Hast du außer dieser Karte weniger als vier Karten und liegen noch Karten bereit, bekommst du die nächste Ereigniskarte geschenkt, "
      "sonst einen Geldbetrag (10.000 bis 19.000, mit Inflation). In den anderen Monaten verlierst du "
      "damit nur deinen Zug."},
     {"Verkaufen", kGProperty,
@@ -58,8 +58,8 @@ const ManualCard kGerman[kManualCards] = {
      "Ein Erdbeben trifft die Stadt, in der du stehst: Wer dort Grundstücke ohne Versicherung hat, "
      "verliert sie. Außerhalb einer Stadt passiert nichts."},
     {"Nägel", kGSpecial,
-     "Du streust Nägel zwei Felder weit in eine Richtung mit Straße. Sie sperren die Straße für "
-     "einige Runden; Nägel weg räumt sie. Danach würfelst du mit einer Walze."},
+     "Du streust Nägel ein kurzes Stück vor dir auf eine Straße in einer Richtung deiner Wahl. Sie "
+     "sperren die Straße für einige Runden; Nägel weg räumt sie. Danach würfelst du mit einer Walze."},
     {"Tschüss", kGStatus,
      "Ein Spieler deiner Wahl (auch du selbst) wird davongetragen und landet auf einem zufälligen "
      "Feld außerhalb der Sicht."},
@@ -84,19 +84,20 @@ const ManualCard kGerman[kManualCards] = {
     {"6 Felder", kGMove, "Du fährst genau sechs Felder."},
     {"Hau ab", kGSpecial, "Fährt Dr. Drago bei dir mit, schickst du ihn zu einem zufälligen Mitspieler."},
     {"Schneepflug", kGPassive,
-     "Räumt Schnee, Pfützen und Geröll weg, wenn du auf der Straße daran stößt. Die Karte wird dabei "
-     "verbraucht."},
+     "Räumt Schnee, Pfützen und Geröll weg, wenn du auf der Straße daran stößt: Du wirst gefragt, "
+     "ob du sie einsetzt (der Computer tut es von selbst). Die Karte wird dabei verbraucht."},
     {"Versicherung", kGPassive,
      "Schützt deine Grundstücke einmal vor Schäden durch Sturm, Dürre, Hochwasser, Erdbeben oder "
      "Vulkan. Gegen Nessie hilft sie nicht."},
-    {"Nägel weg", kGPassive, "Räumt Nägel von der Straße, wenn du daran stößt. Die Karte wird dabei verbraucht."},
+    {"Nägel weg", kGPassive, "Räumt Nägel von der Straße, wenn du daran stößt: Du wirst gefragt, ob du sie einsetzt (der "
+     "Computer tut es von selbst). Die Karte wird dabei verbraucht."},
     {"Nessie", kGPassive, "Schützt deine Grundstücke einmal vor dem Schaden, den Nessie anrichtet."},
     {"Verdoppeln", kGSpecial, "Die nächste Karte, die du spielst, bleibt auf deiner Hand."},
 };
 
 const ManualCard kEnglish[kManualCards] = {
     {"Christmas", kESpecial,
-     "December only: with fewer than four cards and cards left in the deck you receive the next event card as a gift, otherwise "
+     "December only: with fewer than four other cards and cards left in the deck you receive the next event card as a gift, otherwise "
      "a sum of money (10,000 to 19,000, with inflation). In any other month it just costs your turn."},
     {"Sell", kEProperty, "Until the end of your turn you sell your properties in the town window for one and a half times their value."},
     {"Buy", kEProperty, "Until the end of your turn you buy free properties in the town window for three quarters of their value."},
@@ -126,8 +127,8 @@ const ManualCard kEnglish[kManualCards] = {
      "An earthquake hits the town you stand in: whoever owns property there without insurance loses "
      "it. Outside a town nothing happens."},
     {"Nails", kESpecial,
-     "You scatter nails two spaces away in a direction with a road. They block the road for a few "
-     "rounds; Clear Nails removes them. Then you spin one reel."},
+     "You scatter nails on a road a short way ahead, in a direction of your choice. They block the "
+     "road for a few rounds; Clear Nails removes them. Then you spin one reel."},
     {"Goodbye", kEStatus, "A player of your choice (you too) is carried off to a random space out of sight."},
     {"Punch", kEStatus, "If another player stands on your space, you punch him four spaces away."},
     {"Conference", kESpecial, "All other players come to your space at once."},
@@ -149,11 +150,13 @@ const ManualCard kEnglish[kManualCards] = {
     {"5 Spaces", kEMove, "You move exactly five spaces."},
     {"6 Spaces", kEMove, "You move exactly six spaces."},
     {"Push Off", kESpecial, "If Dr. Drago rides with you, you send him to a random other player."},
-    {"Snowplough", kEPassive, "Clears snow, puddles and rocks when you run into them on the road. The card is used up."},
+    {"Snowplough", kEPassive, "Clears snow, puddles and rocks when you run into them on the road: you are asked whether to "
+     "use it (a computer player uses it by itself). The card is used up."},
     {"Insurance", kEPassive,
      "Protects your properties once against damage by storm, drought, flood, earthquake or volcano. "
      "It does not help against Nessie."},
-    {"Clear Nails", kEPassive, "Clears nails from the road when you run into them. The card is used up."},
+    {"Clear Nails", kEPassive, "Clears nails from the road when you run into them: you are asked whether to use it (a computer "
+     "player uses it by itself). The card is used up."},
     {"Nessie", kEPassive, "Protects your properties once against the damage Nessie does."},
     {"Double", kESpecial, "The next card you play stays in your hand."},
 };
@@ -184,8 +187,8 @@ const std::vector<ManualEntry> kGermanFields = {
      "Schnee, Pfützen, Geröll und Nägel sperren Straßen eine Zeit lang. Schneepflug und Nägel weg "
      "räumen sie, sonst musst du umkehren."},
     {"Osteuropa", "",
-     "Grenzen sperren den Osten, bis alle Spieler zusammen genug Grundstücke im Westen besitzen "
-     "(spätestens nach dem 40. Jahr). Dann öffnen sie sich für alle."},
+     "Grenzen sperren den Osten. Bei einem Ereignis öffnen sie sich für alle, sobald die Spieler "
+     "zusammen genug Grundstücke im Westen besitzen oder ab dem 42. Spieljahr."},
     {"Aussichtspunkte", "",
      "Mit der Option Informationen zeigt Enter auf einem Aussichtspunkt seine Sehenswürdigkeit; "
      "danach fährst du weiter."},
@@ -216,29 +219,31 @@ const std::vector<ManualEntry> kEnglishFields = {
      "Snow, puddles, rocks and nails block roads for a while. Snowplough and Clear Nails remove them; "
      "otherwise you have to turn back."},
     {"Eastern Europe", "",
-     "Border barriers close the East until the players together own enough property in the West (at "
-     "the latest after year 40). Then they open for everyone."},
+     "Border barriers close the East. At an event they open for everyone once the players together "
+     "own enough property in the West, or from the 42nd game year."},
     {"Viewpoints", "",
      "With the Information option, Enter on a viewpoint shows its sight; then you drive on."},
 };
 
 const std::vector<ManualEntry> kGermanDrago = {
     {"Wer ihn hat", "",
-     "Zu Beginn jeder Etappe steigt Dr. Drago bei dem Spieler ein, der am weitesten von der erreichten "
-     "Zielstadt entfernt ist (zur Master-Rallye beim reichsten Spieler, Geld und Grundstücke zusammen). Er handelt nach jeder "
+     "Die erste Etappe fährt ohne ihn. Ab der zweiten steigt Dr. Drago zu Beginn jeder Etappe bei dem "
+     "Spieler ein, der am weitesten von der erreichten Zielstadt entfernt ist (zur Master-Rallye beim reichsten Spieler, Geld und Grundstücke zusammen). Er handelt nach jeder "
      "Feldaktion seines Fahrers."},
     {"Übergabe", "",
      "Erreicht oder überholt ein Mitspieler das Feld, auf dem Dr. Drago steht, steigt er um. Kommt sein "
      "Fahrer auf ein Feld mit einem Mitspieler, fährt er bei diesem weiter. Ein Schritt zurück gibt "
      "ihn zurück. Die Karte Hau ab schickt ihn zu einem zufälligen Mitspieler."},
     {"Fahrrad", "",
-     "Seine erste Stufe: Er gibt immer Geld deines Kontos aus, die Hälfte des monatlichen Betrags "
-     "eines Gewinn-Felds."},
+     "Auf dem Fahrrad gibt er immer Geld deines Kontos aus, so viel, wie ein Gewinn-Feld im selben "
+     "Monat bringt."},
     {"Raketenauto", "",
      "Die zweite Stufe: Er gibt Geld aus oder verschenkt es an den Ärmsten, zerreißt eine Karte, "
-     "verschenkt ein Grundstück oder kauft eines überteuert. Beträge: einmal der Monatsbetrag."},
+     "verschenkt ein Grundstück oder kauft eines überteuert. Geldbeträge: doppelt so viel wie ein "
+     "Gewinn-Feld im selben Monat."},
     {"Zeppelin", "",
-     "Ab dem siebten Spieljahr möglich: wie das Auto, dazu lässt er dich aussetzen; Geldbeträge doppelt."},
+     "Ab dem siebten Spieljahr möglich: wie das Auto, dazu lässt er dich aussetzen; Geldbeträge "
+     "viermal so viel wie ein Gewinn-Feld im selben Monat."},
     {"Verwandlung", "",
      "Nach vier bis sieben Zügen seines Fahrers wechselt er die Stufe: Fahrrad und Zeppelin werden "
      "zum Auto, das Auto wird zum Fahrrad oder ab dem siebten Spieljahr meist zum Zeppelin."},
@@ -246,20 +251,23 @@ const std::vector<ManualEntry> kGermanDrago = {
 
 const std::vector<ManualEntry> kEnglishDrago = {
     {"Who has him", "",
-     "At the start of each stage Dr. Drago boards with the player farthest from the destination just "
-     "reached (at the Master Rally with the richest player, money and property together). He acts after every space action of his "
+     "The first stage runs without him. From the second on, Dr. Drago boards at the start of each "
+     "stage with the player farthest from the destination just reached (at the Master Rally with the richest player, money and property together). He acts after every space action of his "
      "driver."},
     {"Handing over", "",
      "If another player reaches or overtakes the space Dr. Drago stands on, he changes vehicles. If "
      "his driver reaches a space with another player, he rides on with that one. A step back returns "
      "him. The Push Off card sends him to a random other player."},
     {"Bicycle", "",
-     "His first stage: he always spends money from your account, half of a gain space's monthly sum."},
+     "On the bicycle he always spends money from your account, as much as a gain space brings in the "
+     "same month."},
     {"Rocket car", "",
      "The second stage: he spends money or gives it to the poorest player, tears up a card, gives a "
-     "property away or buys one at a steep price. Sums: once the monthly amount."},
+     "property away or buys one at a steep price. Sums: twice what a gain space brings in the same "
+     "month."},
     {"Zeppelin", "",
-     "Possible from the seventh game year: like the car, and he can make you miss a turn; sums doubled."},
+     "Possible from the seventh game year: like the car, and he can make you miss a turn; sums four "
+     "times what a gain space brings in the same month."},
     {"Transformation", "",
      "After four to seven turns of his driver he changes stage: bicycle and zeppelin become the car, "
      "the car becomes the bicycle or, from the seventh game year, mostly the zeppelin."},
