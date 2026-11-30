@@ -19,8 +19,6 @@ namespace fs = std::filesystem;
 namespace dtvr {
 namespace {
 
-// seg2:2D43: portrait letter per slot.
-constexpr char kPortraitLetters[8] = {'D', 'F', 'E', 'M', 'U', 'J', 'I', 'V'};
 // seg2:1C87-1C90 synchronizes the driving loop with seg6:0CDF(20), independently
 // of the 50 ms palette timer. Vehicle definitions have delay 4; seg2:1941-1971
 // advances only when the old countdown is negative (src/vehicle_anim.hpp).
@@ -602,6 +600,69 @@ void GameScreen::cyclePalette(bool on) {
     SDL_SetPaletteColors(world_->format->palette, colors, 0x90, 10);
 }
 
+// seg5:3C79 (from seg6:2BD9 at every redraw of the map by seg2:05A8(1), the season
+// change seg8:1694 and the reactivation seg4:0D06) or, with Colorcycle off, seg5:186A:
+// the land colours for the month and the origin's latitude. Here at every frame from
+// the drawn origin; only the map's palette changes (the DAC also recoloured sprites).
+void GameScreen::applySeasonGround(SDL_Point origin) {
+    SDL_Palette* palette = world_ && world_->format ? world_->format->palette : nullptr;
+    if (!palette || palette->ncolors < SeasonGround::kFirst + SeasonGround::kCount) return;
+    const SeasonGround g = mapGround(game_.colorcycle(), game_.calendar().month, origin.y / WorldMap::kTile,
+                                     viewSize().height);
+    bool same = groundSet_;
+    for (size_t i = 0; same && i < g.colours.size(); ++i)
+        same = g.colours[i].r == ground_[i].r && g.colours[i].g == ground_[i].g && g.colours[i].b == ground_[i].b;
+    if (same) return;
+    ground_ = g.colours;
+    groundSet_ = true;
+    SDL_Color colours[SeasonGround::kCount];
+    for (int i = 0; i < SeasonGround::kCount; ++i)
+        colours[i] = SDL_Color{g.colours[size_t(i)].r, g.colours[size_t(i)].g, g.colours[size_t(i)].b, 255};
+    SDL_SetPaletteColors(palette, colours, SeasonGround::kFirst, SeasonGround::kCount);
+}
+
+// seg2:1CB0 for the current player DS:94E2: the stop on a field (seg2:2021 with
+// DS:9AD0 != 0, DS:9592 != -1) computes the arrows (seg2:20FC -> 482C); the first pass
+// of a turn counts as a stop (seg2:048A sets DS:9AD0 = 0xFF after hiding them at 0485);
+// the departure from rest hides them (seg2:1F4F -> 4A7B). They are not recomputed while
+// the vehicle keeps standing. The player is the one of the last turn start seg2:0407
+// (turnPlayer: the hide at 0485 belongs to it), so a pending change message keeps them.
+void GameScreen::updateRouteArrows() {
+    const int p = turnPlayer();
+    if (p < 0 || shownField_[size_t(p)] < 0 || vehicleMoving(p)) {
+        arrowsPlayer_ = -1;
+        routeArrows_ = RouteArrows{};
+        return;
+    }
+    const int field = game_.playerField(p);
+    if (p == arrowsPlayer_ && field == arrowsField_ && game_.turnSerial() == arrowsTurn_) return;
+    arrowsPlayer_ = p;
+    arrowsField_ = field;
+    arrowsTurn_ = game_.turnSerial();
+    routeArrows_ = routeArrows(board_, game_.distanceTable(), field);
+}
+
+void GameScreen::drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z) {
+    updateRouteArrows();
+    const int p = arrowsPlayer_;
+    if (p < 0 || !routeArrows_.any()) return;
+    // The vehicle's sprite list entry is (+0x16, +0x18 - +0x2E); every entry is drawn
+    // at (-16, -16) minus the origin (seg2:3EB0).
+    const SDL_Point at = shown_[size_t(p)];
+    const int height = air_[size_t(p)].height;
+    for (int k = 0; k < 4; ++k) {
+        if (!routeArrows_.shown[size_t(k)]) continue;
+        SDL_Texture* arrow = sprite(routeArrowSprite(k, routeArrows_, surroundings_));
+        if (!arrow) continue;
+        int w = 0, h = 0;
+        SDL_QueryTexture(arrow, nullptr, nullptr, &w, &h);
+        const ArrowOffset d = routeArrowOffset(k);
+        const SDL_Rect box{target.x + (at.x + d.x - origin.x - kSpriteShift) * z,
+                           target.y + (at.y - height + d.y - origin.y - kSpriteShift) * z, w * z, h * z};
+        SDL_RenderCopy(renderer_, arrow, nullptr, &box);
+    }
+}
+
 void GameScreen::tickAmbient(bool views) {
     const Uint32 now = SDL_GetTicks();
     // seg8:83B4: without [Setup] Animations nothing moves (the tiles keep their state).
@@ -676,11 +737,13 @@ void GameScreen::drawMap() {
         if (world_ && world_->format->palette && world_->format->palette->ncolors >= 0x9A)
             for (int i = 0; i < 10; ++i) cycleBase_[size_t(i)] = world_->format->palette->colors[0x90 + i];
         cyclePhase_ = 0;
+        groundSet_ = false; // the loaded palette holds the files' entries 0x33..0x38 again
     }
     if (!world_) return;
     cyclePalette(colorcycle);
     tickAmbient(settings_.value[Settings::Views] != 0);
     const SDL_Point origin = viewOrigin();
+    applySeasonGround(origin);
     const int z = zoomFactor(); // the world area of the viewport is shown z times as large
     SDL_Rect source{origin.x, origin.y, layout_.viewport.w / z, layout_.viewport.h / z};
     const SDL_Rect target{map.x + layout_.viewport.x, map.y + layout_.viewport.y, source.w * z, source.h * z};
@@ -727,6 +790,7 @@ void GameScreen::drawMap() {
         SDL_RenderCopy(renderer_, vehicle, nullptr, &box);
     }
     if (dragoAbove) drawDrago(target, origin, z);
+    drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
     if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
         const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);
         const SceneStep& step = sceneSteps_[std::min(pass, sceneSteps_.size() - 1)];
@@ -744,115 +808,6 @@ void GameScreen::drawMap() {
         }
     }
     SDL_RenderSetClipRect(renderer_, nullptr);
-}
-
-void GameScreen::drawPortrait() {
-    // PORTRAIT (seg2:2E38): bmp/<n>/P<status>/<letter>p.bmp, "pd" while the driver
-    // carries Dr. Drago (seg2:2FCC); the window is the bitmap plus 16 (seg2:2EEC).
-    const int p = shownPlayer();
-    const int status = game_.players()[size_t(p)].status;
-    const bool drago = game_.drago().holder == p;
-    const std::string name = std::string(1, kPortraitLetters[p]) + (drago ? "pd.bmp" : "p.bmp");
-    SDL_Texture* portrait = art(fs::path("bmp") / std::to_string(layout_.artDir) / ("P" + std::to_string(status)) / name);
-    if (!portrait) return;
-    int w = 0, h = 0;
-    SDL_QueryTexture(portrait, nullptr, nullptr, &w, &h);
-    const ScreenRect r = layout_.portrait();
-    // The window is the bitmap plus 16: the 8-pixel border of seg6:1A68 (seg2:30B8).
-    const SDL_Rect window{r.x, r.y, w + 16, h + 16};
-    portraitWindow_ = window;
-    drawWindowBorder(renderer_, [this](const std::string& n) { return sprite(n); }, window, BorderSize::Thin);
-    const SDL_Rect target{r.x + 8, r.y + 8, w, h};
-    SDL_RenderCopy(renderer_, portrait, nullptr, &target);
-    // NICKNAME (seg2:3700 / procedure seg2:3852): bmp/<n>/mess.bmp centred under the
-    // portrait window, 5 pixels below it; the driver's name centred on one line
-    // (DT 0x125) in white (0xFF) with the shadow of seg2:314A, weight 600 at
-    // 13 / 12 / 11 (by seg6:12FA), the client rectangle's top moved up by 3.
-    SDL_Texture* plate = art(fs::path("bmp") / std::to_string(layout_.artDir) / "mess.bmp");
-    if (!plate) return;
-    int pw = 0, ph = 0;
-    SDL_QueryTexture(plate, nullptr, nullptr, &pw, &ph);
-    const SDL_Rect nick{window.x + window.w / 2 - pw / 2, window.y + window.h + 5, pw, ph};
-    SDL_RenderCopy(renderer_, plate, nullptr, &nick);
-    static constexpr int kNickSize[3] = {13, 12, 11};
-    const int res = layout_.resolution();
-    TextStyle style{kNickSize[res], true, false, true, false, 1, SDL_Color{255, 255, 255, 255}};
-    const int textH = text_.measure(game_.playerName(p), style).y;
-    text_.draw(renderer_, game_.playerName(p), ScreenRect{nick.x, nick.y - 3 + (nick.h - textH) / 2, nick.w, textH},
-               style);
-}
-
-void GameScreen::drawHandStack() {
-    // seg3:0EE8 (turn start seg2:047D; again after the card window and the card shop):
-    // every hand card as a disabled SBBUTTON with its picture, size 130 x 187 /
-    // 102 x 145 / 82 x 117 by seg6:12FA; the stack, card width + (n - 1) * 3 wide, is
-    // centred under the PORTRAIT window, starts at y = element 4 + (n - 1) * 3 and
-    // each further slot lies 3 pixels right and 3 up. The card window replaces it
-    // (seg3:0887 -> 0AFB). Earlier windows stay above later siblings, so slot order
-    // runs from the top card down.
-    if (cards_.isOpen() || portraitWindow_.w == 0) return;
-    const int p = turnPlayer();
-    if (p < 0) return;
-    std::vector<int> types;
-    for (int s = 0; s < 8; ++s)
-        if (const int type = game_.deck().typeOfSlot(game_.hand(p)[size_t(s)]); type >= 0) types.push_back(type);
-    if (types.empty()) return;
-    static constexpr int kW[3] = {0x82, 0x66, 0x52}, kH[3] = {0xBB, 0x91, 0x75};
-    const int res = layout_.resolution();
-    const int n = int(types.size()), w = kW[res], h = kH[res];
-    const int x0 = portraitWindow_.x + portraitWindow_.w / 2 - (w + (n - 1) * 3) / 2;
-    const int y0 = layout_.elements[4][1] + (n - 1) * 3;
-    for (int k = n - 1; k >= 0; --k) {
-        char name[32];
-        std::snprintf(name, sizeof name, "%dcard_%02d.bmp", layout_.artDir, types[size_t(k)] + 1);
-        SDL_Texture* card = art(fs::path("bmp") / std::to_string(layout_.artDir) / languageDir(language_) / name);
-        if (!card) continue;
-        const SDL_Rect dst{x0 + 3 * k, y0 - 3 * k, w, h};
-        SDL_RenderCopy(renderer_, card, nullptr, &dst);
-    }
-}
-
-void GameScreen::drawPlayerInfo() {
-    // PLINFO (seg5:6119) at table index 9 with the packed size of index 3: info.bmp,
-    // then the slots of DS:3936 (seg5:61C5).
-    SDL_Texture* info = art(fs::path("bmp") / std::to_string(layout_.artDir) / "info.bmp");
-    if (!info) return;
-    const ScreenRect panel = layout_.playerInfo();
-    const SDL_Rect target = toSdl(panel);
-    SDL_RenderCopy(renderer_, info, nullptr, &target);
-    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
-    const int res = layout_.resolution();
-    static constexpr int kItalic[3] = {24, 19, 16}, kRegular[3] = {18, 15, 12}; // seg5:622F
-    auto slot = [&](int i) {
-        ScreenRect r = panelSlot(layout_, i);
-        r.x += panel.x;
-        r.y += panel.y;
-        return r;
-    };
-    const SDL_Color white{255, 255, 255, 255}, brown{67, 27, 0, 255}; // palette 0xFF and 0x45
-    TextStyle headline{kItalic[res], true, true, true, false, 2, white};      // slots 0, 1 (0x121, shadow 2)
-    TextStyle line{kRegular[res], true, false, false, false, 0, brown};       // slots 2, 4, 6
-    text_.draw(renderer_, pi.monthLine, slot(0), headline);
-    text_.draw(renderer_, pi.money, slot(1), headline);
-    text_.draw(renderer_, pi.destination, slot(2), line);
-    text_.draw(renderer_, pi.stepsLabel, slot(4), line);
-    text_.draw(renderer_, pi.fieldKind, slot(6), line);
-    auto digits = [&](const std::array<int, 2>& d, const ScreenRect& r) { // seg5:69DC: second at x + its width
-        SDL_Texture* tens = sprite("zahl_" + std::to_string(d[0]));
-        SDL_Texture* units = sprite("zahl_" + std::to_string(d[1]));
-        int w = 0, h = 0;
-        if (tens) { SDL_QueryTexture(tens, nullptr, nullptr, &w, &h); SDL_Rect t{r.x, r.y, w, h}; SDL_RenderCopy(renderer_, tens, nullptr, &t); }
-        if (units) { SDL_QueryTexture(units, nullptr, nullptr, &w, &h); SDL_Rect t{r.x + w, r.y, w, h}; SDL_RenderCopy(renderer_, units, nullptr, &t); }
-    };
-    digits(pi.distance, slot(3));
-    digits(pi.steps, slot(5));
-    if (SDL_Texture* icon = pi.fieldIcon.empty() ? nullptr : sprite(pi.fieldIcon)) {
-        int w = 0, h = 0;
-        SDL_QueryTexture(icon, nullptr, nullptr, &w, &h);
-        const ScreenRect r = slot(7);
-        const SDL_Rect t{r.x, r.y, w, h};
-        SDL_RenderCopy(renderer_, icon, nullptr, &t);
-    }
 }
 
 void GameScreen::draw() {
