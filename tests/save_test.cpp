@@ -332,6 +332,17 @@ int main() {
     CHECK(back.animationTempo == 1 && back.computerTempo == 1 && Settings::decode("AnimationTempo=4\n").animationTempo == 2
           && Settings::decode("ComputerTempo=4\n").computerTempo == 4 && Settings::decode("ComputerTempo=3\n").computerTempo == 1
           && Settings::decode("AnimationTempo=3\n").animationTempo == 1 && Settings::decode("AnimationTempo=2\n").animationTempo == 2);
+    { // The computer's Return pause (seg6:0F60(1000) = 31 passes of 20 ms) at Computerzüge.
+        Settings t;
+        t.pause = 3; // no pause factor on game passes
+        CHECK(t.computerPauseMs(620) == 620);
+        t.computerTempo = 2;
+        CHECK(t.computerPauseMs(620) == 310);
+        t.computerTempo = 4;
+        CHECK(t.computerPauseMs(620) == 155);
+        t.computerTempo = 0; // never a division by zero
+        CHECK(t.computerPauseMs(620) == 620);
+    }
     settings.fullscreen = true;
     settings.integerScale = false;
     settings.widescreen = true;

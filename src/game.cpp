@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "game.hpp"
 
+#include "event_scenes.hpp" // passWaitPasses (seg6:0F60)
+
 #include "ai.hpp"
 #include "save.hpp"
 
@@ -429,9 +431,13 @@ void Game::returnEffects() {
     // seg2:0CE8: DS:2EB0 = 0, Verdoppeln ends unused (its only other clear is the card
     // handler seg3:0E9F). seg2:0CEE: seg8:0362 kills the TimeOut timer DS:A7C8, which
     // only seg2:3ABD starts again. DS:10 (Steuerlos status, seg2:0CF9) is not modelled
-    // that way here, and the computer's 1000 ms wait (seg2:0D2D) is presentation.
+    // that way here. seg2:0D1E-0D30: for a computer (seg2:5C02) seg6:0F60(1000), 31
+    // game passes of 20 ms, before the field (0D38); none once a demo ends (DS:16,
+    // seg6:0F74). Presentation only: a pause cue in the sound order.
     doubleNext_ = false;
     timeLimitActive_ = false;
+    if (computerControls() && !demoEnd_)
+        sounds_.push_back({-1, 0, 0, nextNotice_, passWaitPasses(1000) * 20});
 }
 
 void Game::arrive() {

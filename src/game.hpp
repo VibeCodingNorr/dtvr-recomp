@@ -63,7 +63,9 @@ struct Notice {
 // snd/fx files (seg1:2E90 ff., docs/formats.md "Sounds"); cosmetic, no rule effect.
 // `afterNotice`: the sequence number the next notice would get when the sound was
 // emitted; it plays once every notice with a smaller number has been closed.
-struct SoundCue { int channel = 0; int sound = 0; int loops = 0; int afterNotice = 0; };
+// `pauseMs` > 0: no sound but a pause of the game passes (seg6:0F60) at this point of
+// the order; later cues, notices and the computer's next command wait for it.
+struct SoundCue { int channel = 0; int sound = 0; int loops = 0; int afterNotice = 0; int pauseMs = 0; };
 // A card film of the FLIC window (seg7:62AA): butt/flc/karte<film>.flc played `loops`
 // times with its sound butt/snd/<sound>.wav on channel 7; cosmetic, no rule effect.
 struct FilmCue { int film = 0; int loops = 1; const char* sound = ""; };

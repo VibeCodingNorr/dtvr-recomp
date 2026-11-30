@@ -179,8 +179,8 @@ std::vector<SceneStep> eventSceneTimeline(const EventScene& scene, int cellX, in
     }
     const int corner = variant;
     const std::vector<ScenePoint> places = eventScenePositions(scene, cellX, cellY);
-    auto wait = [&](int ms) {
-        for (int i = 0; i < ms / 20; ++i) steps.push_back(SceneStep{});
+    auto wait = [&](int n) { // seg6:0F60(n): n >> 5 passes of 20 ms
+        for (int i = 0; i < passWaitPasses(n); ++i) steps.push_back(SceneStep{});
     };
     auto shifted = [&](ScenePoint d) {
         std::vector<ScenePoint> at = places;
@@ -231,7 +231,7 @@ std::vector<SceneStep> eventSceneTimeline(const EventScene& scene, int cellX, in
         if (phase.recentre && first < steps.size() + 1) {
             const ScenePoint camera = phase.cameraFixed ? phase.camera
                                                         : ScenePoint{cellX * 16 + phase.camera.x, cellY * 16 + phase.camera.y};
-            const size_t mark = first - std::min(first, size_t(phase.waitBefore / 20)); // before the phase's wait
+            const size_t mark = first - std::min(first, size_t(passWaitPasses(phase.waitBefore))); // before the phase's wait
             if (mark < steps.size()) { steps[mark].recentre = true; steps[mark].camera = camera; }
         }
         wait(phase.waitAfter);
