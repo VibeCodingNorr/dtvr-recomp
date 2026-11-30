@@ -32,7 +32,7 @@ StageView::StageView(SDL_Renderer* renderer, const fs::path& root, char language
     : renderer_(renderer), root_(root), language_(language), canvasWidth_(canvasWidth), canvasHeight_(canvasHeight), board_(board),
       towns_(towns) {}
 
-bool StageView::start(int mode, int variant, int destination, SoundPlayer* sound, Uint32 now) {
+bool StageView::start(int mode, int variant, int destination, const LightRule& rule, SoundPlayer* sound, Uint32 now) {
     active_ = false;
     skipped_ = false;
     const fs::path butt("butt");
@@ -42,17 +42,17 @@ bool StageView::start(int mode, int variant, int destination, SoundPlayer* sound
     frames_.clear();
     for (const char* file : {"ziel/hebel.sbs", "intro/red_foot.sbs", "intro/redet.sbs", "ziel/licht.sbs"})
         loadSbsTextures(renderer_, findCaseInsensitive(root_, butt / "sbs" / file), scene->format->palette, frames_, 0xFF);
-    candidates_.clear();
-    for (size_t i = 0; i < board_.fields.size(); ++i)
-        if (board_.fields[i].kind == 6) candidates_.push_back(int(i));
     mode_ = mode;
     variant_ = variant;
     destination_ = destination;
     sound_ = sound;
-    light_ = -1;
-    jumps_ = wait_ = 0;
     lastPass_ = 0;
-    seed_ = now | 1u;
+    // rally.exe's jumps draw from the game's rand() (seg7:3D75 -> seg5:1E2C); how many
+    // there are depends on the voice Part02's playback (state 3 at seg7:3F28) and on a
+    // key (seg7:45E4), so the recomp gives them a presentation generator of their own and
+    // keeps the game's numbers apart (docs/formats.md "Stage announcement light").
+    players_ = rule.players;
+    light_.reset(rule.start, rule.reached, rule.mask, now | 1u);
     active_ = background_ != nullptr && destination >= 0;
     if (active_) enter(Stage::Intro, now);
     return active_;
@@ -73,12 +73,6 @@ bool StageView::voiceDone(Uint32 now, Uint32 minimum) const {
 }
 
 int StageView::passes(Uint32 now) const { return int((now - stageStart_) / kSceneStepMs); }
-
-void StageView::jump() { // the light shows a random destination town (display only)
-    if (candidates_.empty()) return;
-    seed_ = seed_ * 1103515245u + 12345u;
-    light_ = candidates_[(seed_ >> 16) % candidates_.size()];
-}
 
 // The key handler itself (seg7:4D22 / 4D37) only repaints PLINFO (seg5:607B(-1)) and
 // clears DS:A29C; the voice stops in the loop: seg1:38B7 (waveOutReset) where the loop
@@ -117,7 +111,7 @@ void StageView::enter(Stage stage, Uint32 now, bool skipPart03) {
     case Stage::Pull: break;
     case Stage::Search: if (mode_ != 3) voice("part02" + v); break;       // DS:4D6E
     case Stage::Final: {
-        light_ = destination_; // seg7:3F43: DS:A10D = the destination chosen first
+        light_.settle(destination_); // seg7:3F43 / 45E7: DS:A10D = the destination chosen first
         int town = -1;
         const Field& f = board_.fields[size_t(destination_)];
         for (size_t t = 0; t < towns_.size(); ++t)
@@ -138,15 +132,16 @@ void StageView::update(Uint32 now) {
     if (!active_) return;
     const int pass = passes(now);
     if (stage_ == Stage::Pull || stage_ == Stage::Search) {
-        // seg7:3D35: until the 20th jump every 4 passes, then slower (wait > jumps - 16).
+        // seg7:3CE4: the lever's frame 9 with countdown 1 arms the light (3CFA) and plays
+        // Hebel01 (DS:4D5C); the same pass goes on to seg7:3D35, which counts it. Until the
+        // 20th jump every 4th pass, then slower (wait > jumps - 16).
+        const int armPass = stage_ == Stage::Pull ? scenePassAt(kPull, 9, 1) : -1;
         for (; lastPass_ < pass; ++lastPass_) {
-            if (jumps_ == 0) continue;
-            ++wait_;
-            if ((wait_ > 3 && jumps_ < 20) || (jumps_ >= 20 && jumps_ - 16 < wait_)) {
-                wait_ = 0;
-                ++jumps_;
-                jump();
+            if (!light_.armed() && armPass >= 0 && lastPass_ >= armPass) {
+                light_.arm();
+                if (sound_) sound_->play(2, 4); // Hebel01 (DS:4D5C)
             }
+            if (players_) light_.pass(board_, *players_);
         }
     }
     switch (stage_) {
@@ -154,17 +149,7 @@ void StageView::update(Uint32 now) {
         if (voiceDone(now, 1500)) enter(Stage::Pull, now);
         break;
     case Stage::Pull:
-        if (jumps_ == 0 && pass >= scenePassAt(kPull, 9, 1)) { // seg7:3CE4: frame 9 with countdown 1
-            jumps_ = 1;
-            jump();
-            if (sound_) sound_->play(2, 4); // Hebel01 (DS:4D5C)
-        }
-        if (pass >= sceneLength(kPull)) {
-            const int keepJumps = jumps_, keepWait = wait_;
-            enter(Stage::Search, now);
-            jumps_ = keepJumps;
-            wait_ = keepWait;
-        }
+        if (pass >= sceneLength(kPull)) enter(Stage::Search, now); // the light keeps its count
         break;
     case Stage::Search: // seg7:3F28: when Part02 has played out
         if (voiceDone(now, 3000)) enter(Stage::Final, now);
@@ -197,8 +182,8 @@ void StageView::draw(Uint32 now) {
     drawSceneFrame(renderer_, frames_, sceneFrame(master, t), ox + master.x, oy + master.y);
     drawSceneFrame(renderer_, frames_, sceneFrame(kFoot, t), ox + kFoot.x, oy + kFoot.y);
     if (stage_ != Stage::Pull) drawSceneFrame(renderer_, frames_, sceneFrame(kLever, t), ox + kLever.x, oy + kLever.y);
-    if (light_ >= 0) {
-        const Field& f = board_.fields[size_t(light_)];
+    if (light_.light() >= 0) { // seg7:3D84: no light before the first jump
+        const Field& f = board_.fields[size_t(light_.light())];
         drawSceneFrame(renderer_, frames_, sceneFrame(kLight, t), ox + f.x + kLightX, oy + f.y + kLightY);
     }
     SDL_RenderSetClipRect(renderer_, nullptr);

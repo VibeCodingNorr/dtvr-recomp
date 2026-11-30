@@ -213,7 +213,8 @@ is claimed.
 132. Season colours and route arrows (round season-arrows): the land colours 0x33–0x38 follow month and latitude (seg5:3CB6), so January shows the snow of rally.exe; the PR0–PR3 arrows beside the resting vehicle show every shorter way to the destination (seg2:482C / 4AD8).
 133. Dr. Drago fixes (round drago-fixes): he changes hands at every field reached forward, so overtaking hands him over (seg2:B290 from 1F92 / 2057, rules revision 56); the foreground tiles cover vehicles and Dr. Drago on the ground (seg6:27E0); each of his forms draws from its own SBS file, so no rockets beside the bicycle (seg2:9BAE).
 134. Obstacle tiles (round obstacle-tiles): Regen's puddle, Schnee's drift, Steinschlag's rocks and the nails are written into the map as rally.exe does (seg6:273B at seg8:48E9 / 59FB / 5E6F, seg3:2172) and removed on expiry.
-135. *Next:* remaining presentation details (compare windows with rally.exe).
+135. Umfeld edge arrows (round umfeld-arrows, PR #55): Umfeld shows the blinking arrows PR0–PR3 at the view's edges where it can still scroll (seg6:3A14 into the route arrows' slots, 12 passes on, 8 off; every key or click that sets a new target restarts them, seg6:3CF0–3D80).
+136. *Next:* remaining presentation details (compare windows with rally.exe).
 
 </details>
 

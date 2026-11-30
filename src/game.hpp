@@ -463,6 +463,10 @@ public:
     int announceSerial() const { return announceSerial_; }
     int announceMode() const { return announceMode_; }
     int announceVariant() const { return announceVariant_; }
+    // DS:A10B / A10D when the current announcement began (the old stage start and the
+    // reached town; London / London at the game start): the light's rule (seg7:3D75).
+    int announceLightStart() const { return lightStart_; }
+    int announceLightReached() const { return lightReached_; }
     // The number the next notice had when the finish (seg7:2628) / the stage announcement
     // (seg7:372F) was due: notices from that number on follow the sequence window.
     int finishNotice() const { return finishNotice_; }
@@ -636,6 +640,7 @@ private:
     bool statementWindow_ = false, statementMaster_ = false;
     int statementSerial_ = 0, statementPlayer_ = -1;
     int announceSerial_ = 0, announceMode_ = 2, announceVariant_ = 3;
+    int lightStart_ = -1, lightReached_ = -1; // presentation, not saved
     std::vector<BalanceEntry> balance_;
     int finishSerial_ = 0, finishField_ = -1, finishPlayer_ = -1;
     int finishNotice_ = 0, announceNotice_ = 0;

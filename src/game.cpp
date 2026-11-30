@@ -81,6 +81,7 @@ Game::Game(const Board& board, const std::vector<Town>& towns, const std::array<
             for (int c = 0; c < deal; ++c) addToHand(hands_[size_t(p)], deck_.take());
     // New game: route mask 0x4000 (seg4:0E0B); first destination drawn from the start.
     destination_ = chooseDestination(board_, players_, origin_, origin_, routeMask(), rng_);
+    lightStart_ = lightReached_ = origin_; // seg2:0065 / 006B: A10B = A10D = London
     messages_.push_back("Start in " + townName(origin_) + ", Ziel " + townName(destination_));
 }
 
@@ -463,8 +464,11 @@ void Game::announceNextStage() {
     // and the reached field DS:A10D (seg7:3755 -> seg5:1E2C; DS:A10B becomes the
     // field only afterwards, seg2:148E), then in mode 1 (not before the last stage)
     // draws rand() % 5 (seg7:3B4E). The light's jumps during the voices draw further
-    // destinations whose number depends on the playback time; not modelled.
+    // destinations whose number depends on the playback time and keys: the window shows
+    // them with a presentation generator (src/announce_light.hpp), not with rng_.
     const int next = chooseDestination(board_, players_, origin_, destination_, routeMask(), rng_);
+    lightStart_ = origin_;            // DS:A10B during seg7:372F (set to the reached field at 148E)
+    lightReached_ = destination_;     // DS:A10D until the first light jump (seg7:3D7D)
     announceMode_ = last ? 3 : 1;
     announceVariant_ = last ? 3 : rng_.rand() % 5; // seg7:3B4E / 3B5F
     ++announceSerial_;

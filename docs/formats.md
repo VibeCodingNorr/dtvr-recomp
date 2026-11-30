@@ -2883,7 +2883,28 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rebuilt** (`src/stage_view.cpp`; rule fix in `src/game.cpp`, rules revision
   30): the final destination is chosen before the variant draw and with the old
   stage start excluded; the scene for modes 1–3 with the original voices. The
-  light's jumps use a display-only random generator. **Assumptions:** the
+  light's jumps use a display-only random generator. **Stage announcement light**
+  (round stage-light, audit 2026-11-30): seg7:3CE4 / 3CFA arm the light when the
+  lever's record shows frame 9 with countdown 1 ([bp-6] = 1, [bp-8] = 0) and play
+  Hebel01; no light is shown there. The same pass falls through to seg7:3D35, so the
+  arming pass counts: [bp-8] reaches 4 on the third pass after it, and that pass jumps
+  (3D3D–3D65: [bp-8] > 3 while [bp-6] < 20, else [bp-6] − 16 < [bp-8]; then [bp-8] = 0,
+  [bp-6] + 1). A jump calls seg5:1E2C(DS:A10B, DS:A10D) (seg7:3D6D–3D75), stores it in
+  DS:A10D (3D7D) and puts the light record DS:4782 there (3D84); within seg7:372F the
+  light slot +0x100 is written only at 3D84, 3F4D, 45EE and 4874 (so nothing shows a
+  light before the first jump; the record list's state before 3D84 was not traced).
+  Hence the light is never a town with flagset & DS:A10F (the 13 East towns while the
+  East is closed), never the old stage start DS:A10B and never the town lit before
+  (the first jump: not the reached town). Rebuilt in `AnnouncementLight`
+  (`src/announce_light.{hpp,cpp}`, tests/announce_light_test.cpp) with
+  `chooseDestination`; `Game::announceLightStart` / `announceLightReached` keep DS:A10B /
+  A10D of the announcement (London / London at the game start). **Generator:** rally.exe
+  draws these with the game's rand(), but how many jumps happen depends on how long
+  Part02 plays (state 3, seg7:3F28) and on a key (seg7:45E4), so the count is not fixed;
+  the recomp draws them from a presentation generator of the light and leaves the
+  game's numbers alone (as before this round; the game's stream therefore differs from
+  rally.exe's after each announcement by an unknowable number of calls, without changing
+  the destinations' distribution). **Assumptions:** the
   mode-3 order (Master1, search, Master2), the show master's frames between the
   states, at most 20 s per voice.
 - **Input** (round 91): ZIEL (seg7:50D6) handles WM_KEYDOWN with Escape, Space or
@@ -3683,7 +3704,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
     P_LEFT (DS:1795–17BF) exist in no .sbs of the German data; the sprite pass seg2:4AD8
     (via seg2:1C37 / 05A8 → 4F7D) enters state-1 slots as PR0..PR3 (DS:1B2A, the outward
     table, since DS:169C ≠ 0), so the arrows show as PR0..PR3. 3A14(0) clears the slots
-    (seg2:336D). Timing: shown at the start (seg6:3CDF); every move hides, moves, shows
+    (seg2:336D). Timing: shown at the start (seg6:3CDF); every key or click whose target
+    DS:96A2 / 96A4 differs from the origin before the clamp hides, moves, clamps, shows
     and resets the pass count (3D06 / 3D1C / 3D40 / 3D80); at pass 12 hidden (3D94), at
     pass 20 shown again and counted from 0 (3DA6). A pass is seg6:0CDF(10) plus the idle
     pass seg2:1C37, which ends with seg6:0CDF(20); since 0CDF waits until that many ms

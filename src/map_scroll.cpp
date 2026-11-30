@@ -45,12 +45,20 @@ int surroundingsStep(const MapViewSize& view) {
     return view.width / 3 / kTile; // idiv 3, then cwd / and 0xF / sar 4: both toward zero
 }
 
-TilePoint surroundingsMove(TilePoint origin, int dx, int dy, const MapViewSize& view) {
+TilePoint surroundingsMoveTarget(TilePoint origin, int dx, int dy, const MapViewSize& view) {
     const int step = surroundingsStep(view);
-    return clampOrigin(TilePoint{origin.x + dx * step, origin.y + dy * step}, view);
+    return TilePoint{origin.x + dx * step, origin.y + dy * step};
+}
+
+TilePoint surroundingsMove(TilePoint origin, int dx, int dy, const MapViewSize& view) {
+    return clampOrigin(surroundingsMoveTarget(origin, dx, dy, view), view);
 }
 
 TilePoint surroundingsClick(TilePoint origin, int x, int y, const MapViewSize& view) {
+    return clampOrigin(surroundingsClickTarget(origin, x, y, view), view); // the loop's seg6:2B19(1)
+}
+
+TilePoint surroundingsClickTarget(TilePoint origin, int x, int y, const MapViewSize& view) {
     constexpr int kStrip = 0x3C;
     const int l = 0, t = 0, r = view.width, b = view.height; // DS:94DA / 94DC are 0 (seg5:13A3)
     const int step = surroundingsStep(view);
@@ -59,7 +67,7 @@ TilePoint surroundingsClick(TilePoint origin, int x, int y, const MapViewSize& v
     if (y >= t && y <= t + kStrip && x >= l + kStrip && x <= r - kStrip) target.y = origin.y - step; // seg6:180D
     if (y >= t + kStrip && y <= b - kStrip && x >= r - kStrip && x <= r) target.x = origin.x + step; // seg6:1857
     if (y >= b - kStrip && y <= b && x >= l + kStrip && x <= r - kStrip) target.y = origin.y + step; // seg6:18A1
-    return clampOrigin(target, view); // the loop at seg6:3D1C moves there and calls seg6:2B19(1)
+    return target; // the loop at seg6:3D1C moves there and calls seg6:2B19(1)
 }
 
 SurroundingsArrows surroundingsArrows(TilePoint origin, const MapViewSize& view) {
