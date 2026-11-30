@@ -1293,10 +1293,17 @@ the types 0x400/0x800 follow in round 13).
   +0x1E = 0); if that player carries Dr. Drago, seg2:9C97 places him anew.
 - **Flugzeug** (card 27, seg3:31D5): a window (resource 0x3381) chooses a target
   town; the flight ends with the town's field action.
-  *Round 54:* window TEMP 0x114 × 0x100 (procedure seg3:3384) on `%s\f.bmp`
+  *Round 54:* window TEMP (procedure seg3:3384) on `%s\f.bmp`
   (butt); heading text 5601 (Arial 20 weight 600), rows 5602 + i (London,
-  Brüssel, Berlin, Rom, Oslo, Madrid, Athen, Moskau; Arial 18) at y = 0x32 +
-  0x18 · i, x 0–0xF0, colour 0x45, centred; DS:8C1E = 7 (with Moskau) when the
+  Brüssel, Berlin, Rom, Oslo, Madrid, Athen, Moskau; Arial 18), click rows
+  y = 0x32 + 0x18 · i, x 0–0xF0, colour 0x45 (0xFF for DS:A2A2).
+  *Round flight-window:* CreateWindow (seg3:3212 / 3215) is 0x100 wide and 0x114
+  high (client 240 × 260 = f.bmp, blitted once at (0, 0), seg3:3775), at (0, 0) in
+  DS:40 and centred by seg6:0000 at the end of WM_CREATE (seg3:364C). DrawText
+  format 0x120 is DT_SINGLELINE | DT_NOCLIP (left, top; seg2:314A passes it on): the
+  heading at client (10, 10) (seg3:37BF / 37C4), the towns from top 10 + 0x28 (37F4)
+  in steps of 0x18 (38A1) at x 10. *Corrected:* width and height were swapped, the
+  paper was tiled and the texts were centred; DS:8C1E = 7 (with Moskau) when the
   east is open (DS:A10F = 0), otherwise 6. A click on row 1 (Brüssel) while
   DS:A104 = 0 shows text 8300 instead (seg3:33F2). The chosen name is matched
   against the towns with `_fstricmp` (seg3:32CE ff.), then the player flies
@@ -1312,7 +1319,7 @@ the types 0x400/0x800 follow in round 13).
   play Plopp02 on channel 2 when the row changes (seg3:34A8 / 34F6); Enter books
   the row; a click books the row it hits; no mouse-move selection, no Escape and no
   right button (the booking cannot be cancelled); the chosen row is white.
-  **Assumption:** the window centred.
+  The window is centred by seg6:0000 (seg3:364C, see round flight-window above).
 - **Verdoppeln** (card 40, seg3:3FBB): sets DS:2EB0 = 1; the card handler at
   seg3:0E83 then skips removing the next card (seg2:3C62) and clears the flag.
   The main window's Return clears it too (seg2:0CE8 in seg2:0BC3, see "Return
