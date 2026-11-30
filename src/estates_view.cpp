@@ -274,10 +274,15 @@ void EstatesView::draw(const std::vector<EstateRow>& rows, const std::array<char
         else blit(selected ? "GR_ZI" : "GR_Z", 0, y);
         if (index >= int(rows.size())) continue;
         const EstateRow& row = rows[size_t(index)];
-        std::string icon = "0N";
-        if (row.owner >= 0 && row.owner < 8)
-            icon = std::string(1, ownerLetters[size_t(row.owner)]) + (row.wholeTown ? "_M" : "_N");
-        blit(icon, 0, y);
+        if (!statistics_) { // seg1:6174: no owner icon in the statistics variant
+            std::string icon = "0N";
+            if (row.owner >= 0 && row.owner < 8)
+                icon = std::string(1, ownerLetters[size_t(row.owner)]) + (row.wholeTown ? "_M" : "_N");
+            blit(icon, 0, y);
+        }
+        // seg1:6348: the category icon at x 0x2A, at 0 in the statistics variant (seg1:639C).
+        const std::string category = estateCategoryIcon(row.category, row.iconMarked);
+        if (!category.empty()) blit(category, statistics_ ? 0 : 0x2A, y);
         const SDL_Color color = row.disabled ? kGray : selected ? kWhite : kBrown;
         TextStyle left{statistics_ ? 17 : 18, false, false, false, false, 0, color};
         TextStyle right = left;

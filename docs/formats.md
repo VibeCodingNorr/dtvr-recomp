@@ -2472,7 +2472,18 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rows** seg1:65A7: row i at y = (i − scroll + 1) · 42, frame GR_Z or GR_ZI for
   the selected row; owner icon (seg1:6163) at x = 0: `0n` free, otherwise
   `%c_n` with the owner's portrait letter (seg2:2D43), `%c_m` when DS:948C is
-  set. Texts in Arial 18 weight 400 at y + 10: name (entry +0x00, OemToAnsi) from
+  set. *Category icon* (round estates-icons, seg1:6348, called from the row paint
+  seg1:6146): at x = 0x2A (x = 0 in the statistics variant, DS:3FC2 bit 0x10, which
+  draws no owner icon, seg1:6174), the frame named by the table DS:3F7E (8 bytes per
+  category: far pointers to `<c>n` and `<c>m`, strings DS:3F54–3F7B) indexed by the
+  entry's category word (+0x1E, read at entry record +0x40 = next record base + 0x1E):
+  0 `0n`, 1 `in`, 2 `hn`, 3 `an`, 4 `rn`, 5 `ln`, 6 `sn`; the `m` frame when DS:948C
+  is set (seg1:6489 / 64CB) or, in the statistics variant, when the entry's owner is
+  the current player DS:94E2 (seg1:63E9 / 6430); drawn by seg2:913A from buy.sbs and
+  the rectangle invalidated. Rebuilt in `estateCategoryIcon` / `EstateRow::category`
+  (src/estates.cpp, tests/game_test.cpp) and `EstatesView::draw`; before, only the
+  owner column was drawn (the reported missing icons).
+  Texts in Arial 18 weight 400 at y + 10: name (entry +0x00, OemToAnsi) from
   x = 0x54 + 10 = 94; price (seg6:137F) right-aligned in [294, 378]; income
   value · 0.001 (DS:86BE) · rate (entry +0x1C) · 2 if DS:948C (DS:86C6) in [374,
   468]; yield rate · 1.2 (DS:86CE) as `%.1f%%` (DS:4027) in [464, 548].

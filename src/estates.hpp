@@ -25,7 +25,14 @@ struct EstateRow {
     double income = 0;      // column 3: value * 0.001 * rate (x2 for a whole town)
     double yieldPercent = 0; // column 4: rate * 1.2
     bool disabled = false;  // drawn in colour 0x43
+    int category = 0;       // entry +0x1E: 1 Industrie ... 6 Sonstige
+    bool iconMarked = false; // the category icon's "m" frame (seg1:63D2 / 6489)
 };
+
+// seg1:6348: the category icon of a row from the table DS:3F7E (8 bytes per category,
+// far pointers to "<c>n" and "<c>m"): 0 `0n`, 1 `in`, 2 `hn`, 3 `an`, 4 `rn`, 5 `ln`,
+// 6 `sn`, the "m" frame when marked; frames of buy.sbs. Outside 0..6: none.
+std::string estateCategoryIcon(int category, bool marked);
 
 std::vector<EstateRow> estateRows(const Game& game, int town, EstatesTab tab);
 
