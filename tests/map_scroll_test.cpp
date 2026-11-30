@@ -11,6 +11,13 @@ static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
 
 int main() {
+    {   // DS:9C70 follows the player of the last turn start (seg2:0431), a sleeper too.
+        const bool zoom[8] = {false, true, false, false, false, false, false, false};
+        CHECK(viewZoomFactor(zoom, 8, 1, false) == 2); // sleeper 1 zoomed in, final player 0 not
+        CHECK(viewZoomFactor(zoom, 8, 0, false) == 1);
+        CHECK(viewZoomFactor(zoom, 8, 0, true) == 2);  // event place: seg6:2E54(2)
+        CHECK(viewZoomFactor(zoom, 8, -1, false) == 1 && viewZoomFactor(zoom, 8, 8, false) == 1);
+    }
     const MapViewSize view{416, 416, false}; // 26 x 26 tiles
     // Centre: (p + 16 - size / 2) >> 4.
     TilePoint o = centredOrigin(2000, 1000, view);

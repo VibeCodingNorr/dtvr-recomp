@@ -390,7 +390,7 @@ private:
     int noticeLimit_ = INT_MAX; // setNoticeLimit
     // The open message, else the next queued one the window may take (below noticeLimit_).
     const Notice* nextNotice() const;
-    struct EventFocus { bool active = false, zoomed = false; TilePoint saved{}; bool savedSet = false; int x = -1, y = -1; };
+    struct EventFocus { bool active = false; TilePoint saved{}; bool savedSet = false; int x = -1, y = -1; };
     EventFocus focus_;
     const EventScene* scene_ = nullptr;
     std::vector<SceneStep> sceneSteps_;
