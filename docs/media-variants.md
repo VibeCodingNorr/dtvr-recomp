@@ -242,3 +242,20 @@ regions 01–06. Hashes, mapping and measured silence: [CD audio](cd-audio.md#re
 
 Since round E2 the installer accepts this executable through its edition profile;
 German images refuse `--cd-audio-dir`.
+
+## Another German build seen in a recording (unconfirmed, unsupported)
+
+A public 2018 Let's Play recording, used privately as a visual reference, shows a
+German rally.exe that differs from the supported `aa3dde36…` (438272 bytes, file
+date 1997-11-17 in the user's installation; `rally_d.dat` of the same day). Its
+rally.exe has not been seen, so no hash, size or date is known, and it is not an
+edition profile. It is identifiable by its town dialog: a fourth header item painted
+from text 324 ("Beenden"), owner portraits in the property list and a bottom row with
+the card description and the cash. The supported executable paints only the texts
+0x141–0x143 (seg1:7275, LoadString at seg1:737D / 73FE / 7484; no `push 0x144` in any
+segment of the German or the US English executable), although both language files hold
+text 324. Hypothesis only: an earlier release. By user decision (2026-11-30) the port
+follows the 1997 executable; the recording is a hint for where to look, never evidence
+of rally.exe's behaviour. The recomp's "Beenden" label is a recomp addition by user
+decision (docs/formats.md, "Town dialog ESTATES (round 30)"). To confirm the build one would need
+its rally.exe: SHA-256, size, date and the town-dialog paint.

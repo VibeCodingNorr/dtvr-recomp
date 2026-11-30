@@ -24,11 +24,15 @@ from the user's installation at run time. The SDL-independent simulation
 computer players in src/ai*.cpp) also drives the terminal hotseat mode `--play`
 (src/play_view.cpp). Games are saved in the native versioned format (src/save.cpp,
 docs/save-format.md) through the original save dialog, one save directory per
-edition; loading repeats rally.exe's loader (src/game_load.cpp). The German and
+edition; loading repeats rally.exe's loader (src/game_load.cpp). "Spiel
+fortsetzen" loads the newest save of the edition (autosave or slot; recomp
+deviation by user decision, docs/save-format.md). The German and
 the US English retail editions are installable and playable. Recomp additions:
 the Escape menu (docs/pause-menu.md), game controllers with an on-screen keyboard
 and remappable pad buttons, window / fullscreen scaling, widescreen, text
-smoothing and animation tempo. The viewer modes (`--tiles`, `--sprites`,
+smoothing, animation tempo, measured per-set music levels with separate music,
+effects and speech sliders, and the "Beenden" label of the town dialog's fourth
+header item (user decision 2026-11-30). The viewer modes (`--tiles`, `--sprites`,
 `--world`) remain debugging aids. Open: remaining presentation and timing details
 of single windows compared with rally.exe, the gaps listed in the README status
 table and docs/formats.md, multiplayer (after the port) and any translation of
@@ -145,7 +149,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/victory_view.{hpp,cpp}`: the victory; `src/finale_scenes.{hpp,cpp}` (no SDL): their records and passes; `src/record_canvas.{hpp,cpp}`: their DIB, window image and SBS slots over `src/record_paint.{hpp,cpp}` (no SDL); `src/balance_view.{hpp,cpp}`: the year balance with `src/balance_players.{hpp,cpp}` (no SDL) its players' part and `src/balance_closing.{hpp,cpp}` (no SDL) its closing part and `src/balance_board.{hpp,cpp}` (no SDL) / `src/balance_board_view.cpp` its board;
   `src/stage_view.{hpp,cpp}`: the destination announcement; `src/card_shop_view.{hpp,cpp}`: the card shop;
   `src/select_player_view.{hpp,cpp}`: the target choice; `src/flight_view.{hpp,cpp}`: the Flugzeug booking;
-  `src/nails_view.{hpp,cpp}`: the Nägel direction; `src/invest_view.{hpp,cpp}`: the investment offer;
+  `src/nails_view.{hpp,cpp}`: the Nägel direction; `src/invest_view.{hpp,cpp}`: the investment offer with `src/invest_offer.hpp` (no SDL) its state and keys;
   `src/risiko_view.{hpp,cpp}`: the Risiko window; `src/window_border.{hpp,cpp}`: the wooden non-client border; `src/sb_button.{hpp,cpp}`: the SBBUTTON
   button group (focus, press, disabled, keys) of the button windows; `src/map_scroll.{hpp,cpp}`
   (no SDL): centring, clamping and edge scrolling of the map origin; `src/season_wipe.{hpp,cpp}`
@@ -286,10 +290,25 @@ Game controllers are fully supported (every window and dialog operable by pad,
 on-screen keyboard for names, every pad button remappable on the recomp menu's
 Steuerung page); keyboard keys stay fixed (user decision).
 
+Reference build (user decision 2026-11-30): the port follows the user's 1997
+German `rally.exe` (`aa3dde…`) only. The private reference video / the 2018 Let's
+Play shows a different German build (town dialog with a fourth header item
+"Beenden", owner portraits and a cash row; docs/media-variants.md); it is a hint
+where to look, never evidence. Ideas for recomp rule changes (inflation on prices,
+changed yields, Dr. Drago's strength …) wait until the port is complete, like
+multiplayer.
+
 Next: finish the game window as in the original (agreed with the user: it must
 look like rally.exe; `--game`, src/game_screen.cpp): compare each window, message
 and its input and timing with rally.exe and close the remaining deviations, with
-all art and text loaded from the installation. Keep `kSaveFormat` /
+all art and text loaded from the installation. The window-gap list of
+2026-11-29 (info panel start label, ONFIELD for computers, palette effects on
+sprites, investment and Flugzeug windows, Drago placement after the announcement,
+waits for Dr. Drago's travels) is merged; still open in docs/formats.md: the pause
+unit of seg6:0F60 (about 0.625 · n ms, not n ms; the computer's Return pause
+seg2:0D2D is not rebuilt), the season wipe timing, the destination announcement's
+mode-3 order, a computer's drive at a barrier, Dr. Drago's trail approximations and
+the Steuerlos DS:10 swap. Keep `kSaveFormat` /
 `kRulesRevision` in src/save.hpp current when the state changes. The viewer is a
 debugging aid only; put effort into the simulation and the game window. The port
 remains a manual reconstruction; a static translator is not in use.
