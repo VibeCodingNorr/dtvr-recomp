@@ -114,7 +114,17 @@ offset in the instruction is the real target.
   `GameScreen::applySeasonGround`, which writes the six entries into the map's palette
   at every frame from the drawn origin. **Differences:** the DAC also recoloured
   sprites and windows using 0x33–0x38; here only the map changes, and it follows the
-  origin at every frame instead of at the redraws listed above. Before this round the
+  origin at every frame instead of at the redraws listed above. *Checked (round
+  land-colour-timing):* this is no visible difference. Every change of the origin
+  DS:9568 is followed by a redraw seg2:05A8(1) → seg6:2BD9 → seg5:3C79: the scroll of
+  seg6:30F8 (3175 / 3189, redraw 31D4), the centring seg6:3064 through its callers
+  (seg8 event handlers 1E3A … 5EE5, seg3:331E, seg2:0497), the zoom seg6:2E54 through
+  seg4:0234 / 08B1 / 0988 and the Umfeld scroll (seg6:3D72 / 3E03); of the 32 calls of
+  seg2:05A8 only the season change seg8:168C passes 0 and then calls seg5:3C79 itself
+  (seg8:1694). The band only depends on the tile row DS:9568, which the rebuild's
+  tile-aligned origin also uses, so both show the same colours whenever the map is
+  drawn. Left: a month change shows at the next redraw in rally.exe and at once here;
+  both fall on the turn change, which redraws the map. Before this round the
   map showed the winter tiles of `map/3` with the files' summer greens (the reported
   "Initialseason ist nicht Winter").
 - **Transparent blit**: seg5:4FC6 clips and computes DIB addresses (stride
