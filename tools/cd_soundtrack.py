@@ -24,7 +24,10 @@ import re
 import shutil
 import tempfile
 
-from soundtrack import BACKGROUND, CUES, digest, external_destination, probe_ogg, verify_pack
+import copy
+
+from soundtrack import BACKGROUND, CUES, add_render_levels, digest, external_destination, probe_ogg, verify_pack
+import soundtrack_levels
 
 PACK_ID = "cd-hybrid"
 PACK_NAME = "CD-Aufnahmen + MIDI-Ergänzungen"
@@ -86,6 +89,10 @@ def build_cd_hybrid(music_dir, render_pack, output, pack_id=None, name=None):
     render_root = Path(render_pack).resolve(strict=True)
     output = external_destination(Path(output))
     render = verify_pack(render_root)  # complete soundfont-render set with matching hashes
+    if any("gain_db" not in entry for entry in render["cues"].values()):
+        render = copy.deepcopy(render)  # a rendering from before the levels round: measure it here
+        add_render_levels(render, render_root)
+    render_gain = render["levels"]["render_gain_db"]
     layout, regions = load_regions(music_dir)
     release = layout.get("source_kind") == RELEASE_SOURCE_KIND
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -103,6 +110,7 @@ def build_cd_hybrid(music_dir, render_pack, output, pack_id=None, name=None):
                    "supplement": {"pack_id": render["id"], "name": render["name"],
                                   "settings": render.get("settings"), "soundfonts": render.get("soundfonts"),
                                   "tools": render.get("tools")},
+                   "levels": soundtrack_levels.levels_record(render_gain),
                    "cues": {}}
         for cue in CUES:
             target = stage / "cues" / f"{cue}.ogg"
@@ -115,6 +123,11 @@ def build_cd_hybrid(music_dir, render_pack, output, pack_id=None, name=None):
                 duration = probe_ogg(target)
                 mapping = {"method": "tools/inspect_music.py pitch-class comparison",
                            "similarity": similarity, "time_scale": 1.0}
+                # As loud as the rendered cue it replaces (tools/soundtrack_levels.py); the file
+                # itself stays a 1:1 copy.
+                level = soundtrack_levels.measure_loudness(target)
+                level["gain_db"] = soundtrack_levels.recording_gain(
+                    level, render["cues"][cue]["loudness_lufs"], render["cues"][cue]["gain_db"])
                 if release:
                     region = regions[segment]
                     if (digest(target) != region["ogg_sha256"]
@@ -128,13 +141,14 @@ def build_cd_hybrid(music_dir, render_pack, output, pack_id=None, name=None):
                         "ogg_sha256": region["ogg_sha256"], "nominal_end_seconds": region["music_end_seconds"],
                         "media_duration_seconds": region["media_duration_seconds"],
                         "trailing_silence_seconds": region["trailing_silence_seconds"],
-                        "nominal_end_source": "release-ogg-measured-music-end", "mapping": mapping, "loop": False}
+                        "nominal_end_source": "release-ogg-measured-music-end", "mapping": mapping, "loop": False,
+                        **level}
                     continue
                 catalog["cues"][cue] = {
                     "file": f"cues/{cue}.ogg", "source": "cd-recording", "region": segment,
                     "source_pcm_sha256": regions[segment]["source_pcm_sha256"], "ogg_sha256": digest(target),
                     "nominal_end_seconds": duration, "media_duration_seconds": duration,
-                    "nominal_end_source": "cd-recording-end", "mapping": mapping, "loop": False}
+                    "nominal_end_source": "cd-recording-end", "mapping": mapping, "loop": False, **level}
             else:
                 entry = render["cues"][cue]
                 shutil.copyfile(render_root / entry["file"], target)

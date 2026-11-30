@@ -23,7 +23,7 @@ public:
     // and the local music preferences (music.ini).
     enum class Field { None, Fullscreen, IntegerScale, Widescreen, TextSmoothing, Views, Animations, Colorcycle,
                        Wave, Midi, Voice, Subtitle, TimeOut, Pause, ShowIntro, ExtraCards, AnimationTempo, ComputerTempo,
-                       MusicPack, MasterVolume, MusicPlaying, MusicNote, PadSticks, PadReset };
+                       MusicPack, MasterVolume, MusicVolume, EffectsVolume, VoiceVolume, MusicPlaying, MusicNote, PadSticks, PadReset };
 
     // The installed Ogg sound sets (renderings of the original MIDI music or CD audio)
     // and what plays; the caller keeps it current while the menu is open.

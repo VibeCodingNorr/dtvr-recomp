@@ -121,7 +121,14 @@ MusicPack readMusicPack(const fs::path& directory) {
             || fs::file_size(path) > 128 * 1024 * 1024 || fs::canonical(path) != path)
             throw std::runtime_error("Missing, linked or oversized music cue");
         checkVorbis(path, duration);
-        pack.tracks.emplace(cue, MusicTrack{path, end});
+        // Optional (sets built before the levels round have none): the measured playback gain.
+        double gain = 0;
+        json_object* gainValue = nullptr;
+        if (json_object_object_get_ex(entry, "gain_db", &gainValue)) {
+            gain = number(entry, "gain_db");
+            if (gain < kMusicGainMinDb || gain > kMusicGainMaxDb) throw std::runtime_error("Invalid music gain");
+        }
+        pack.tracks.emplace(cue, MusicTrack{path, end, gain});
     }
     return pack;
 }

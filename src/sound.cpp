@@ -158,7 +158,7 @@ void SoundPlayer::callback(void* self, Uint8* stream, int len) {
 void SoundPlayer::mix(int16_t* out, size_t samples) {
     if (music_) music_->render(out, samples);
     else std::fill(out, out + samples, 0);
-    const int master = master_.load();
+    const int master = master_.load(), effectsLevel = effects_.load(), voiceLevel = voice_.load();
     for (size_t i = 0; i < samples; ++i) {
         int effects = 0, voice = 0; // WaveMix sums and clips its channels; the voice has its own device
         for (size_t c = 0; c < voices_.size(); ++c) {
@@ -177,7 +177,8 @@ void SoundPlayer::mix(int16_t* out, size_t samples) {
             }
             (isVoice ? voice : effects) += (*v.samples)[v.pos++];
         }
-        out[i] = int16_t(mixSample(out[i], effects, voice) * master / 100);
+        out[i] = int16_t(mixSample(out[i], scaleLevel(std::clamp(effects, -32768, 32767), effectsLevel),
+                                   scaleLevel(voice, voiceLevel)) * master / 100);
     }
 }
 

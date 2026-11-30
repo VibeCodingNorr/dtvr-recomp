@@ -56,7 +56,7 @@ void controls() {
 void decoding(const fs::path& root) {
     std::vector<std::string> issues;
     auto packs = discoverMusicPacks(root, issues);
-    check(packs.size() == 4 && issues.size() == 8,
+    check(packs.size() == 5 && issues.size() == 9,
           "accept cd-hybrid and release-ogg-hybrid sets; reject incomplete, linked, corrupt, unsafe, mistimed "
           "and mislabelled packs");
     const auto release = readMusicPack(root / "release");
@@ -65,6 +65,9 @@ void decoding(const fs::path& root) {
     const auto hybrid = readMusicPack(root / "hybrid");
     check(std::abs(hybrid.tracks.at("g0").nominalEnd - 2.12) < 1e-9 && std::abs(hybrid.tracks.at("g1").nominalEnd - 0.12) < 1e-9,
           "a recording ends with its media, a rendering 2 s before");
+    const auto levelled = readMusicPack(root / "levels");
+    check(levelled.tracks.at("g3").gainDb == -6.0 && readMusicPack(root / "tone").tracks.at("g3").gainDb == 0.0,
+          "a set's measured gain is read; sets without one play at 0 dB");
     const auto pack = readMusicPack(root / "tone");
     const auto track = pack.tracks.at("g0");
     MusicStream stream;
@@ -101,6 +104,20 @@ void decoding(const fs::path& root) {
     until([&] { stream.render(buffer.data(), buffer.size()); }, [&] { return stream.status().finished; });
     check(stream.status().error.empty(), "decoder recovers after an error/cancellation");
 
+    {
+        auto peakOf = [&](const MusicTrack& t) {
+            MusicStream s;
+            s.load(t);
+            int peak = 0;
+            until([&] {
+                s.render(buffer.data(), buffer.size());
+                for (int16_t v : buffer) peak = std::max(peak, std::abs(int(v)));
+            }, [&] { return s.status().finished; });
+            return peak;
+        };
+        const int full = peakOf(track), lowered = peakOf(levelled.tracks.at("g0"));
+        check(full > 1000 && std::abs(lowered * 2 - full) < full / 20, "the stream plays a cue at its gain");
+    }
     MusicPlayer player(packs, {"tone", 70});
     player.interrupt("g0");
     player.choosePack("dry");

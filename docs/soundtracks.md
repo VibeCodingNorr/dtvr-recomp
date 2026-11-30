@@ -99,6 +99,57 @@ FluidSynth releases those notes at EOF; the catalog records
 Each rendered Ogg is probed for codec/channels/rate/duration and fully decoded
 before the pack is published.
 
+## Levels
+
+User decision (2026-11-30, round audio-levels): the CD recordings of a cd-hybrid set
+were mastered about 14 LU louder than the MIDI renderings (measured on the German sets:
+recordings -10 to -14 LUFS, renderings -27 to -35 LUFS integrated), so the music
+covered the effects (the elephant of a computer takeover was inaudible) and jumped in
+level between recorded and rendered cues. rally.exe offers no evidence about the
+original balance: it sets wave and MIDI output to full volume (seg5:2164 / 2194) and
+calls no mixer API; the player's sound-card mixer decided.
+
+The build tools therefore measure every cue and store a **playback gain** per cue in
+`pack.json` (`tools/soundtrack_levels.py`); the Ogg files stay untouched, CD and
+release copies stay 1:1.
+
+- **Method:** EBU R128 integrated loudness (ITU-R BS.1770 K-weighting with gating)
+  and the true peak, both from one pass of FFmpeg's `ebur128=peak=true`. Integrated
+  loudness, not RMS, because it compares very different material (CD masters,
+  synthesised MIDI, 8-bit effect samples) the way listeners do.
+- **Reference:** the energy average of a rendering's background cues g0–g5 is set to
+  **−20 LUFS**. The game's effects (snd/fx WAVs as played: 11,025 Hz mono on both
+  channels) measure −11 to −13 LUFS (elefant −12.3, sfx08 −11.1, lachen01 −12.8,
+  schlaf01 −13.0; the voice z.wav −15.4), so the background lies about 8 LU below
+  the effects, within the requested 6–10 dB.
+- **Rendering:** one gain for all cues, so the MIDI music's own relations between
+  cues stay as composed; a cue whose true peak would pass **−1 dBTP** gets less
+  (German rendering: +8.92 dB, the event cues +6.6 to +7.4 dB, the robbers' e2 +2.9 dB).
+- **Recording (CD or release Ogg):** the gain that makes it as loud as the rendered cue
+  it replaces plays (German cd-hybrid: g0 −3.68, g1 −5.38, g3 −7.38, g4 −10.58,
+  g5 −15.38 dB), also kept below −1 dBTP.
+- **Catalog:** per cue `gain_db` (−30 … +20 dB), `loudness_lufs`, `true_peak_dbtp`;
+  per set `levels` (method, reference, ceiling, the rendering's gain). A
+  cd-hybrid built from a rendering without levels measures that rendering itself.
+- **Older sets** (without `gain_db`) keep working and play at 0 dB, as before. They
+  are not measured at run time: that would decode every cue (about 30 minutes of
+  audio) on each start or need a cache next to the installation, whose files the
+  manifest verifies. Building the sets again (the installer renders them on every
+  install or update) adds the gains.
+- **Playback:** `MusicTrack::gainDb` from the catalog (src/music_catalog.cpp) is
+  applied in `MusicStream::render` with the music level (`[Audio] MusicVolume`);
+  the factor is computed when a cue is loaded, the audio callback only multiplies
+  and keeps the sample range. Music stays presentation only; no random number is
+  involved.
+
+Measured at the device (SDL disk audio, background g0 from a loaded game, effects
+off): before, cd-hybrid −18.3 dBFS RMS against rendered-gm −31.6 dBFS; with the
+gains −21.8 and −21.0 dBFS, the elephant (−15.6 dBFS RMS) clearly above both.
+Tests: `tests/test_soundtrack_levels.py` (parsing, gains, ceiling, a generated
+tone through FFmpeg), the levels fixture of `tests/music_fixture.py` /
+`tests/music_test.cpp` (catalog field, range, playback at −6 dB) and
+`tests/audio_mix_test.cpp`.
+
 ## Verify without MIDI or banks
 
 ```sh

@@ -35,6 +35,8 @@ void GameWindow::updateFrame(int frame) {
         musicEnabled_ = screen_.settings().value[Settings::Midi];
         music_.setEnabled(musicEnabled_ != 0);
     }
+    if (music_.preferences().volume != screen_.settings().musicVolume) // [Audio] MusicVolume
+        music_.setVolume(screen_.settings().musicVolume);
     if (!screen_.title()) music_.turn(play_.game().eventClock().turns);
     music_.tick();
     for (const auto& cue : play_.game().takeMusic()) if (!screen_.title()) music_.interrupt(cue);

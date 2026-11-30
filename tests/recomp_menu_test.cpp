@@ -82,11 +82,21 @@ int main() {
     CHECK(m.input(Input::Left) == Action::Changed && m.settings().masterVolume == 95);
     CHECK(m.setSlider(42) == Action::Changed && m.settings().masterVolume == 40 && m.setSlider(-3) == Action::Changed
           && m.settings().masterVolume == 0 && m.setSlider(1) == Action::None);
+    // The levels of music, effects and voice (recomp, [Audio] MusicVolume / EffectsVolume /
+    // VoiceVolume), each 0..100 in steps of 5, default 100.
+    CHECK(items[1].field == RecompMenu::Field::MusicVolume && items[2].field == RecompMenu::Field::EffectsVolume
+          && items[3].field == RecompMenu::Field::VoiceVolume && items[1].kind == RecompMenu::Kind::Slider);
     m.focusItem(1);
-    CHECK(items[1].original && m.activate() == Action::Changed && m.settings().value[Settings::Midi] == 0);
-    // Without sound sets the Klangset row is information only.
+    CHECK(m.settings().musicVolume == 100 && m.input(Input::Left) == Action::Changed && m.settings().musicVolume == 95);
     m.focusItem(2);
-    CHECK(m.row() == 1 && m.valueText(items[2]) == "nicht installiert");
+    CHECK(m.setSlider(60) == Action::Changed && m.settings().effectsVolume == 60 && m.settings().musicVolume == 95);
+    m.focusItem(3);
+    CHECK(m.setSlider(0) == Action::Changed && m.settings().voiceVolume == 0 && m.valueText(items[3]) == "0 %");
+    m.focusItem(4);
+    CHECK(items[4].original && m.activate() == Action::Changed && m.settings().value[Settings::Midi] == 0);
+    // Without sound sets the Klangset row is information only.
+    m.focusItem(5);
+    CHECK(m.row() == 4 && m.valueText(items[5]) == "nicht installiert");
     // With sets: the choice of the set.
     RecompMenu::Music music;
     music.ids = {"gm", "cd"};
@@ -95,15 +105,15 @@ int main() {
     music.playing = "a1";
     m.setMusic(music);
     const auto& rebuilt = m.pages()[size_t(audio)].items;
-    CHECK(rebuilt[2].kind == RecompMenu::Kind::Choice);
-    m.focusItem(2);
-    CHECK(m.valueText(rebuilt[2]) == "General MIDI" && m.step(1) == Action::MusicChanged && m.music().pack == 1);
+    CHECK(rebuilt[5].kind == RecompMenu::Kind::Choice);
+    m.focusItem(5);
+    CHECK(m.valueText(rebuilt[5]) == "General MIDI" && m.step(1) == Action::MusicChanged && m.music().pack == 1);
     CHECK(m.step(1) == Action::MusicChanged && m.music().pack == 0 && m.settings().masterVolume == 0);
-    CHECK(m.valueText(rebuilt[3]) == "Stück a1");
+    CHECK(m.valueText(rebuilt[6]) == "Stück a1");
     // Updating what plays keeps the focus; F8 opens the Audio page.
     music.playing = "b2";
     m.setMusic(music);
-    CHECK(m.row() == 2 && m.valueText(m.pages()[size_t(audio)].items[3]) == "Stück b2");
+    CHECK(m.row() == 5 && m.valueText(m.pages()[size_t(audio)].items[6]) == "Stück b2");
     m.openAt(base, false, "Audio");
     CHECK(m.isOpen() && m.page() == audio && m.inItems() && m.row() == 0);
     const int game = pageIndex(m, "Spiel");

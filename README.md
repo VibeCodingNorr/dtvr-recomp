@@ -387,8 +387,10 @@ and films keep real time; game outcomes do not depend on either
 ([handoff](docs/animation-tempo.md)).
 
 **Audio** (also F8): Gesamtlautstärke (one slider for music, effects and speech,
-`[Audio] MasterVolume`; rally.exe only switches them on and off and runs both devices
-at full volume, so their relation stays the original's), Musik (the original MIDI
+`[Audio] MasterVolume`), Musik-, Effekt- and Sprachlautstärke (`MusicVolume`,
+`EffectsVolume`, `VoiceVolume`; rally.exe only switches them on and off, the sound
+sets carry measured levels so that 100 % each is a balanced mix, docs/soundtracks.md
+"Levels"), Musik (the original MIDI
 switch), Klangset (installed complete Ogg sets; the change applies at the next
 piece; stored in `music.ini`), the current piece, effects, speech and subtitles.
 While the showmaster speaks the effects are silent, as in the original.

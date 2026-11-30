@@ -3334,9 +3334,11 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rebuilt** (`src/sound.cpp`, rule in `src/audio_mix.{hpp,cpp}` with
   `tests/audio_mix_test.cpp`): one 44.1 kHz stereo device; a voice flushes the
   effect channels and new effects are ignored until it ends; without the focus the
-  effects stop and the voice pauses; music plays at 100 %, and one master volume
-  (`[Audio] MasterVolume`, recomp) scales the whole output, since rally.exe offers
-  only on / off switches. The effects are clipped to the sample range like
+  effects stop and the voice pauses; one master volume (`[Audio] MasterVolume`,
+  recomp) scales the whole output, since rally.exe offers only on / off switches; the
+  recomp's music / effects / voice levels and the sound sets' measured gains
+  (round audio-levels, docs/pause-menu.md, docs/soundtracks.md "Levels") set the
+  balance the player's mixer set in the original. The effects are clipped to the sample range like
   WaveMix's sum; music, effects and voice — separate devices in rally.exe that met
   in the sound card's analogue mixer — are added and bent softly towards full scale
   above 3/4 instead of being cut (**assumption** about the analogue mix; the

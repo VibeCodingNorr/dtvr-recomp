@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "music_stream.hpp"
 
+#include "audio_mix.hpp"
+
 #include <SDL_endian.h>
 #include <vorbis/vorbisfile.h>
 
@@ -27,6 +29,7 @@ struct MusicStream::Impl {
     MusicTrack track;
     bool quit = false, paused = false, eof = false;
     int volume = 100;
+    double gain = 1.0; // the cue's playback gain (MusicTrack::gainDb), set with the track
     std::string error;
     std::thread worker;
 
@@ -104,6 +107,7 @@ void MusicStream::load(const MusicTrack& track, double position) {
         throw std::invalid_argument("Invalid Ogg timeline");
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->track = track;
+    impl_->gain = gainFactor(track.gainDb);
     impl_->played = impl_->origin = uint64_t(std::llround(std::clamp(position, 0.0, track.nominalEnd) * kRate));
     impl_->head = impl_->count = 0;
     impl_->eof = false;
@@ -133,11 +137,12 @@ void MusicStream::render(int16_t* output, size_t samples) {
     if (!lock || impl_->paused) return;
     const size_t take = std::min(samples - samples % 2, impl_->count);
     const uint64_t end = uint64_t(std::llround(impl_->track.nominalEnd * kRate));
+    const double level = impl_->gain * impl_->volume / 100.0;
     for (size_t i = 0; i < take; i += 2) {
         const double fade = std::clamp(std::min(double(impl_->played - impl_->origin) / kFadeFrames,
                                                 double(end - std::min(end, impl_->played)) / kFadeFrames), 0.0, 1.0);
         for (size_t channel = 0; channel < 2; ++channel)
-            output[i + channel] = int16_t(impl_->ring[(impl_->head + i + channel) % kCapacity] * fade * impl_->volume / 100.0);
+            output[i + channel] = applyGain(impl_->ring[(impl_->head + i + channel) % kCapacity] * fade, level);
         ++impl_->played;
     }
     impl_->head = (impl_->head + take) % kCapacity;

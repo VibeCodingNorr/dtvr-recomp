@@ -11,7 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from cd_soundtrack import RECORDINGS, build_cd_hybrid
 from soundtrack import CUES, render_pack
-from test_soundtrack import fake_run, inputs
+from test_soundtrack import fake_levels, fake_run, inputs
 
 
 def music_dir(root, segments=("segment-01", "segment-02", "segment-03", "segment-04", "segment-05", "segment-06")):
@@ -27,6 +27,12 @@ def music_dir(root, segments=("segment-01", "segment-02", "segment-03", "segment
         "original_track_numbers_known": False, "pcm_format": "s16be", "regions": regions}))
     return music
 
+
+
+def setUpModule():
+    patcher = patch("soundtrack_levels.measure_loudness", side_effect=fake_levels)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 class CdSoundtrackTests(unittest.TestCase):
     def setUp(self):

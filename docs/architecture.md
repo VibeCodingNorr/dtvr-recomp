@@ -144,9 +144,9 @@ feature is deferred until state transitions and version compatibility are tested
 - Autosave history and restore points.
 - A readable record of money changes and events with their causes.
 - Symbols or patterns in addition to field colors.
-- One master volume (implemented); separate music, speech and effect levels are
-  deliberately not offered, as rally.exe only switches them on and off at full
-  volume (docs/pause-menu.md).
+- One master volume and separate music, effect and speech levels (implemented,
+  user decision 2026-11-30); the sound sets carry measured playback gains
+  (docs/pause-menu.md, docs/soundtracks.md "Levels").
 - Preserve hotseat alongside LAN and eventual Internet play.
 - Remappable controller bindings with reset to defaults (implemented: every pad
   button on the recomp menu's Steuerung page, `[Gamepad]`, for all pads). Keyboard

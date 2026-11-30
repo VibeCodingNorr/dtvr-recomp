@@ -33,6 +33,10 @@ struct Settings {
     // rally.exe only switches them on and off and runs both devices at full volume
     // (seg5:2164 / 2194), so their relation stays the original's.
     int masterVolume = 100;
+    // [Audio] MusicVolume / EffectsVolume / VoiceVolume (recomp only, 0..100): the level of
+    // each source before the mix. The sets' measured gains (docs/soundtracks.md "Levels")
+    // already put the music about 8 LU below the effects, so 100 each is the balanced mix.
+    int musicVolume = 100, effectsVolume = 100, voiceVolume = 100;
     // [Player] P0-P7 (seg1:02CE ff., GetPrivateProfileInt with the defaults 1, 2, 0 ...):
     // the slots the player setup PLAYER opens with (0 empty, 1 human, 2 computer). It
     // changes the player records directly (seg1:0A8A), and seg1:041E writes all eight

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The music page of the recomp menu (src/recomp_menu.hpp, Audio): the installed
-// sound sets and current piece of the MusicPlayer, and applying a choice. The level
-// is the master volume of [Audio] (src/settings.hpp); the music itself plays at full
-// volume like rally.exe's MIDI device (round 132).
+// sound sets and current piece of the MusicPlayer, and applying a choice. The levels
+// are [Audio] MasterVolume and MusicVolume (src/settings.hpp) with the set's measured
+// gain per cue (docs/soundtracks.md "Levels").
 // Presentation only: nothing here touches game rules or the RNG.
 #pragma once
 
