@@ -8,7 +8,7 @@ namespace fs = std::filesystem;
 namespace dtvr {
 namespace {
 
-constexpr int kStar = 100, kStop = 101;
+constexpr int kStar = 100;
 
 SDL_Rect rect(const ScreenRect& r) { return SDL_Rect{r.x, r.y, r.w, r.h}; }
 
@@ -39,11 +39,10 @@ void OptionsView::open(const Settings& settings) {
     open_ = true;
     std::vector<SbButton> buttons;
     // In creation order (the z-order the arrow keys walk): the star (seg1:AECC), then the
-    // switches 7 down to 0 (seg1:AF76 / B090). rally.exe loads stop.bmp (seg1:AEF2) but
-    // creates no stop window; the rebuild's stop comes last.
+    // switches 7 down to 0 (seg1:AF76 / B090). stop.bmp is loaded into slot 9 (seg1:AEF2 /
+    // AF18), but no window is created for it: no stop button (its command 0x139B never comes).
     buttons.push_back({kStar, rect(geometry_.start), true});
     for (int i = Settings::kCount - 1; i >= 0; --i) buttons.push_back({i, rect(geometry_.driver[size_t(i)]), true});
-    buttons.push_back({kStop, rect(geometry_.stop), true});
     buttons_.reset(std::move(buttons), kStar); // seg1:AD49: SetFocus(DS:A6E8) = the star (index 8, seg1:AE1F)
     sound_ = -1;
 }
@@ -74,7 +73,7 @@ OptionsView::Result OptionsView::handle(const SDL_Event& event) {
         else in = buttons_.key(key, event.key.keysym.mod, false);
     }
     sound_ = in.sound;
-    if (in.cancel || in.id == kStar || in.id == kStop) return Result::Close; // seg1:B5D4 / B5E2 -> B539
+    if (in.cancel || in.id == kStar) return Result::Close; // seg1:B5D4 / B5E2 -> B539
     if (in.id >= 0) {
         settings_.toggle(in.id);
         return Result::Toggled;
@@ -87,9 +86,8 @@ void OptionsView::draw() {
     const fs::path butt = fs::path("butt") / std::to_string(layout_.artDir);
     if (SDL_Texture* back = bitmap(butt / languageDir(language_) / "menu.bmp")) SDL_RenderCopy(renderer_, back, nullptr, nullptr);
     for (const SbButton& b : buttons_.buttons()) {
-        // seg1:AFB2: "%s\%d\op_menu\%d%s.bmp"; star / stop of pl_menu.
+        // seg1:AFB2: "%s\%d\op_menu\%d%s.bmp"; the star of pl_menu.
         const fs::path file = b.id == kStar ? butt / "pl_menu" / "star.bmp"
-                            : b.id == kStop ? butt / "pl_menu" / "stop.bmp"
                             : butt / "op_menu" / (std::to_string(settings_.value[size_t(b.id)]) + Settings::switchName(b.id) + ".bmp");
         if (SDL_Texture* t = bitmap(file)) {
             const SDL_Rect pic = buttons_.pictureRect(b);

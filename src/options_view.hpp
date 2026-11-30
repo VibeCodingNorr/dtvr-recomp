@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The options window OPTION of rally.exe (seg1:ACE7; round 39): butt/<n>/<lang>/
 // menu.bmp, eight switches op_menu/<value><name>.bmp at the places of the player
-// setup's drivers (switch i at slot i, table DS:1BD4) and star / stop of pl_menu.
+// setup's drivers (switch i at slot i, table DS:1BD4) and the star of pl_menu (no stop
+// window, seg1:AEE3 ff.).
 #pragma once
 
 #include "layout.hpp"
@@ -33,9 +34,9 @@ public:
     // F12 changes the text smoothing everywhere (game window) and updates the copy.
     void setTextSmoothing(int mode) { settings_.textSmoothing = mode; }
 
-    // Toggled: a switch changed (seg1:B2E2 ff. apply it at once); Close: star, stop,
-    // F10 and the cancel of an SBBUTTON all run seg1:B539, which keeps the values.
-    // RecompMenu: the recomp addition between stop and star (not in rally.exe) was
+    // Toggled: a switch changed (seg1:B2E2 ff. apply it at once); Close: star, F10 and
+    // the cancel of an SBBUTTON run seg1:B539, which keeps the values.
+    // RecompMenu: the recomp addition left of the star (not in rally.exe) was
     // clicked or F9 (a key OPTION does not use, seg1:B629; the pad's Y) was pressed:
     // further settings (graphics, sound sets, music volume) in the recomp menu.
     enum class Result { None, Toggled, Close, RecompMenu };
@@ -46,7 +47,7 @@ public:
 
 private:
     SDL_Texture* bitmap(const std::filesystem::path& relative);
-    SDL_Rect extraRect() const; // the recomp label between stop and star
+    SDL_Rect extraRect() const; // the recomp label between the setup's stop place and the star
 
     SDL_Renderer* renderer_;
     std::filesystem::path root_;
@@ -58,7 +59,7 @@ private:
     const DacColours* dac_ = nullptr;
     Settings settings_;
     bool open_ = false;
-    SbButtonGroup buttons_; // ids: switch index, kStar, kStop
+    SbButtonGroup buttons_; // ids: switch index, kStar
     int sound_ = -1;
 };
 
