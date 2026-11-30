@@ -230,11 +230,11 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
         if (sold) {
             estates.afterForcedSale(int(screen_.estateRows().size()));
             // seg1:5857: no sellable value left or cash >= 0 in the forced variant: unlock,
-            // wait 750 ms (seg6:0F60(0x2EE)) and post VK_BACK twice (seg1:58A7 / 58BB):
+            // wait seg6:0F60(0x2EE) (23 passes of 20 ms) and post VK_BACK twice (seg1:58A7 / 58BB):
             // the first leaves the sale mode, the second closes the dialog (round 147).
             if (estates.forced() && !g.forcedSaleLocked()) {
                 estates.unlock();
-                forcedCloseAt_ = SDL_GetTicks() + 750;
+                forcedCloseAt_ = SDL_GetTicks() + Uint32(passWaitPasses(0x2EE) * 20);
             }
             report();
         }

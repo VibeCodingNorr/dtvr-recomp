@@ -436,7 +436,11 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   (computers, `--play`, Flugzeug) apply the same effects. `GameWindow::
   mainWindowReturn` serves the keyboard, the pad and MCTRL alike and opens the
   sights without an arrival. Not modelled: the DS:10 status swap (the rebuild
-  keeps Steuerlos as a flag) and the computer's 1000 ms wait. *Open:* whether
+  keeps Steuerlos as a flag). *Round pass-wait:* for a computer (seg2:5C02)
+  seg2:0D2D waits seg6:0F60(1000), 31 passes ≈ 620 ms, before its field (seg2:0D38;
+  none once a demo ends); `Game::returnEffects` puts a pause cue into the sound order
+  (`SoundCue::pauseMs`), and the game window holds later sounds, notices and the
+  computer's next command for it (tests/audio_cues_test.cpp). *Open:* whether
   Return in the Roll phase with no menu open (RIGHTBTN Zurück) would re-run the
   start field, as DS:9D40 = DS:A778 usually still holds there (9D40 is reset only
   by seg2:7F14, seg3:335C); the rebuild never arrives outside the Move phase.
@@ -1782,7 +1786,11 @@ texts 120–127). Four blocks of the German file (ids 0x8020, 0x8040, 0x82B2,
 0x8A4E) have a last text whose length byte runs past the block size given in the
 resource table; the reader clips it at the block end, as a loaded resource ends
 there.
-Assumption: one pause unit of seg6:0CDF is 10 ms for the presentation timing.
+*Traced (round pass-wait):* seg6:0CDF(n) reads TimerCount (milliseconds since the
+start) until it is at least n past DS:1670 and then stores it there (seg6:0D20–0D53);
+once a demo ends n becomes 5 (DS:16, 0D0D–0D1B). It is a frame limiter in milliseconds
+measured from its previous call, not a sleep added to the work: a pass with
+seg6:0CDF(20) takes 20 ms as long as its work takes less.
 
 ### Game window (round 21)
 
@@ -2716,8 +2724,11 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   frames BR01–BR15 + 3 × BR15, delay 5, repetitions 0) at (A + 1) · 16 and
   (B + 1) · 16; its own loop draws A, and B where B's x ≠ 0, until A is freed.
   seg6:0F60(0x7D0) before the loop and seg6:0F60(0x1F4) after it; seg6:0F60(n)
-  runs seg2:1C37 n >> 5 times (none in a game without humans) — **assumed** n
-  milliseconds. Then text 0x1451 + random(2) for the town on the centre cell
+  runs seg2:1C37 n >> 5 times (seg6:0F80–0FA8), each pass paced to 20 ms by
+  seg6:0CDF(20), so about 0.625 · n ms (2000 → 62 passes, 500 → 15); it returns at once
+  once a demo ends (DS:16, seg6:0F74), and seg2:1C37 itself does nothing (no wait)
+  while DS:94C4 or DS:94E6 is 0 (seg2:1C4B). *Corrected (round pass-wait):* the
+  rebuild had taken n as milliseconds (`passWaitPasses`, src/event_scenes.hpp). Then text 0x1451 + random(2) for the town on the centre cell
   (seg8:41E6 ff.) and the damage. No shaking. *Corrected (round 133):* seg8:3E52
   first starts the MIDI cue `e5` (seg1:2A30, DS:6AC6), and seg8:4049 / 4064 plays the
   WAV `<DS:7A>\snd\E5` (the file `butt/snd/e5`, no extension) on WaveMix channel 7

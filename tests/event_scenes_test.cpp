@@ -39,8 +39,8 @@ int main() {
         CHECK(two.size() == 2 && two[1].x == 0x9D * 16 && two[1].y == 0xCB * 16);
         CHECK(eventScenePositions(*quake, 1, 1).empty());
         const auto t = eventSceneTimeline(*quake, 0x97, 0xCF, 0, 208, 208, 0);
-        CHECK(t.size() == size_t(100 + 6 * 17 + 25)); // waits of 100 and 25 passes around frames 1..17
-        CHECK(t.size() > 100 && !t[99].frame && t[100].frame && t[100].at.size() == 2);
+        CHECK(t.size() == size_t(62 + 6 * 17 + 15)); // seg6:0F60(2000 / 500): 62 and 15 passes around frames 1..17
+        CHECK(t.size() > 62 && !t[61].frame && t[62].frame && t[62].at.size() == 2);
     }
 
     // Rain: the cloud starts at (c, e) for corner 2 (c = e = 104 + 40) from the target
@@ -69,22 +69,22 @@ int main() {
         CHECK(t.size() > 26 && t[24].at[0].y == 428 && t[25].at[0].y == 430 && frameIs(t[25], "S04"));
     }
 
-    // Nessie: first at Loch Ness with a recentring before the 500 ms wait, then at the
+    // Nessie: first at Loch Ness with a recentring before the 0F60(500) wait, then at the
     // place with a recentring on the place + 1 cell.
     const EventScene* nessie = eventSceneForNotice(5101);
     CHECK(nessie && nessie->phases.size() == 4);
     if (nessie) {
         const auto t = eventSceneTimeline(*nessie, 171, 81, 10, 208, 208, 0); // town of index 10, lake (179, 82)
-        CHECK(t.size() > 26 && t[0].recentre && t[0].camera.x == 0x4D0 && t[0].camera.y == 0x240 && !t[0].frame);
-        CHECK(t.size() > 26 && t[25].frame && t[25].at[0].x == 0x4D5 && t[25].at[0].y == 0x248);
+        CHECK(t.size() > 16 && t[0].recentre && t[0].camera.x == 0x4D0 && t[0].camera.y == 0x240 && !t[0].frame);
+        CHECK(t.size() > 16 && t[15].frame && t[15].at[0].x == 0x4D5 && t[15].at[0].y == 0x248);
         size_t second = 0;
         for (size_t i = 1; i < t.size() && !second; ++i) second = t[i].recentre ? i : 0;
-        CHECK(second > 25 && t[second].camera.x == 180 * 16 && t[second].camera.y == 83 * 16);
-        CHECK(second > 25 && t[second].frame && t[second].at[0].x == 179 * 16 + 0x12 && t[second].at[0].y == 82 * 16 + 0x17);
-        CHECK(second > 50 && !t[second - 1].frame); // the 1000 ms wait before
+        CHECK(second > 15 && t[second].camera.x == 180 * 16 && t[second].camera.y == 83 * 16);
+        CHECK(second > 15 && t[second].frame && t[second].at[0].x == 179 * 16 + 0x12 && t[second].at[0].y == 82 * 16 + 0x17);
+        CHECK(second > 31 && !t[second - 1].frame); // the 0F60(1000) wait before: 31 passes
     }
     // Event WAVs (round 135): seg1:2D40(7, <data>\snd\<name>, loops) with the first frame
-    // of a phase — after the earthquake's 2000 ms wait, after the flood's wave, Nessie's
+    // of a phase — after the earthquake's 0F60(2000) wait, after the flood's wave, Nessie's
     // E12 (one repetition) at Loch Ness, E12a / E12b with its last two phases.
     {
         auto sounds = [](const std::vector<SceneStep>& t) {
@@ -94,7 +94,7 @@ int main() {
             return out;
         };
         const auto quake = sounds(eventSceneTimeline(*eventSceneForNotice(5201), 0x97, 0xCF, 0, 208, 208, 0));
-        CHECK(quake.size() == 1 && quake[0].first == 100 && quake[0].second == "E5/0");
+        CHECK(quake.size() == 1 && quake[0].first == 62 && quake[0].second == "E5/0");
         const auto storm = sounds(eventSceneTimeline(*eventSceneForNotice(5041), 2, 3, 0, 208, 208, 0));
         CHECK(storm.size() == 1 && storm[0].first == 0 && storm[0].second == "E1/0");
         const auto floodT = eventSceneTimeline(*eventSceneForNotice(5241), 10, 10, 0, 208, 208, 0);
@@ -104,7 +104,7 @@ int main() {
               && std::string(floodT[flood[0].first - 1].frame) == "RG00");          // after the flight of RG00
         const auto nessieT = eventSceneTimeline(*eventSceneForNotice(5101), 50, 50, 0, 208, 208, 0);
         const auto nessie = sounds(nessieT);
-        CHECK(nessie.size() == 3 && nessie[0].first == 25 && nessie[0].second == "E12/1");
+        CHECK(nessie.size() == 3 && nessie[0].first == 15 && nessie[0].second == "E12/1");
         CHECK(nessie.size() == 3 && std::string(nessieT[nessie[1].first].frame) == "NH09" && nessie[1].second == "E12a/0"
               && std::string(nessieT[nessie[1].first - 1].frame) == "NH01"
               && std::string(nessieT[nessie[2].first].frame) == "NH45" && nessie[2].second == "E12b/0"

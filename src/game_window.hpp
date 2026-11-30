@@ -148,6 +148,7 @@ private:
     bool running_ = true;
     int autosaved_ = -1; // turn serial of the last autosave
     std::vector<SoundCue> pendingSounds_;
+    Uint32 pauseUntil_ = 0; // end of the running pause cue (seg6:0F60), 0 none
     int noticesTaken_ = 0; // one past the highest notice sequence taken from the game
     int eventMusicNotice_ = -1; // the notice whose closing ends the event music, -1 none
     StopMusic stopMusic_;       // seg1:275E after the finish's reward / the announcement

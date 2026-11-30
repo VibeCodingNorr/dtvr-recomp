@@ -12,12 +12,16 @@ namespace dtvr {
 
 // One animation definition played by a record until it is freed.
 struct ScenePoint { int x = 0, y = 0; };
+
+// seg6:0F60(n) runs the game pass seg2:1C37 n >> 5 times (seg6:0F80-0FA8), each paced
+// to 20 ms by seg6:0CDF(20): n = 1000 waits 31 passes, about 620 ms, not n ms.
+constexpr int passWaitPasses(int n) { return n < 0 ? 0 : n >> 5; }
 struct ScenePhase {
     std::vector<const char*> frames;  // the definition's frame names
     int delay = 1;                    // definition word +0
     int repetitions = 0;              // record +0xA
     enum class Motion { None, Flight, Descend } motion = Motion::None;
-    int waitBefore = 0, waitAfter = 0; // seg6:0F60(ms) around this phase (assumed ms)
+    int waitBefore = 0, waitAfter = 0; // seg6:0F60(n) around this phase: n >> 5 passes
     bool fixed = false;                // drawn at `at` (world pixels) instead of the place
     ScenePoint at{};
     bool recentre = false;             // seg6:3064 before the phase: on `camera`, which is
@@ -32,7 +36,7 @@ struct EventScene {
     const char* file;                 // in the sbs directory
     std::vector<ScenePhase> phases;   // played one after the other
     int dx = 0, dy = 0;               // added to the place's cell * 16
-    int waitBefore = 0, waitAfter = 0; // seg6:0F60(ms) around the whole loop
+    int waitBefore = 0, waitAfter = 0; // seg6:0F60(n) around the whole loop: n >> 5 passes
     bool quakeCracks = false;          // positions from the earthquake tables instead
     bool nessieLake = false;           // the place is the lake cell of the variant's index
     std::vector<SceneSound> sounds;    // WAVs of butt/snd on channel 7

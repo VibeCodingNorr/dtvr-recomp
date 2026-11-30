@@ -57,9 +57,17 @@ void GameWindow::updateFrame(int frame) {
         screen_.risiko().blink(play_.game().risikoPressLight(), SDL_GetTicks());
         play_.holdRisiko(SDL_GetTicks() + RisikoView::kBlinkMs);
     }
-    // A notice that follows the finish or the stage announcement waits for it (stop_order.hpp).
+    // The original plays a field's sounds when the vehicle is on it: cues wait while the
+    // drawn car still drives there.
+    for (const SoundCue& c : play_.game().takeSounds())
+        if (!screen_.title()) pendingSounds_.push_back(c);
+    // A notice that follows the finish or the stage announcement waits for it (stop_order.hpp),
+    // one after a pending pause (seg6:0F60) for it.
+    int noticeEnd = noticeLimit(stopSequences());
+    for (const SoundCue& c : pendingSounds_)
+        if (c.pauseMs > 0) { noticeEnd = std::min(noticeEnd, c.afterNotice); break; }
     if (!screen_.title() && !moving_ && !screen_.risiko().blinking(SDL_GetTicks()))
-        for (Notice& n : play_.game().takeNoticesBefore(noticeLimit(stopSequences()))) {
+        for (Notice& n : play_.game().takeNoticesBefore(noticeEnd)) {
             noticesTaken_ = std::max(noticesTaken_, n.seq + 1);
             if (const auto cue = musicForNotice(n.text); !cue.empty()) music_.interrupt(cue);
             if (noticeEndsEvent(n.text)) eventMusicNotice_ = n.seq; // its message ends with seg1:275E
@@ -90,10 +98,6 @@ void GameWindow::updateFrame(int frame) {
             screen_.eventFocus(-1, -1);
         }
     }
-    // The original plays a field's sounds when the vehicle is on it: cues wait while the
-    // drawn car still drives there.
-    for (const SoundCue& c : play_.game().takeSounds())
-        if (!screen_.title()) pendingSounds_.push_back(c);
     screen_.setArrowHeld(heldArrow_ != SDLK_UNKNOWN); // DS:A77A for the view point stop
     // Card films (seg7:62AA): one after the other, modal, sound on channel 7.
     for (const FilmCue& f : play_.game().takeFilms())
@@ -137,6 +141,12 @@ void GameWindow::updateFrame(int frame) {
         for (; played < pendingSounds_.size(); ++played) {
             const SoundCue& c = pendingSounds_[played];
             if (c.afterNotice > settled) break; // keeps the order of the cues
+            if (c.pauseMs > 0) { // seg6:0F60: the passes run, nothing else moves on
+                if (!pauseUntil_) pauseUntil_ = SDL_GetTicks() + Uint32(c.pauseMs);
+                if (!SDL_TICKS_PASSED(SDL_GetTicks(), pauseUntil_)) break;
+                pauseUntil_ = 0;
+                continue;
+            }
             sound_.play(c.channel, c.sound, c.loops);
         }
         pendingSounds_.erase(pendingSounds_.begin(), pendingSounds_.begin() + long(played));
@@ -269,7 +279,7 @@ void GameWindow::updateFrame(int frame) {
         screen_.startBalance(SDL_GetTicks(), std::move(commands)); // without its bitmap no show (seg8:89C0)
         balanceShown_ = true;
     }
-    // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice after 750 ms.
+    // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice after seg6:0F60(0x2EE).
     if (forcedCloseAt_ != 0 && SDL_GetTicks() >= forcedCloseAt_) {
         forcedCloseAt_ = 0;
         if (screen_.estates().isOpen() && screen_.estates().forced())
@@ -315,7 +325,9 @@ void GameWindow::updateFrame(int frame) {
         menu_.close();
     modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
-    if (!modal_ && !moving_ && play_.update(SDL_GetTicks(), true)) report();
+    const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),
+                                    [](const SoundCue& c) { return c.pauseMs > 0; });
+    if (!modal_ && !moving_ && !paused && play_.update(SDL_GetTicks(), true)) report();
     // seg2:1618: after the field action (its message, town dialog, card dialog or card
     // shop run modally) the original checks the forced sale (seg1:4E39) and calls
     // nextPlayer (seg2:06FC) at once: a human does not press Enter again.

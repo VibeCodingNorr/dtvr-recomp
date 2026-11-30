@@ -87,8 +87,35 @@ static void stopMusic() {
     CHECK(announcementMusicOver(false, false));
 }
 
+// seg2:0D1E-0D30: a computer's Return waits seg6:0F60(1000), 31 passes of 20 ms, before
+// the field; the game marks it in the sound order (pauseMs), a human's Return does not.
+static void computerReturnPause() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    Game g(board, towns, 2, 0, 11);
+    g.setRandomEvents(false);
+    CHECK(g.setComputer(0, true));
+    g.takeSounds();
+    int pauses = 0;
+    for (int guard = 0; guard < 50 && g.currentPlayer() == 0; ++guard) {
+        g.runComputerTurn();
+        for (const SoundCue& c : g.takeSounds())
+            if (c.pauseMs) {
+                ++pauses;
+                CHECK(c.pauseMs == 620 && c.channel == -1);
+            }
+    }
+    CHECK(pauses == 1); // its one arrival
+    Game human(board, towns, 2, 0, 11);
+    human.setRandomEvents(false);
+    human.takeSounds();
+    human.pressReturn(true);
+    for (const SoundCue& c : human.takeSounds()) CHECK(c.pauseMs == 0);
+}
+
 int main() {
     blockedCards();
+    computerReturnPause();
     stopMusic();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
