@@ -262,6 +262,19 @@ void EstatesView::draw(const std::vector<EstateRow>& rows, const std::array<char
         text_.draw(renderer_, label, ScreenRect{b.x + kTabX[i], b.y + 10, 140, kRow},
                    TextStyle{20, false, false, false, false, 0, colour});
     }
+    // Recomp addition (user decision 2026-11-30, after another German build): the label
+    // of header item 3. The 1997 rally.exe has the item (focus 0..3, seg1:58EF / 591B;
+    // Enter or a click in 0x191-0x22E closes the dialog, seg1:54F8 / 5DA2) but paints only
+    // 0x141-0x143 (seg1:7275); text 324 (Beenden / Exit) is in the language file unused.
+    // Same font and colour rule as the others, right-aligned in its click rectangle.
+    if (!statistics_) {
+        const auto it = texts_.find(324);
+        if (it != texts_.end()) {
+            const SDL_Color colour = focus_ == 3 ? (isLocked(3) ? kGray : kWhite) : kBrown;
+            text_.draw(renderer_, it->second, ScreenRect{b.x + 0x191, b.y + 10, 0x22E - 0x191 - 8, kRow},
+                       TextStyle{20, false, false, false, true, 0, colour});
+        }
+    }
     // Rows seg1:60D6 -> 6119: always eight; the strip GR_Z (selected GR_ZI) of seg1:65A4
     // has no count check, the owner icon (seg1:6160) and texts (seg1:6348) skip slots
     // past the list (cmp / jge at 6180, 635F). Texts in Arial 18 weight 400 from
