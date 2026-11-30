@@ -10,12 +10,20 @@
 // only when the animation changes. No SDL. Evidence in docs/formats.md "Vehicles".
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 namespace dtvr {
 
 // Frame index (0-based) drawn `passes` idle passes after the animation was set.
 int vehicleFrame(uint32_t passes, int frames = 4, int delay = 4);
+
+// seg2:16C1 enters the vehicles into the sprite list starting with the slot before the
+// current player DS:94E2 (seg2:1A0F: slot - 1, below 0 back to 7) and walks down eight
+// slots (seg2:16F0 / 19C6), so the current player's vehicle comes last. seg2:3D9C takes
+// the first free entry of the list, which seg2:3EB0 empties after every pass (4223 ff.)
+// and draws in index order (414F ff.): later entries are drawn over earlier ones.
+std::array<int, 8> vehicleDrawOrder(int current);
 
 class VehicleAnimation {
 public:

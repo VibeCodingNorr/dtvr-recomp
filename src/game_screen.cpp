@@ -775,7 +775,7 @@ void GameScreen::drawMap() {
     // seg2:4F91: Dr. Drago below the vehicles, the blimp (form 2) above them.
     const bool dragoAbove = dragoVehicle_.form() == 2;
     if (!dragoAbove) drawDrago(target, origin, z);
-    for (int p = 0; p < kPlayerSlots; ++p) {
+    for (const int p : vehicleDrawOrder(game_.currentPlayer())) { // the current player's on top
         if (!game_.players()[size_t(p)].status) continue;
         const Field& f = board_.fields[size_t(game_.playerField(p))];
         SDL_Point at{f.x * WorldMap::kTile, f.y * WorldMap::kTile};

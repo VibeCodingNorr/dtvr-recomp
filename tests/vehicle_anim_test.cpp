@@ -33,6 +33,11 @@ int main() {
     a.select(VehicleAnimation::key(1, 3), 108);
     CHECK(a.frame(108) == 0 && a.frame(110) == 1);
 
+    // seg2:16C1: from the slot before the current player downwards, the current one last.
+    const std::array<int, 8> order = vehicleDrawOrder(2);
+    CHECK(order[0] == 1 && order[1] == 0 && order[2] == 7 && order[6] == 3 && order[7] == 2);
+    CHECK(vehicleDrawOrder(0)[0] == 7 && vehicleDrawOrder(0)[7] == 0);
+
     if (failures) std::fprintf(stderr, "%d Fehler\n", failures);
     else std::puts("vehicle_anim_test: OK");
     return failures != 0;

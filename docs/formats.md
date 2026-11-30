@@ -1027,8 +1027,19 @@ window; *round 141* adds the form change's drive and Hau ab.
   each frame the foreground of the visible cells is built in the current colours; after
   each vehicle and each flagged Drago frame the covered cells' foreground is drawn over
   it. Previously everything was drawn above the whole map (the reported Dr. Drago on top
-  of a mountain). **Not modelled:** the Tschüss bit 0x10; the slot order of the sprite
-  list (the recomp's draw order is kept).
+  of a mountain). **Not modelled:** the Tschüss bit 0x10.
+  *Sprite list order (round sprite-order):* seg2:3D9C takes the first free one of the
+  45 entries (+0 sprite null, seg2:3DC0–3DE1); seg2:3EB0 draws the entries in index
+  order (seg2:414F–421A) and empties all of them afterwards (seg2:4223 ff.), so every
+  pass draws in the order the sprites were entered and a later one covers an earlier
+  one. A pass of seg2:1C37 enters them through seg2:4F7D: Dr. Drago (seg2:AF38), the
+  vehicles (seg2:16C1), the route arrows (seg2:4AD8); with the blimp (DS:9CFD = 2) the
+  vehicles before Dr. Drago. seg2:16C1 starts at the slot before the current player
+  DS:94E2 (seg2:1A0F: slot − 1, below 0 back to 7) and walks down eight slots
+  (seg2:16F0 / 19C6), skipping slots with status 0 or no animation (+0x20, seg2:1708 /
+  1725): the current player's vehicle is drawn last, over the others. Rebuilt in
+  `vehicleDrawOrder` (src/vehicle_anim.cpp, tests/vehicle_anim_test.cpp); the rebuild
+  drew the slots 0–7 upwards before.
 
 ### Season change
 
@@ -1113,9 +1124,8 @@ window; *round 141* adds the form change's drive and Hau ab.
   `drawRouteArrows`: the set is computed when the current vehicle comes to rest on
   its field or a new turn starts there, cleared while it drives, and drawn after the
   vehicles and Dr. Drago at the vehicle's position plus the offsets, minus 16 like
-  every sprite list entry. **Assumptions:** the arrows are drawn above all other
-  sprites (the sprite list order of the free slots seg2:3D9C picks was not traced),
-  and a computer's vehicle shows them whenever the recomp lets it rest on a field
+  every sprite list entry; they are entered last and so lie above the vehicles and
+  Dr. Drago (see "Sprite list order" above). **Assumption:** a computer's vehicle shows them whenever the recomp lets it rest on a field
   (how long rally.exe's computer rests between its posted keys was not traced).
 
 ### Events and Eastern Europe (round 11)

@@ -3,6 +3,16 @@
 
 namespace dtvr {
 
+std::array<int, 8> vehicleDrawOrder(int current) {
+    std::array<int, 8> order{};
+    int slot = current < 0 || current > 7 ? 0 : current;
+    for (int& p : order) {
+        slot = slot == 0 ? 7 : slot - 1; // seg2:1A0F
+        p = slot;
+    }
+    return order;
+}
+
 int vehicleFrame(uint32_t passes, int frames, int delay) {
     if (frames <= 0) return 0;
     // Countdown 0 after the reset: pass 0 leaves it at -1, pass 1 reloads the delay
