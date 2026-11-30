@@ -29,6 +29,10 @@ struct Settings {
     // [Extensions] ComputerTempo (recomp only): 1, 2 or 4 while a computer is the current
     // player; it also shortens the reading time of its messages. Others read as 1.
     int computerTempo = 1;
+    // A computer's pause of game passes (seg6:0F60, e.g. its Return pause seg2:0D2D) at
+    // this tempo: divided like the reading time of its messages (no pause factor: the
+    // passes are not seg6:0EE0 waits).
+    int computerPauseMs(int ms) const { return ms / (computerTempo > 0 ? computerTempo : 1); }
     // [Audio] MasterVolume (recomp only, 0..100): one level for music, effects and voices.
     // rally.exe only switches them on and off and runs both devices at full volume
     // (seg5:2164 / 2194), so their relation stays the original's.

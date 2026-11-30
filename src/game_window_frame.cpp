@@ -142,7 +142,8 @@ void GameWindow::updateFrame(int frame) {
             const SoundCue& c = pendingSounds_[played];
             if (c.afterNotice > settled) break; // keeps the order of the cues
             if (c.pauseMs > 0) { // seg6:0F60: the passes run, nothing else moves on
-                if (!pauseUntil_) pauseUntil_ = SDL_GetTicks() + Uint32(c.pauseMs);
+                if (!pauseUntil_) // recomp: Computerzüge shortens it like the computer's messages
+                    pauseUntil_ = SDL_GetTicks() + Uint32(screen_.settings().computerPauseMs(c.pauseMs));
                 if (!SDL_TICKS_PASSED(SDL_GetTicks(), pauseUntil_)) break;
                 pauseUntil_ = 0;
                 continue;
