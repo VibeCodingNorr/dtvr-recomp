@@ -338,7 +338,15 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
 - **Rebuilt** in `Game::step` / `Game::honk` (`src/game.cpp`): each step is one
   arrival; Plopp01 and the check unless the step reaches the last field (Carb01).
   A step over a closed barrier or an obstacle first plays Carb01 (seg2:21E5, round
-  R3a; once, also when a human is asked for a clearing card).
+  R3a; once, also when a human is asked for a clearing card). **Held key** (round
+  held-key-sound): the refusal sets the speed to 0, clears the held direction DS:A77A
+  and sets DS:1A6A = 1 (seg2:2246–2257); while DS:1A6A is set the drive only compares
+  the key with the reversing direction (seg2:2180 → 2189 / 2192) and otherwise does
+  nothing, so a held or auto-repeated key toward the barrier neither drives nor plays
+  Carb01 again. The rebuild refused every repeat anew with Carb01 and the horn check,
+  so holding the key restarted the sound with every repeat; `Game::step` now ignores the
+  direction it was stopped toward (`stoppedToward_`, not saved) until another direction
+  is tried or a turn starts (tests/held_key_test.cpp).
   The counter is probed before barriers and obstacles; a barrier or obstacle
   without a clearing card, or a declined card question (`answerObstacle(false)`),
   checks the player's own field at once (the return; no rule draws while the

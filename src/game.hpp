@@ -566,6 +566,12 @@ private:
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;
+    // DS:1A6A: the vehicle was stopped in front of a barrier or an obstacle it cannot
+    // clear (seg2:2246-2257, which also clears the held direction DS:A77A). While it
+    // stands there the same direction does nothing (seg2:2180 -> 2189: only the way back
+    // is taken), so no further Carb01. Direction as int, 0 none; presentation of the
+    // drive, not saved.
+    int stoppedToward_ = 0;
     RisikoState risiko_;                    // DS:9C92 light, level, tick counter, DS:A778 steps
     bool demoEnd_ = false;                  // DS:16
     bool demo_ = false;                     // DS:14 (not saved)

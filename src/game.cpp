@@ -271,6 +271,11 @@ bool Game::answerObstacle(bool yes) {
 bool Game::step(Direction d) {
     messages_.clear();
     if (phase_ != Phase::Move || d == Direction::None || question_.card >= 0) return false;
+    // seg2:2180: stopped in front of a barrier (DS:1A6A != 0) the drive ignores the held or
+    // repeated key of that direction; another one ends the stop (the rebuild's vehicle is
+    // already back on its field, so it simply drives).
+    if (stoppedToward_ == int(d)) return false;
+    stoppedToward_ = 0;
     PlayerSlot& p = players_[size_t(current_)];
     const int16_t next = board_.fields[size_t(p.field)].next[size_t(d) - 1];
     if (next == Field::kNone) return false;
@@ -293,6 +298,7 @@ bool Game::step(Direction d) {
     if (barrier) {
         messages_.push_back("Schlagbaum: Osteuropa ist noch geschlossen"); // seg2:2404
         honk(p.field);
+        stoppedToward_ = int(d); // seg2:2246-2257: stopped, DS:A77A = 0, DS:1A6A = 1
         return false;
     }
     if (o >= 0) { // seg2:2404 with an obstacle
@@ -301,6 +307,7 @@ bool Game::step(Direction d) {
         if (slot < 0) {
             messages_.push_back("Hindernis auf der Strasse - ohne passende Karte geht es nicht weiter");
             honk(p.field); // back on the field as at the barrier above
+            stoppedToward_ = int(d); // seg2:2404 returned 0: the same stop as at the barrier
             return false;
         }
         if (!computerControls() && !obstacleConfirmed_) { // seg2:24A6: humans are asked first
@@ -744,6 +751,7 @@ void Game::completeTurn(const TurnChange& change) {
 }
 
 void Game::beginTurn(int player) {
+    stoppedToward_ = 0;
     if (player < 0 || player >= kPlayerSlots) return;
     startedPlayer_ = player;
     // seg2:041B: seg5:6CE8 clears the computer's state machine (seg5:6BF2 starts it again
