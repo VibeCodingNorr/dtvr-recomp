@@ -13,6 +13,13 @@ struct TilePoint { int x = 0, y = 0; };
 // with zoom) and the zoom flag DS:9C70.
 struct MapViewSize { int width = 0, height = 0; bool zoomed = false; };
 
+// DS:9C70 + 1 as the view uses it. seg2:0407 sets DS:9C70 from +0x15 of DS:94E2
+// (seg2:0420..0431, before the centring at 044E) at every turn start, a sleeper's
+// included, so it is the zoom of the player of the last turn start (`turnStarter`,
+// -1: none; `playerZoom` holds +0x15 of `players` slots). seg6:2E54(2) of an event place
+// raises it to 1 without storing it (seg6:2EBD..2EE5; only mode 3 stores, 2E7C..2E8D),
+// and seg6:2E54(1) after it gives back the value before.
+int viewZoomFactor(const bool* playerZoom, int players, int turnStarter, bool eventPlace);
 // seg6:2B19(1): x in [0, 0xFF - ceil(width / 16)], y in [0, 0x100 - ceil(height / 16)].
 TilePoint clampOrigin(TilePoint origin, const MapViewSize& view);
 // seg6:3064(px, py): origin = (p + 16 - size / 2) >> 4, then clamped.

@@ -188,10 +188,8 @@ void GameScreen::centreOnPlayer() {
 }
 
 void GameScreen::eventFocus(int cellX, int cellY) {
-    const int p = game_.currentPlayer();
     if (cellX < 0 || cellY < 0) {
         if (!focus_.active) return;
-        if (focus_.zoomed && p >= 0) zoom_[size_t(p)] = false; // seg6:2E54(1) when it was raised
         origin_ = focus_.saved;                                  // DS:956A / 9568 restored
         originSet_ = focus_.savedSet;
         focus_ = EventFocus{};
@@ -199,11 +197,12 @@ void GameScreen::eventFocus(int cellX, int cellY) {
     }
     if (focus_.active && focus_.x == cellX && focus_.y == cellY) return;
     if (!focus_.active) {
-        focus_.active = true;
         focus_.saved = origin_;
         focus_.savedSet = originSet_;
-        focus_.zoomed = p >= 0 && !zoom_[size_t(p)];
-        if (focus_.zoomed) zoom_[size_t(p)] = true;              // seg6:2E54(2): zoom 1
+        // seg6:2E54(2) raises DS:9C70 to 1 without storing it in a player's +0x15
+        // (seg6:2EBD..2EE5; only mode 3 stores, 2E7C..2E8D); seg6:2E54(1) lowers it again
+        // when it was raised, back to the value before (zoomFactor while focus_.active).
+        focus_.active = true;
     }
     focus_.x = cellX;
     focus_.y = cellY;
@@ -474,8 +473,9 @@ void GameScreen::toggleZoom() {
 }
 
 int GameScreen::zoomFactor() const {
-    const int p = game_.currentPlayer();
-    return p >= 0 && zoom_[size_t(p)] ? 2 : 1; // DS:9C70 + 1
+    // DS:9C70 + 1: the zoom of the player of the last turn start, as the centring uses
+    // (turnPlayer), or 1 at an event place (eventFocus).
+    return viewZoomFactor(zoom_.data(), int(zoom_.size()), turnPlayer(), focus_.active);
 }
 
 void GameScreen::startSurroundings() {

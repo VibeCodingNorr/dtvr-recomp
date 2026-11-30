@@ -542,8 +542,15 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   at a reached destination rally.exe shows the announcement (seg2:1486) and places Dr.
   Drago (seg2:146D) before nextPlayer (seg2:161D) writes DS:94E2 (seg2:074E), so a
   computer's change messages, numbered after `Game::announceNotice`, wait behind the
-  announcement and the arriving player stays shown until then. Not modelled: the zoom DS:9C70 of a
-  sleeper (the view keeps the current player's zoom), Dr. Drago's form-change drive
+  announcement and the arriving player stays shown until then. **Zoom** (round gap-sweep
+  #5): seg2:0420..0431 sets DS:9C70 from +0x15 of DS:94E2 before seg6:2E54(0) and the
+  centring, so the view shows the zoom of the player of the last seg2:0407, a sleeper
+  included; `GameScreen::zoomFactor` now takes `turnPlayer` (`started`) like the
+  centring, through `viewZoomFactor` (src/map_scroll.cpp) instead of the final player's
+  zoom. An event place raises DS:9C70 with seg6:2E54(2), which never writes +0x15
+  (seg6:2EBD..2EE5; only mode 3, the Zoom command, stores it at 2E7C..2E8D), and
+  seg6:2E54(1) lowers it after the message; the rebuild no longer writes the player's
+  zoom for it either. Not modelled: Dr. Drago's form-change drive
   (seg2:9804), which rally.exe waits for inside the turn start and the window plays
   after the change, and the restart of the ambient animations by seg2:05A8 at a
   sleeper's turn start, whose draws (seg8:8277 / 82DA) use the game generator in

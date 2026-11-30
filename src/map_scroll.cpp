@@ -12,6 +12,11 @@ int floorDiv16(int v) { return v >= 0 ? v / kTile : -((-v + kTile - 1) / kTile);
 
 } // namespace
 
+int viewZoomFactor(const bool* playerZoom, int players, int turnStarter, bool eventPlace) {
+    if (eventPlace) return 2;
+    return turnStarter >= 0 && turnStarter < players && playerZoom[turnStarter] ? 2 : 1;
+}
+
 TilePoint clampOrigin(TilePoint origin, const MapViewSize& view) {
     const int w = (view.width + 15) >> 4, h = (view.height + 15) >> 4;
     origin.x = std::max(0, std::min(origin.x, 0xFF - w));
