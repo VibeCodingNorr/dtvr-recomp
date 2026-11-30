@@ -32,6 +32,25 @@ int main() {
         try { WorldMap m(Bytes(n, 0)); } catch (const std::runtime_error&) { threw = true; }
         CHECK(threw);
     }
+    // seg8:69F0: the East's barriers 0x743 and 0x750 in layer 1 get their open tiles; the
+    // flag bits stay (seg6:273B); column / row 255 is not scanned.
+    {
+        auto e = emptyMap();
+        put(e, 1, 10, 20, 0x8743);
+        put(e, 1, 40, 50, 0x0750);
+        put(e, 1, 255, 30, 0x0743); // outside the scan
+        put(e, 0, 60, 60, 0x0743);  // layer 0 is not looked at
+        WorldMap m(e);
+        const auto written = openEastBarriers(m);
+        CHECK(written.size() == 10);
+        CHECK(m.cell(1, 10, 18) == 0x722 && m.cell(1, 10, 19) == 0x720 && m.cell(1, 10, 20) == 0x8730);
+        CHECK(m.cell(1, 11, 19) == 0x721 && m.cell(1, 11, 20) == 0x731 && m.cell(1, 12, 20) == 0x732);
+        CHECK(m.cell(1, 40, 47) == 0x744 && m.cell(1, 40, 48) == 0x746 && m.cell(1, 40, 49) == 0x756
+              && m.cell(1, 40, 50) == 0x766);
+        CHECK(m.cell(1, 255, 30) == 0x743 && m.cell(0, 60, 60) == 0x743);
+        CHECK(written.front().x == 10 && written.front().y == 18 && written.back().x == 40 && written.back().y == 50);
+        CHECK(openEastBarriers(m).empty()); // nothing left to open
+    }
     // Addressing and out-of-range reads.
     auto d = emptyMap();
     put(d, 1, 255, 2, 0x1234);

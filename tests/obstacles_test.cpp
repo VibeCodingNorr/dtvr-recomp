@@ -29,6 +29,14 @@ int main() {
     CHECK(obstacleTile(kRain).tile == 0x836 && obstacleTile(kRain).layer == 1); // the puddle
     CHECK(obstacleTile(kRain).afterMessage && obstacleTile(kSnow).afterMessage);
     CHECK(!obstacleTile(kRockfall).afterMessage && !obstacleTile(kNails).afterMessage);
+    // The window's hold: any tile while a scene runs or its place's message still waits;
+    // rain / snow also while that message is open (seg8:488E -> 48EC, 59A0 -> 59FE), rocks
+    // not (seg8:5E72 before 5EBA).
+    CHECK(obstacleTileHeld(obstacleTile(kRain), false, false, true) && obstacleTileHeld(obstacleTile(kSnow), false, false, true));
+    CHECK(!obstacleTileHeld(obstacleTile(kRain), false, false, false));
+    CHECK(obstacleTileHeld(obstacleTile(kRockfall), true, false, true) && obstacleTileHeld(obstacleTile(kRockfall), false, true, false));
+    CHECK(!obstacleTileHeld(obstacleTile(kRockfall), false, false, true));
+    CHECK(obstacleTileHeld(obstacleTile(kRain), false, true, false) && !obstacleTileHeld(obstacleTile(kNails), false, false, false));
     CHECK(obstacleTile(kSnow).tile == 0x20F && obstacleTile(kSnow).layer == 1);
     CHECK(obstacleTile(kRockfall).tile == 0x826 && obstacleTile(kRockfall).layer == 1);
     CHECK(obstacleTile(kNails).tile == 0x20E && obstacleTile(kNails).layer == 0);

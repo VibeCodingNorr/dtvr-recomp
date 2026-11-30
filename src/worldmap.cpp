@@ -25,6 +25,32 @@ void WorldMap::setTile(int layer, int x, int y, uint16_t tile) {
     c = uint16_t((c & 0xF000) | (tile & kTileMask)); // seg6:27CB
 }
 
+std::vector<OpenedCell> openEastBarriers(WorldMap& map) {
+    std::vector<OpenedCell> written;
+    auto put = [&](uint16_t tile, int x, int y) { // seg6:273B(tile, x, y, 1)
+        map.setTile(1, x, y, tile);
+        if (x >= 0 && x < WorldMap::kSize && y >= 0 && y < WorldMap::kSize) written.push_back({x, y});
+    };
+    for (int x = 0; x < 0xFF; ++x)      // [bp-0x104], seg8:6A25
+        for (int y = 0; y < 0xFF; ++y) { // [bp-0x106], seg8:6A3C
+            const uint16_t tile = map.cell(1, x, y) & WorldMap::kTileMask; // seg8:6A68 / 6A70
+            if (tile == 0x743) {
+                put(0x722, x, y - 2);
+                put(0x720, x, y - 1);
+                put(0x730, x, y);
+                put(0x721, x + 1, y - 1);
+                put(0x731, x + 1, y);
+                put(0x732, x + 2, y);
+            } else if (tile == 0x750) { // seg8:6B5E / 6B69
+                put(0x744, x, y - 3);
+                put(0x746, x, y - 2);
+                put(0x756, x, y - 1);
+                put(0x766, x, y);
+            }
+        }
+    return written;
+}
+
 int seasonForMonth(int month) {
     // Byte table built on the stack at seg5:187E..18A7, read as [bp-0xE + month % 12].
     static constexpr int table[12] = {3, 3, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3};

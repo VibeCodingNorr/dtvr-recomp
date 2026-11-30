@@ -42,6 +42,14 @@ int clearingCard(uint16_t type);
 // (seg8:5DD1 -> 5E72 -> 5EBA); nails at once (seg3:2172).
 struct ObstacleTile { uint16_t tile = 0; int layer = -1; bool afterMessage = false; }; // layer -1: none
 ObstacleTile obstacleTile(uint16_t type);
+// The game window holds a new obstacle's tile while an event scene runs, while its place's
+// message still waits (queued in the game or behind other messages: rally.exe runs the
+// event's handler only after the earlier modal messages) and, for rain and snow, while
+// that message is open; seg2:3305 redraws the cell right after seg6:273B (seg8:4900 /
+// 5A12 / 5E86, seg3:2187), so the tile shows at once then.
+inline bool obstacleTileHeld(const ObstacleTile& t, bool sceneRunning, bool messageWaiting, bool messageOpen) {
+    return sceneRunning || messageWaiting || (t.afterMessage && messageOpen);
+}
 
 class ObstacleTable {
 public:

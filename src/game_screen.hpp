@@ -239,6 +239,9 @@ private:
     struct ShownObstacle { bool active = false; int x = 0, y = 0, layer = 0; uint16_t tile = 0, saved = 0; };
     std::array<ShownObstacle, ObstacleTable::kSlots> obstacleTiles_{};
     void syncObstacleTiles(bool views);
+    // The open East's border tiles (seg8:69F0) are in the window's map.
+    bool eastShown_ = false;
+    void syncEastTiles(bool views);
     void redrawCell(int x, int y, bool views); // seg6:2C0A's three passes into the world DIB
     std::vector<Tile> tiles_;
     std::unique_ptr<WorldMap> ambientMap_;
