@@ -4,6 +4,7 @@
 // keyboard, controller (through its keys) and mouse share these commands. No SDL.
 #pragma once
 
+#include "manual.hpp"
 #include "settings.hpp"
 
 #include <cstdint>
@@ -54,6 +55,7 @@ public:
         std::vector<Item> items;
         std::vector<std::string> columns{};
         std::string hint{};
+        bool manual = false; // the Spielanleitung (src/manual.hpp): its own content, no items
         bool table() const { return !columns.empty(); }
     };
     static constexpr int kTableRows = 12; // rows a table page shows at once (it scrolls with the focus)
@@ -65,6 +67,12 @@ public:
     void openAt(const Settings& settings, bool inGame, const std::string& page);
     void setMusic(Music music); // rebuilds the Audio page when the sets change
     const Music& music() const { return music_; }
+    // The Spielanleitung follows the edition's language (German / US English).
+    void setManualLanguage(ManualLanguage language);
+    ManualLanguage manualLanguage() const { return manualLanguage_; }
+    ManualState& manual() { return manual_; }
+    const ManualState& manual() const { return manual_; }
+    bool onManual() const { return pages_[size_t(page_)].manual; }
     void close() { open_ = false; capture_ = PadAction::kCount; }
     // Opens again where it was hidden (page, entry) with the current settings: after a
     // dialog of a Pause command (CommandPlan::returnAfter) has closed.
@@ -123,6 +131,9 @@ private:
     bool captureStamped_ = false;
     std::uint32_t captureSince_ = 0;
     std::string padNote_;
+    ManualLanguage manualLanguage_ = ManualLanguage::German;
+    ManualState manual_;
+    Action manualInput(Input in);
 };
 
 // What the game window does with a command of the Pause page. Saving and loading are

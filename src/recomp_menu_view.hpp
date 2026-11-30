@@ -5,6 +5,7 @@
 #pragma once
 
 #include "layout.hpp"
+#include "manual_view.hpp"
 #include "recomp_menu.hpp"
 #include "sdl_assets.hpp"
 #include "text.hpp"
@@ -27,6 +28,9 @@ public:
     // Keys, controller keys and the mouse (canvas coordinates).
     RecompMenu::Action handle(const SDL_Event& event);
     void draw();
+    // The Spielanleitung's language (lan.inf letter) and the field marks of the game's
+    // sprite set; the card pictures it loads itself.
+    void setManualSources(char languageLetter, ManualView::SpriteLookup sprites);
 
 private:
     struct Geometry {
@@ -40,6 +44,7 @@ private:
     SDL_Rect sliderBar(const SDL_Rect& row) const; // the volume bar left of its percentage
     void drawToggle(const SDL_Rect& row, bool on, bool focused, double scale);
     void drawTable(const Geometry& g, const RecompMenu::Page& page);
+    SDL_Rect manualArea(const Geometry& g) const; // the Spielanleitung below its title
 
     SDL_Renderer* renderer_;
     std::filesystem::path root_;
@@ -47,6 +52,7 @@ private:
     TextRenderer& text_;
     std::string version_;
     RecompMenu menu_;
+    ManualView manual_;
     Texture wood_{nullptr, SDL_DestroyTexture};
     bool woodTried_ = false;
     mutable int tableTop_ = 0; // first shown row of a table page (follows the focus)

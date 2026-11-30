@@ -99,6 +99,7 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     DisplayControl displayControl(window.get(), renderer.get(), layout);
     ScriptedInput scripted(options.pressKeys); // --press (smoke tests)
     RecompMenuView recompMenu(renderer.get(), root, layout, screen.textRenderer(), DTVR_VERSION); // Esc (recomp)
+    recompMenu.setManualSources(languageLetter, screen.spriteLookup()); // the Spielanleitung
     // Declare the audio device after the decoder so it closes before the decoder.
     SoundPlayer sound(root); // WaveMix (seg1:2C9B)
     sound.setMusic(&music.stream());

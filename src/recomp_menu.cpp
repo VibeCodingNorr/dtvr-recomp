@@ -204,6 +204,35 @@ void RecompMenu::build(bool inGame) {
                "Erweiterung: auch Karten, die rally.exe nie wählt. Gilt für neue Spiele."),
     }});
     pages_.push_back(controlsPage(settings_.pad));
+    Page manual; // recomp addition: our own texts, the cards' pictures from the installation
+    manual.title = manualLabels(manualLanguage_).page;
+    manual.hint = manualLabels(manualLanguage_).hint;
+    manual.manual = true;
+    pages_.push_back(std::move(manual));
+}
+
+void RecompMenu::setManualLanguage(ManualLanguage language) {
+    if (language == manualLanguage_) return;
+    manualLanguage_ = language;
+    if (open_) build(inGame_);
+}
+
+// Inside the Spielanleitung: arrows move in the card grid or the list, Tab / LB / RB
+// switch its sections, Left at the left edge and Back return to the page list.
+RecompMenu::Action RecompMenu::manualInput(Input in) {
+    const int entries = int(manual_.tab() == ManualState::Tab::Fields ? manualFields(manualLanguage_).size()
+                                                                      : manualDrago(manualLanguage_).size());
+    switch (in) {
+    case Input::Up: manual_.move(0, -1, entries); break;
+    case Input::Down: manual_.move(0, 1, entries); break;
+    case Input::Right: manual_.move(1, 0, entries); break;
+    case Input::Left: if (!manual_.move(-1, 0, entries)) inItems_ = false; break;
+    case Input::PrevPage: manual_.nextTab(-1); break;
+    case Input::NextPage: manual_.nextTab(1); break;
+    case Input::Back: inItems_ = false; break;
+    case Input::Accept: break;
+    }
+    return Action::None;
 }
 
 void RecompMenu::refreshControls() {
@@ -388,6 +417,10 @@ RecompMenu::Action RecompMenu::setSlider(int percent) {
 }
 
 RecompMenu::Action RecompMenu::activate() {
+    if (!inItems_ && pages_[size_t(page_)].manual) { // into the Spielanleitung
+        inItems_ = true;
+        return Action::None;
+    }
     if (!inItems_) { // a page name: into its entries
         const auto& items = pages_[size_t(page_)].items;
         if (std::none_of(items.begin(), items.end(), [this](const Item& i) { return selectable(i); }))
@@ -424,6 +457,7 @@ RecompMenu::Action RecompMenu::input(Input in) {
         if (in == Input::Back) cancelCapture("Abgebrochen, die Belegung bleibt.");
         return Action::None;
     }
+    if (inItems_ && pages_[size_t(page_)].manual) return manualInput(in);
     switch (in) {
     case Input::Up:
         if (inItems_) moveRow(-1);
@@ -471,6 +505,12 @@ std::string RecompMenu::padText(const Item& item) const {
 
 std::string RecompMenu::keyLine() const {
     const PadMap& m = settings_.pad;
+    if (onManual() && inItems_) {
+        const bool english = manualLanguage_ == ManualLanguage::English;
+        return std::string(english ? "Arrows Choose    Tab/" : "Pfeiltasten Wählen    Tab/")
+               + padPhysicalLabel(m.of(PadAction::NextPage)) + (english ? " Section    Esc/" : " Bereich    Esc/")
+               + padPhysicalLabel(m.of(PadAction::Cancel)) + (english ? " Back" : " Zurück");
+    }
     return std::string("Hoch/Runter Auswählen    Links/Rechts Ändern    Tab/") + padPhysicalLabel(m.of(PadAction::NextPage))
            + " Seite    Enter/" + padPhysicalLabel(m.of(PadAction::Confirm)) + " Bestätigen    Esc/"
            + padPhysicalLabel(m.of(PadAction::Cancel)) + " Zurück";

@@ -140,6 +140,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/stages_view.{hpp,cpp}`: the stage count window TEMP with the slider;
   `src/overview_view.{hpp,cpp}`: the overview map; `src/recomp_menu.{hpp,cpp}` (no SDL) and
   `src/recomp_menu_view.{hpp,cpp}`: the recomp Escape menu (docs/pause-menu.md);
+  `src/manual.{hpp,cpp}` / `src/manual_text.cpp` (no SDL) and `src/manual_view.{hpp,cpp}`: its
+  Spielanleitung page (our own texts, card pictures from the installation);
   `src/display_control.{hpp,cpp}`: window, fullscreen, scaling keys and screenshots;
   `src/osk.{hpp,cpp}` (no SDL) and `src/osk_view.{hpp,cpp}`: SBINPUT name rules and the recomp
   on-screen keyboard for names, `src/osk_pad.{hpp,cpp}` (no SDL) its pad feel (repeat, stick hysteresis); `src/stage_count.{hpp,cpp}` (no SDL): the TEMP count and its key steps; `src/settings.{hpp,cpp}` (no SDL) and
