@@ -3079,9 +3079,28 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   the recomp draws them from a presentation generator of the light and leaves the
   game's numbers alone (as before this round; the game's stream therefore differs from
   rally.exe's after each announcement by an unknowable number of calls, without changing
-  the destinations' distribution). **Assumptions:** the
-  mode-3 order (Master1, search, Master2), the show master's frames between the
-  states, at most 20 s per voice.
+  the destinations' distribution).
+  **Mode 3** (round gap-sweep #4, loop seg7:4730..4B85): state 0 plays Master1
+  (seg7:46FD–4720, DS:4DF0). When it has ended (seg1:3E64 = 0 at 4795) state 1 begins:
+  a loop over the destination list DS:1A (60 slots, 47B6–486A) takes the town whose
+  name matches BR\x9aSSEL / br\x81ssel / brussels (lstrcmpi with DS:4E11 / 4E19 /
+  4E21) as DS:A10D, the light record DS:4782 goes there (4874–4927) and Master2 plays
+  (493B–495E); when Master2 has ended (4A53) state 2 ends the loop. **No lever, no
+  search and no jumps** in mode 3. The rebuild ran the lever and a silent search
+  between the two voices; `StageView` now goes from Master1 straight to Master2 with
+  the light on Brussels.
+  **Voice length:** every state waits for its voice's end (seg1:3E64); the voices run
+  up to 79.3 s (Master1; Part01d 29.0 s, Master2 20.3 s). The rebuild's 20 s cap cut
+  them; it is now a 120 s safety cap against a stalled audio device only.
+  **Show master's frames (traced, not rebuilt yet):** in every state the speaker follows
+  the sync.dat talk intervals like the balance and the victory: seg1:4071 (talking) →
+  record +0x8 = 2 and +0xC = 0 (modes 1 / 2: states 0 / 1 at 3BF3, state 6 at 42FA) or
+  +0xC = 4 (states 3 / 4 at 3F09 / 404D; mode 3 state 0 at 476E with 0, state 1 at
+  496B with 4); seg1:414C (past the cue) in state 6 (4331) and in mode 3 state 1
+  (49A2) switch the speaker to DS:4B1E (sm_rlyy1–5, delay 3, at 0x50 / 0x8F) followed
+  by DS:4B48 (sm_rlyy5 held, +0xA = 999 at 4A4D). Records DS:4A30 (pull, 3C34),
+  DS:4938 (hold, 3E92) and DS:4800 (speaking, 419D) are set at the state changes. The
+  rebuild still animates the speaking record whenever it is shown.
 - **Input** (round 91): ZIEL (seg7:50D6) handles WM_KEYDOWN with Escape, Space or
   Enter and WM_LBUTTONDOWN only: seg5:607B(−1) (the PLINFO repaint, no voice
   effect) and DS:A29C = 0 end the current loop. Modes 1 / 2 run the loop

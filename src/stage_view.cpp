@@ -12,6 +12,8 @@ namespace {
 
 constexpr int kWidth = 480, kHeight = 360, kWindowW = 0x1F0, kWindowH = 0x178;
 constexpr int kVoiceChannel = 0;
+// Safety cap per voice, above the longest ZIELSUCH voice (Master1, 79.3 s).
+constexpr Uint32 kVoiceSafetyMs = 120000;
 constexpr int kLightX = 0xB0, kLightY = 0x24; // seg7:3DEF / 3E0C: field cell + offset
 
 const SceneRecord kSpeaking{79, 155, 0, 3, {"rd014", "rd012", "rd011", "rd012", "rd014", "rd012", "rd011", "rd012",
@@ -68,7 +70,9 @@ void StageView::voice(const std::string& name) {
 bool StageView::voiceDone(Uint32 now, Uint32 minimum) const {
     if (skipped_) return true; // seg1:3E64 reports the stopped voice as finished
     if (now - stageStart_ < minimum) return false;
-    if (now - stageStart_ > 20000) return true; // a stalled audio device must not hold the scene
+    // rally.exe waits for the voice's end (seg1:3E64) however long it is (Master1 runs
+    // 79 s); the cap only keeps a stalled audio device from holding the scene forever.
+    if (now - stageStart_ > kVoiceSafetyMs) return true;
     return !sound_ || !sound_->busy(kVoiceChannel);
 }
 
@@ -145,8 +149,8 @@ void StageView::update(Uint32 now) {
         }
     }
     switch (stage_) {
-    case Stage::Intro:
-        if (voiceDone(now, 1500)) enter(Stage::Pull, now);
+    case Stage::Intro: // mode 3: Master1 ends (seg7:4795) -> Brussels lit (4874), Master2 (493B)
+        if (voiceDone(now, 1500)) enter(mode_ == 3 ? Stage::Final : Stage::Pull, now);
         break;
     case Stage::Pull:
         if (pass >= sceneLength(kPull)) enter(Stage::Search, now); // the light keeps its count
