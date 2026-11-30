@@ -2840,11 +2840,11 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (seg2:1486–154A). For a computer the game reaches the placement at once; the window
   now holds a new placement (`GameScreen::holdDragoPlacement`) while the stage
   announcement is due or shown, so his vehicle stays where it was until it closes.
-- **Not rebuilt / open:** seg5:607B(1) after the reward's message. The reward is
-  booked at seg2:1223 (seg6:137F) before the message seg2:1285, and the PLINFO panel is
-  refreshed only at seg2:128F, so rally.exe still shows the old cash while the message
-  is open; the recomp's panel follows the state every frame (a general refresh model of
-  PLINFO, seg5:607B, is not rebuilt). The start announcement seg7:372F(2)
+- **seg5:607B(1) after the reward's message** (checked, no deviation): the reward is
+  booked at seg2:11FF → seg2:59E6, which ends with seg5:607B(1) itself (seg2:5A36; the
+  same in seg2:5A47 at 5A97); seg6:137F at seg2:1223 only formats the amount. The modal
+  message loop (seg6:0FB4 → 03F7) paints the invalidated panel, so the new cash shows
+  while the message is open, as in the recomp; the call at seg2:128F is redundant. The start announcement seg7:372F(2)
   (seg4:0E94) follows the first turn start seg2:0407 (seg4:0E76); its notices are not
   held back (unchanged).
 
