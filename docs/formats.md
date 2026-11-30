@@ -2555,7 +2555,13 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   the turn (seg2:15A6, 161D). The mouse wheel scrolls only the statistics (recomp
   addition where the original has the PFEIL page buttons). *Round 104:* clicks
   (seg1:5DA2): the header rectangles (right edge excluded) are 0–0x9F, 0xA0–0x128,
-  0x129–0x190 and 0x191–0x22E (item 3 closes), all 0x2A high; without an active tab
+  0x129–0x190 and 0x191–0x22E (item 3 closes), all 0x2A high. *Item 3 has no label in
+  the user's 1997 rally.exe:* seg1:7275 paints only LoadString 0x141–0x143 (seg1:737D /
+  73FE / 7484); text 324 ("Beenden", English "Exit") is in both language files but
+  unused. **Recomp addition** (user decision 2026-11-30, after another German build that
+  labels it): `EstatesView::draw` paints text 324 for item 3, right-aligned in its click
+  rectangle, with the same font and colour rule as the other items (focused white, or
+  0x43 when locked; otherwise 0x45); its behaviour is the 1997 one; without an active tab
   a click gives the item the focus and sends Enter (seg1:5FD9), with a tab the
   header ignores clicks; a row click selects and acts only with a tab (seg1:6037).
   A purchase or sale that succeeds sends VK_DOWN to the dialog (seg1:55A5 / 5646),
