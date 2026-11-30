@@ -137,8 +137,9 @@ int main() {
     }
 
     // Stopped by an obstacle on the road (seg2:2246) the vehicle can only turn back
-    // (seg2:2189 -> 22E1) and reaches its field again: one horn check there. The
-    // question for a clearing card draws only when it is declined.
+    // (seg2:2189 -> 22E1) and reaches its field again: one horn check there, when it is
+    // back (round held-key-sound). Standing there the step counted at the departure
+    // (seg2:1EA3) is still taken; the back step gives it back.
     {
         int checked = 0;
         for (uint16_t seed = 1; seed < 6000 && checked < 4; ++seed) {
@@ -154,11 +155,15 @@ int main() {
             g->takeSounds();
             MsRandom expected = g->sessionRandom();
             const bool refused = !g->step(Direction::Right);
-            CHECK(refused && g->playerField(0) == field && g->stepsTaken() == taken);
+            CHECK(refused && g->playerField(0) == field);
             if (g->obstacleQuestion().card >= 0) {
                 CHECK(sameDraws(*g, expected)); // asked first: no draw yet
                 CHECK(!g->answerObstacle(false));
             }
+            CHECK(g->stoppedAtBarrier() && g->stepsTaken() == taken + 1);
+            CHECK(sameDraws(*g, expected)); // no draw while it stands on the road
+            g->takeSounds();
+            CHECK(g->step(Direction::Left) && !g->stoppedAtBarrier() && g->stepsTaken() == taken);
             const bool horn = expected.random(1) == 0;
             CHECK(sameDraws(*g, expected));
             CHECK(hasCue(g->takeSounds(), 2, 10) == horn);

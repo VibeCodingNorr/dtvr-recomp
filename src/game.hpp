@@ -68,6 +68,8 @@ struct SoundCue { int channel = 0; int sound = 0; int loops = 0; int afterNotice
 // times with its sound butt/snd/<sound>.wav on channel 7; cosmetic, no rule effect.
 struct FilmCue { int film = 0; int loops = 1; const char* sound = ""; };
 
+struct SDL_PointLike { int x = -1, y = -1; }; // a map cell, without SDL
+
 class Game {
     friend class SaveCodec; // src/save.cpp reads and restores the complete state
 public:
@@ -134,6 +136,9 @@ public:
     // declined; without a window the computer declines at once (round ai-invest).
     void setInvestmentWindow(bool on) { investmentWindow_ = on; }
     bool arrivalDue() const;     // the move is complete, Return would run the field
+    // seg4:1305-130E: DS:9D40 = DS:A778, the steps taken equal the allowance (the
+    // steering cross shows M1), also in front of a barrier where Return does nothing.
+    bool moveComplete() const { return phase_ == Phase::Move && counter_.taken() == counter_.allowance(); }
     // The main window's Return, seg4:01EA -> seg2:0BC3: it never ends a turn or rolls.
     // In the turn's Roll and Move phases it ends Verdoppeln (seg2:0CE8) and the TimeOut
     // timer (seg2:0CEE); then, with the vehicle on the cell grid (`aligned`, seg2:2C0F),
@@ -407,6 +412,12 @@ public:
     Phase phase() const { return phase_; }
     int currentPlayer() const { return current_; }
     int playerField(int player) const { return players_[size_t(player)].field; }
+    // The road cell the current player's vehicle stands on in front of a barrier or an
+    // obstacle (DS:1A6A set, seg2:2246), or {-1, -1}: the window draws it there.
+    SDL_PointLike barrierStopCell() const {
+        return barrierStop_ || question_.card >= 0 ? barrierCell_ : SDL_PointLike{};
+    }
+    bool stoppedAtBarrier() const { return barrierStop_ != 0; }
     double cash(int player) const { return economy_.money(player).cash; }
     const std::vector<PlayerSlot>& players() const { return players_; }
     int origin() const { return origin_; }
@@ -570,6 +581,13 @@ private:
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;
+    // DS:1A6A: a human's vehicle stands on the road in front of a barrier or an obstacle
+    // it cannot clear (seg2:2246-2257). barrierStop_ is the direction it drove (0 none),
+    // barrierCell_ the road cell it stands on. Not saved: SaveSlots refuses to save then.
+    int barrierStop_ = 0;
+    SDL_PointLike barrierCell_{-1, -1};
+    void stopAtBarrier(Direction d, int cellX, int cellY); // seg2:1EA3 counted, 2246 stops
+    SDL_PointLike barrierStopCell(int field, Direction d, int obstacleX, int obstacleY) const;
     RisikoState risiko_;                    // DS:9C92 light, level, tick counter, DS:A778 steps
     bool demoEnd_ = false;                  // DS:16
     bool demo_ = false;                     // DS:14 (not saved)

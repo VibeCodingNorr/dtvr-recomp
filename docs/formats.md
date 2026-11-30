@@ -338,16 +338,34 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
 - **Rebuilt** in `Game::step` / `Game::honk` (`src/game.cpp`): each step is one
   arrival; Plopp01 and the check unless the step reaches the last field (Carb01).
   A step over a closed barrier or an obstacle first plays Carb01 (seg2:21E5, round
-  R3a; once, also when a human is asked for a clearing card).
-  The counter is probed before barriers and obstacles; a barrier or obstacle
-  without a clearing card, or a declined card question (`answerObstacle(false)`),
-  checks the player's own field at once (the return; no rule draws while the
-  vehicle stands on the road — the timing-bound ambient draws are kept apart,
-  `src/ambient.hpp`). Computers (`computerAdvance`) drive through the same
-  step. Tested in `tests/honk_test.cpp`. *Known difference:* a human who reverses
+  R3a; once, also when a human is asked for a clearing card). **Stop in front of it**
+  (round held-key-sound, rules revision 57): the step was counted when the vehicle left
+  the field (seg2:1EA3). A refusal of seg2:2404 sets the speeds DS:956C / 956E = 0, clears
+  the held direction DS:A77A and sets DS:1A6A = 1 (seg2:2246–2257); the vehicle stands on
+  the road cell before the barrier or obstacle cell. While DS:1A6A is set the drive
+  compares the key with the reversing direction (table DS:19E4: 1/2/3/4 → 3/4/1/2,
+  seg2:2189–2196): that one clears DS:1A6A (219A) and drives back with the counter's
+  back step (22E1 → seg2:3620), so the step is given back and the field's stop or pass
+  runs Plopp01 and the horn check; the same key and the perpendicular ones do nothing
+  (21CD → 226C), so a held or auto-repeated key plays Carb01 once. DS:1A6A is cleared
+  only at 219A; a turn cannot end while it is set (the arrival needs a field, seg2:0D38:
+  DS:9592 ≠ −1; TimeOut only costs money), so no later turn inherits it. A declined card
+  question is the same refusal (seg2:24FF). Rebuilt in `Game::step` / `stopAtBarrier`
+  (`barrierStop_`, the road cell `barrierStopCell` before the first cell with tile flag
+  0x20 or the obstacle's cell), `GameScreen::vehicleTarget` draws the vehicle there (also
+  while the card question is open), the route arrows stay hidden; `SaveSlots` refuses to
+  save then (the format holds fields). Computers turn back at once as before
+  (approximation: their routes avoid such links). Before this round the rebuild kept
+  the vehicle on its field, refused every repeat anew with Carb01 and the horn check
+  (the user's overlapping sound) and let any other key drive on.
+  The counter is probed before barriers and obstacles; for a human the horn check of
+  the return runs when the reversing key brings the vehicle back (above); no rule
+  draws while it stands on the road (the timing-bound ambient draws are kept apart,
+  `src/ambient.hpp`). Computers (`computerAdvance`) drive through the same step and
+  return at once. Tested in `tests/honk_test.cpp` and `tests/held_key_test.cpp`.
+  *Known difference:* a human who reverses
   exactly when reaching the last field passes it in rally.exe (Plopp01 and a check)
-  where the field-by-field model stops (Carb01); the horn of an obstacle return
-  sounds at the refusal instead of on arrival. View points (DS:9592 = −1) never
+  where the field-by-field model stops (Carb01). View points (DS:9592 = −1) never
   match because every rebuilt driver stands on a field.
 
 ### Turn and field actions (round 5)
@@ -3874,8 +3892,12 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rebuilt** in `src/mouse_control_view.cpp` (regions tested) and the game
   window: a left click on the map in a human player's move or after arriving
   opens the cross; the key goes through the same path as the keyboard.
-  M1 is shown when the move is complete (DS:9D40 = DS:A778, `Game::arrivalDue`,
-  round 137) or after arriving. **Assumption:** the cursor is not confined,
+  M1 is shown when the move is complete (DS:9D40 = DS:A778, seg4:1305–130E,
+  `Game::moveComplete`; also in front of a barrier, where Return does nothing) or
+  after arriving. Return's arrival (`Game::arrivalDue`) additionally needs a field
+  under the vehicle (seg2:0D38: DS:9592 ≠ −1, set at seg2:1DAC from seg2:4C7D), so a
+  vehicle stopped on the road in front of a barrier never takes the start field's
+  action (round held-key-sound). **Assumption:** the cursor is not confined,
   positions outside count as the nearest edge.
 
 ### Joystick (round 79)

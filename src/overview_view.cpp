@@ -155,7 +155,7 @@ void OverviewView::draw(const Game& game, SDL_Point drago) {
         SDL_RenderSetClipRect(renderer_, &client);
         SDL_RenderCopy(renderer_, layer_.get(), &source, &destination);
     }
-    mouse_.draw(game.arrivalDue() || game.phase() == Game::Phase::Arrived); // M1: DS:9D40 = DS:A778
+    mouse_.draw(game.moveComplete() || game.phase() == Game::Phase::Arrived); // M1: DS:9D40 = DS:A778 (seg4:1305)
 }
 
 void OverviewView::compose(const Game& game, SDL_Point drago) {

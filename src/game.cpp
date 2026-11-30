@@ -259,8 +259,9 @@ bool Game::answerObstacle(bool yes) {
     if (question_.card < 0) return false;
     const Direction d = question_.direction;
     question_ = ObstacleQuestion{};
-    if (!yes) {                                 // seg2:24FF: only answer 6 uses the card
-        honk(players_[size_t(current_)].field); // the vehicle stops and turns back (see step)
+    if (!yes) { // seg2:24FF: only answer 6 uses the card; 2404 returns 0, the vehicle stops
+        const int o = obstacles_.onLink(board_, players_[size_t(current_)].field, d);
+        stopAtBarrier(d, o >= 0 ? obstacles_.slots()[size_t(o)].x : -1, o >= 0 ? obstacles_.slots()[size_t(o)].y : -1);
         return false;
     }
     obstacleConfirmed_ = true;
@@ -273,6 +274,24 @@ bool Game::step(Direction d) {
     messages_.clear();
     if (phase_ != Phase::Move || d == Direction::None || question_.card >= 0) return false;
     PlayerSlot& p = players_[size_t(current_)];
+    // seg2:2180: standing in front of a barrier (DS:1A6A != 0) the drive compares the key
+    // with the reversing direction (table DS:19E4: 1/2/3/4 -> 3/4/1/2, seg2:2189-2196);
+    // every other key, the same one included, does nothing (seg2:21CD -> 226C).
+    if (barrierStop_) {
+        if (int(d) != (barrierStop_ + 1) % 4 + 1) return false;
+        // seg2:219A clears DS:1A6A, seg2:22E1 drives back with the counter's back step
+        // seg2:3620: the step counted at the departure is taken back (MoveCounter pops it).
+        barrierStop_ = 0;
+        barrierCell_ = SDL_PointLike{};
+        lastDirection_[size_t(current_)] = int(d);
+        if (!counter_.step(d, true)) return false;
+        // Back on its field the vehicle stops there or drives on: Plopp01 and the horn
+        // check (seg2:208D / 209F or 1F75 / 1F81), or Carb01 when all steps are used.
+        const bool last = counter_.taken() == counter_.allowance();
+        sound(1, last ? 9 : 0);
+        if (!last) honk(p.field);
+        return true;
+    }
     const int16_t next = board_.fields[size_t(p.field)].next[size_t(d) - 1];
     if (next == Field::kNone) return false;
     // seg2:1E5B: the vehicle leaves the field only when seg2:3620(d, 0) allows the
@@ -293,7 +312,7 @@ bool Game::step(Direction d) {
     // stop or pass at seg2:2021 / 1E49 runs the horn check seg2:2676.
     if (barrier) {
         messages_.push_back("Schlagbaum: Osteuropa ist noch geschlossen"); // seg2:2404
-        honk(p.field);
+        stopAtBarrier(d, -1, -1);
         return false;
     }
     if (o >= 0) { // seg2:2404 with an obstacle
@@ -301,11 +320,14 @@ bool Game::step(Direction d) {
         const int slot = card >= 0 ? findCard(current_, card) : -1;
         if (slot < 0) {
             messages_.push_back("Hindernis auf der Strasse - ohne passende Karte geht es nicht weiter");
-            honk(p.field); // back on the field as at the barrier above
+            stopAtBarrier(d, obstacles_.slots()[size_t(o)].x, obstacles_.slots()[size_t(o)].y);
             return false;
         }
         if (!computerControls() && !obstacleConfirmed_) { // seg2:24A6: humans are asked first
             question_ = ObstacleQuestion{card, d};
+            // seg2:24A6 asks while the vehicle stands in front of the obstacle (the window
+            // draws it there; the step itself is counted on the answer, as before).
+            barrierCell_ = barrierStopCell(p.field, d, obstacles_.slots()[size_t(o)].x, obstacles_.slots()[size_t(o)].y);
             Notice q{600, {}};                             // "Willst Du diese Karte wirklich einsetzen ?"
             q.buttons = 4;
             q.cardPicture = card;                          // DS:1A6C: <n>card_<number>.bmp
@@ -342,6 +364,36 @@ bool Game::step(Direction d) {
     return true;
 }
 
+void Game::stopAtBarrier(Direction d, int cellX, int cellY) {
+    const int field = players_[size_t(current_)].field;
+    if (computerControls()) { // the computer's route turns back at once (approximation)
+        honk(field);
+        return;
+    }
+    counter_.step(d, true); // seg2:1EA3: the step was counted when the vehicle left the field
+    barrierStop_ = int(d);  // seg2:2246-2257: speed 0, DS:A77A = 0, DS:1A6A = 1
+    lastDirection_[size_t(current_)] = int(d); // it drove that way
+    barrierCell_ = barrierStopCell(field, d, cellX, cellY);
+}
+
+SDL_PointLike Game::barrierStopCell(int field, Direction d, int obstacleX, int obstacleY) const {
+    // The road cell before the first cell with tile flag 0x20 (seg2:21D0 tests the cell
+    // ahead): the barrier, or the obstacle's tile. Without the map: the field's cell.
+    static constexpr int dx[5] = {0, 0, 1, 0, -1}, dy[5] = {0, -1, 0, 1, 0};
+    const Field& f = board_.fields[size_t(field)];
+    const int sx = dx[int(d)], sy = dy[int(d)];
+    int x = f.x, y = f.y;
+    for (int i = 0; i < 64; ++i) {
+        const int nx = x + sx, ny = y + sy;
+        const bool blocked = (nx == obstacleX && ny == obstacleY)
+                             || (obstacleX < 0 && (cellProperties(nx, ny) & TileProperties::kUnknown20) != 0);
+        if (blocked) return SDL_PointLike{x, y};
+        x = nx;
+        y = ny;
+    }
+    return SDL_PointLike{f.x, f.y};
+}
+
 void Game::honk(int field) {
     // seg2:2676: DS:9C74 (set at the turn start seg2:048F, cleared by the first pass of
     // seg2:1CB0 that rests on the start field, seg2:215E) is always 0 by the first
@@ -357,7 +409,10 @@ void Game::honk(int field) {
 }
 
 bool Game::arrivalDue() const {
-    return phase_ == Phase::Move && question_.card < 0
+    // seg2:0D38: DS:9592 (the field at the vehicle's cell, seg2:1DAC from seg2:4C7D) is
+    // -1 on a road cell, so a vehicle stopped in front of a barrier (barrierStop_) never
+    // arrives; seg2:1625 only handles view points.
+    return phase_ == Phase::Move && question_.card < 0 && barrierStop_ == 0
         && arrivalTriggers(players_[size_t(current_)].field, 0, 0, counter_.taken(), counter_.allowance(), false);
 }
 
@@ -748,6 +803,10 @@ void Game::completeTurn(const TurnChange& change) {
 }
 
 void Game::beginTurn(int player) {
+    // rally.exe clears DS:1A6A only at seg2:219A; a turn cannot end while it is set (the
+    // arrival needs a field, seg2:0D38: DS:9592 != -1), so this only tidies up.
+    barrierStop_ = 0;
+    barrierCell_ = SDL_PointLike{};
     if (player < 0 || player >= kPlayerSlots) return;
     startedPlayer_ = player;
     // seg2:041B: seg5:6CE8 clears the computer's state machine (seg5:6BF2 starts it again

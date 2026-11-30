@@ -259,6 +259,10 @@ int main() {
             CHECK(!g->step(Direction::Right));                       // waits for the answer
             CHECK(!g->answerObstacle(false) && g->obstacleQuestion().card < 0);
             CHECK(g->obstacles().count() == 1 && g->handCount(0) == cards && g->playerField(0) == field);
+            // Declined, the vehicle stands in front of the nails (seg2:2246); only the way
+            // back is taken (seg2:2189), and driving there again asks again.
+            CHECK(g->stoppedAtBarrier() && !g->step(Direction::Right) && g->obstacleQuestion().card < 0);
+            CHECK(g->step(Direction::Left) && !g->stoppedAtBarrier() && g->playerField(0) == field);
             CHECK(!g->step(Direction::Right) && g->obstacleQuestion().card == 38); // asked again
             CHECK(g->answerObstacle(true) && g->obstacles().count() == 0 && g->handCount(0) == cards - 1);
             CHECK(g->playerField(0) != field);
