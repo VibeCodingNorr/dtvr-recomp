@@ -739,8 +739,9 @@ dialog.
 - **Year end** (seg2:0784–07E6, when month mod 12 = 11): seg1:2A30 message,
   seg1:8AA7 subtracts every positive credit debt (+0x51A) from cash, seg1:85F9
   monthly settlement, year + 1, inflation, seg8:88C6 year-end window (consumes at
-  least one `rand()` % 7 at seg8:88DF; not modelled, so random sequences diverge
-  after a year end), seg1:8BC6 resets yearly counters (+0x62..+0x6C),
+  least one `rand()` % 7 at seg8:88DF; modelled since round 44 with the window's
+  other fixed draws, see "Year balance (round 44)"), seg1:8BC6 resets yearly
+  counters (+0x62..+0x6C),
   seg1:8B41 clears the credit debts.
 - **Card target** seg2:51EA(current): one active player → the first active
   slot, two → the other one, more → a selection dialog.
@@ -878,11 +879,12 @@ negative balance.
 Rebuilt: Dr. Drago state, placement, form countdown and changes, meetings, all
 six actions, Weihnachten, Hau ab, the block flag in nextPlayer and these text
 draws; nextPlayer now runs the credit charge, settlement and credit clearing
-at the original points through hooks. Assumptions: Dr. Drago changes hands
-when a move ends (the original checks while the vehicle stops on fields), and
-the stage placement uses distances to the new destination. Open: Konferenz,
-the event system with the passive cards, Tschüss, Punch, Erdbeben, Nägel,
-Risiko, Flugzeug, Steuerlos, the card field, property cards in the town dialog.
+at the original points through hooks. *Superseded:* the round's assumptions are
+resolved — Dr. Drago changes hands on every field reached by a forward step and on
+the field left by a step back (seg2:B290 from seg2:1F92 / 2057, see "Meetings"
+above; rules revision 56), and the stage placement reads the distances from the
+destination just reached (round R3b, "DS:22 as state"). The cards and systems this
+round left open were rebuilt in later rounds (sections below).
 
 ### Dr. Drago's own vehicle on the map (round 139 analysis, round 140 rebuilt)
 
@@ -1655,7 +1657,9 @@ Rebuilt in `src/ai.cpp` (tables, graph, distances, score, route, town plan) and
 Rebuilt in `src/ai_cards.cpp` and `src/game_ai.cpp`. DS:22 is the distances
 from the destination with the route mask (`Game::distanceTable`): round R3b
 showed that the array holds exactly that whenever the computer's code runs (see
-"DS:22 as state"). Not rebuilt: Risiko.
+"DS:22 as state"). Risiko needs no computer path: rally.exe's computers never
+choose it (round 98, "Card choice" above); with the recomp extension
+`ComputerExtraCards` they may (`src/ai_cards.cpp`, card 27).
 
 ### Risiko, Nebel and the player setup (round 19)
 
@@ -1885,11 +1889,10 @@ seg6:0CDF(20) takes 20 ms as long as its work takes less.
 
 Rebuilt in `src/layout.cpp` (SDL-free geometry) and `src/game_screen.cpp`
 (`dtvr-recomp --game`): canvas background, map window with the black margin,
-portrait and the player info frame. Assumptions: the viewport is centred on the
-current player (the scrolling code is not traced yet); players are marked with
-provisional squares until the vehicle sprites are placed. Not yet: the contents
-of PLINFO (texts), menus (MENU / SBBUTTON), slot machine (SLOT), messages
-(SUBTITLE / INFO), the dialogs and the map control (MCTRL).
+portrait and the player info frame. *Superseded:* the round's provisional
+viewport and player squares were replaced by the traced scrolling ("Map scrolling
+(round 67)") and the vehicle sprites ("Vehicles on the map (round 24)"); PLINFO,
+the menus, SLOT, the messages, the dialogs and MCTRL were rebuilt in later rounds.
 
 ### Player info panel and text (round 22)
 
@@ -2238,7 +2241,8 @@ view before its frame reaches the edge. *Corrects* the check with the field cell
   pointers to definitions whose second byte is the facing (1 up, 2 right, 3 down,
   4 left) with four frames at a delay of 4 ticks. `?` in the names is replaced by
   the driver letter of seg2:2D43: mode 1 and 2 use `?up1–4`, `?r1–4`, `?down1–4`,
-  `?l1–4`, mode 0 `?fup…`, `?fr…`, `?fdown…`, `?fl…` (its trigger is not traced).
+  `?l1–4`, mode 0 `?fup…`, `?fr…`, `?fdown…`, `?fl…` (the plane; its trigger, sea
+  routes, is traced below and in "Planes (round 85)").
   Frames are 48 × 32 in `sbs/<letter>.sbs`.
 - **Position** seg2:04AD(player, field): +0x16 = field x · 16, +0x18 = field
   y · 16, +0x3C / +0x3E = field; all other writers keep multiples of 16 at rest and
@@ -3160,7 +3164,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   R4):* seg7:4B89..4C22 is no wait of 60 passes but a search over the 60 slots of
   the destination list DS:1A for the field whose town name equals `BRÜSSEL` /
   `brüssel` (DS:4E4B / 4E53, lstrcmpi), which becomes DS:A10D — the last stage
-  always leads to Brussels (not rebuilt in `src/game.cpp`; see the R4 notes); then
+  always leads to Brussels (rebuilt: `lastStageDestination`, `src/rules.cpp`, used
+  by `src/game.cpp`); then
   the clean-up follows at once. **Voice stop (round R4):** where a loop goes on,
   seg1:38B7 (waveOutReset, DS:3E48 = −1) stops the voice at seg7:46BC / 4B59; where
   it ends, the clean-up destroys ZIEL (seg7:4CC2) and its WM_DESTROY calls seg1:3C3B
@@ -3506,7 +3511,7 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (`--statement` shows it with the values of the started game). Save format 7 (`flow`), rules
   revision 46.
 - **Not reproduced exactly / assumptions:** the window rectangle is centred on the
-  rebuild's canvas like the other centred windows; the DIB's last two columns (560 − 558) are
+  canvas as rally.exe does (seg1:98BF calls seg6:0000, confirmed); the DIB's last two columns (560 − 558) are
   not shown in rally.exe either. Under seg1:00D2 a human's input during a computer's STAT is
   dropped; seg1:01D7's Escape / right button ends a demo or takes the computer over (see
   "Taking over a computer", round sound-takeover), also over STAT. The recomp display keys (F11,
