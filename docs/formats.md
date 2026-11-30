@@ -2483,10 +2483,12 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   manager's tab order); the rows in SELPLAYER and the card window then walk in
   screen direction. The id range test is not modelled (all rebuilt entries are SB
   controls with ids in range). OPTION loads `pl_menu\stop.bmp` (seg1:AEF2) but
-  creates no stop window; the rebuild shows one (not changed in R8).
+  creates no stop window (round option-stop: the bitmap goes to slot 9 of DS:9D98 at
+  seg1:AF18, then the switch loop starts at AF76 without a CreateWindow); the rebuild
+  no longer shows one (tests/options_view_test.cpp).
 - **SBBUTTON users** (round 62): CreateWindow with class SBBUTTON occurs at
   seg1:057C, 063A, 07E3 (player setup PLAYER: drivers, star, stop), seg1:AE7F,
-  B043 (OPTION: star / stop and the op_menu switches), seg2:549E (SELPLAYER, ids
+  B043 (OPTION: the star and the op_menu switches; no stop window), seg2:549E (SELPLAYER, ids
   0x1392 + slot) and seg3:0677 (card window). Initial focus: SELPLAYER calls
   SetFocus on each button right after creating it (seg2:5505), so the last
   candidate (the leftmost) keeps it; with a computer choosing, seg5:7190's
@@ -3661,8 +3663,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Window** OPTION (seg1:ACE7, commands 1023 / 1063): background
   `%s\%d\%c\menu.bmp` (butt directory, language letter; the labels are part of
   the picture: Sound-F/X, Musik, Sprachausgabe, Zeitlimit, Informationen,
-  Animationen, Wellen und Jahreszeiten, Joystick), star / stop of pl_menu at the
-  player setup's places, and eight switches `%s\%d\op_menu\%d%s.bmp` (value,
+  Animationen, Wellen und Jahreszeiten, Joystick), the star of pl_menu at the
+  player setup's place (stop.bmp is loaded but gets no window, seg1:AEE3–AF76), and eight switches `%s\%d\op_menu\%d%s.bmp` (value,
   name) at the places of the setup's driver slots 0–7: switch i shows
   DS:B5D0 + 2i with the name i of the table DS:7E0A (far pointers to fx, midi,
   spra, zeit, seh, anim, farb, joy; the second words are fixup chains). A copy
@@ -3674,7 +3676,7 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   Applied so far: Views (tile 0x33 on the map) and Wave (round 40).
   **Input** (round 94, dispatch seg1:B677): WM_COMMAND 0x1392–0x1399 toggle the
   switches at once (seg1:B2E2 ff.; Wave without a device DS:954E only plays sound 7
-  on channel 0); 0x139A star, 0x139B stop and 0xFFFF (Escape / Backspace on a
+  on channel 0); 0x139A star, 0x139B (the dispatch also handles a stop that is never created) and 0xFFFF (Escape / Backspace on a
   focused SBBUTTON) all run seg1:B539, which closes the window and keeps the
   values — the copy at DS:9478 (seg1:ADEE) is never read back. WM_KEYDOWN
   (seg1:B629): F1–F8 send 0x1392 + n, F10 sends 0x139A. There is no mouse handler

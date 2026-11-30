@@ -149,6 +149,11 @@ add_executable(dac-colours-test tests/dac_colours_test.cpp src/dac_texture.cpp)
 target_compile_options(dac-colours-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(dac-colours-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME dac-colours COMMAND dac-colours-test)
+add_executable(options-view-test tests/options_view_test.cpp
+    src/options_view.cpp src/sb_button.cpp src/sdl_assets.cpp src/text.cpp src/dac_texture.cpp)
+target_compile_options(options-view-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(options-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
+add_test(NAME options-view COMMAND options-view-test)
 add_executable(card-shop-view-test tests/card_shop_view_test.cpp
     src/card_shop_view.cpp src/sdl_assets.cpp src/scene.cpp src/text.cpp)
 target_compile_options(card-shop-view-test PRIVATE -Wall -Wextra -Wpedantic)
