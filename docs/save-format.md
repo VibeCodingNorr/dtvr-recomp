@@ -132,8 +132,12 @@ on nothing changes), 53 (Nägel spins one reel after the nails, seg3:1E42-1E50),
 shop, seg2:15A6 / 15B8; the next destination, the announcement's draw and Dr.
 Drago's placement after the destination's town dialog, seg2:141A / 1438 ff.), 55 (the
 turn start seg2:0407 for every candidate of nextPlayer, sleepers too, seg2:07F4 / 0801
-before the sit-out check 0806). No
-save is written while the rest of such a stop is still due (`Game::fieldFollowUpPending`).
+before the sit-out check 0806), 57 (a human's vehicle stops in front of a barrier or an
+obstacle with the step counted, seg2:1EA3 / 2246; only the reversing key returns and
+gives it back, seg2:2180-219A / 22E1; the horn check after the return). No
+save is written while the rest of such a stop is still due (`Game::fieldFollowUpPending`)
+or while the vehicle stands in front of a barrier (`Game::stoppedAtBarrier`: the format
+holds fields, not road cells).
 A save of an older revision loads, but continues with the current rules.
 
 ## Save slots

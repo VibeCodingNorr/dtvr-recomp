@@ -209,6 +209,10 @@ namespace {
 // save format does not hold (rally.exe's windows are modal): no save is written then.
 // Neither is the rest of a stop that runs after the field's dialog (Game::fieldFollowUpPending).
 bool unsavable(const Game& game, std::string& error) {
+    if (game.stoppedAtBarrier()) { // the vehicle stands on the road (seg2:2246), not on a field
+        error = "vor einem Schlagbaum oder Hindernis nicht speicherbar";
+        return true;
+    }
     if (game.fieldFollowUpPending()) {
         error = "waehrend eines Feldes (Stadt, Ziel, Kartenfeld) nicht speicherbar";
         return true;

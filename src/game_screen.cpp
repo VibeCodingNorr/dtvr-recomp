@@ -279,7 +279,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
         if (!game_.players()[size_t(p)].status) continue;
         const int field = game_.playerField(p);
         const Field& f = board_.fields[size_t(field)];
-        const SDL_Point target{f.x * WorldMap::kTile, f.y * WorldMap::kTile};
+        const SDL_Point target = vehicleTarget(p);
         SDL_Point& at = shown_[size_t(p)];
         int& from = shownField_[size_t(p)];
         if (game_.positionJumps(p) != shownJumps_[size_t(p)]) { // seg2:04AD / 5CDE set the pixel position
@@ -381,11 +381,20 @@ void GameScreen::advanceVehicles(Uint32 now) {
     }
 }
 
+SDL_Point GameScreen::vehicleTarget(int player) const {
+    // In front of a barrier or an obstacle the vehicle stands on the road (seg2:2246).
+    if (player == game_.currentPlayer() && game_.barrierStopCell().x >= 0) { // also while asked (seg2:24A6)
+        const SDL_PointLike c = game_.barrierStopCell();
+        return SDL_Point{c.x * WorldMap::kTile, c.y * WorldMap::kTile};
+    }
+    const Field& f = board_.fields[size_t(game_.playerField(player))];
+    return SDL_Point{f.x * WorldMap::kTile, f.y * WorldMap::kTile};
+}
+
 bool GameScreen::vehicleMoving(int player) const {
     if (player < 0 || shownField_[size_t(player)] < 0) return false;
-    const Field& f = board_.fields[size_t(game_.playerField(player))];
-    const SDL_Point at = shown_[size_t(player)];
-    return at.x != f.x * WorldMap::kTile || at.y != f.y * WorldMap::kTile;
+    const SDL_Point target = vehicleTarget(player), at = shown_[size_t(player)];
+    return at.x != target.x || at.y != target.y;
 }
 
 void GameScreen::applySettings(const Settings& settings) {
@@ -582,7 +591,9 @@ void GameScreen::applySeasonGround(SDL_Point origin) {
 // (turnPlayer: the hide at 0485 belongs to it), so a pending change message keeps them.
 void GameScreen::updateRouteArrows() {
     const int p = turnPlayer();
-    if (p < 0 || shownField_[size_t(p)] < 0 || vehicleMoving(p)) {
+    // In front of a barrier (DS:1A6A) the vehicle is on the road: seg2:482C runs only at a
+    // stop on a field (seg2:2021 with DS:9592 != -1), and the departure hid them (1F4F).
+    if (p < 0 || shownField_[size_t(p)] < 0 || vehicleMoving(p) || game_.stoppedAtBarrier()) {
         arrowsPlayer_ = -1;
         routeArrows_ = RouteArrows{};
         return;

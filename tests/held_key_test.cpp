@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// A direction held (or repeated) into a barrier or an obstacle without its card: rally.exe
-// plays Carb01 (seg2:21E5-21EB, channel 1) and stops the vehicle (seg2:2246-2257: speed 0,
-// DS:A77A = 0, DS:1A6A = 1); while it stands there the same direction does nothing
-// (seg2:2180 -> 2189), so the sound comes once, not with every key repeat.
+// In front of a barrier or an obstacle without its card: rally.exe counts the step at the
+// departure (seg2:1EA3), plays Carb01 once (seg2:21E5-21EB, channel 1) and stops the
+// vehicle on the road (seg2:2246-2257: speed 0, DS:A77A = 0, DS:1A6A = 1). While it
+// stands there only the reversing key does something (seg2:2180 -> 2189-2196, table
+// DS:19E4): it clears DS:1A6A (219A) and drives back with the counter's back step (22E1 ->
+// seg2:3620), so the step is given back; the same key and the others do nothing (21CD).
 #include "game.hpp"
 #include "save.hpp"
+#include "save_slots.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <sstream>
 #include <string>
 
@@ -32,22 +36,22 @@ static Board ring(std::vector<Town>& towns) {
     return b;
 }
 
-static int carbs(Game& g) {
+static int count(Game& g, int sound) {
     int n = 0;
-    for (const SoundCue& c : g.takeSounds()) n += c.channel == 1 && c.sound == 9;
+    for (const SoundCue& c : g.takeSounds()) n += c.channel == 1 && c.sound == sound;
     return n;
 }
 
-int main() {
-    std::vector<Town> towns;
-    const Board board = ring(towns);
+// Rocks (type 4) at cell (5, 0) on the link from London to the right; player 0 holds no
+// card, player 1 (status `other`) none either.
+static Game prepared(const Board& board, const std::vector<Town>& towns, int status0) {
     Game g(board, towns, 2, 0, 5);
     g.setRandomEvents(false);
-    // Rocks (type 4) on the link from London to the right; player 0 holds no cards.
     std::istringstream in(SaveCodec::encode(g));
     std::string text, line;
     while (std::getline(in, line)) {
         if (line.rfind("hand 0 ", 0) == 0) line = "hand 0 255 255 255 255 255 255 255 255";
+        if (line.rfind("player 0 ", 0) == 0) line = "player 0 " + std::to_string(status0) + line.substr(10);
         if (line == "end") text += "obstacle 0 4 10 5 0 0 2 -1 0x0p+0\n";
         text += line + "\n";
     }
@@ -56,20 +60,45 @@ int main() {
     if (!error.empty()) std::fprintf(stderr, "%s\n", error.c_str());
     g.takeSounds();
     g.takeNotices();
-    CHECK(g.currentPlayer() == 0 && g.roll());
-    CHECK(g.phase() == Game::Phase::Move);
-    CHECK(!g.step(Direction::Right) && carbs(g) == 1);           // Carb01 once at the obstacle
-    for (int repeat = 0; repeat < 20; ++repeat) CHECK(!g.step(Direction::Right)); // the held key
-    CHECK(carbs(g) == 0);
-    CHECK(g.players()[0].field == 0);
-    // Another direction ends the stop; coming back to the obstacle sounds again.
-    CHECK(g.step(Direction::Left) && g.players()[0].field == 12);
-    g.takeSounds();
-    CHECK(g.step(Direction::Right) && g.players()[0].field == 0); // back (a step back is allowed)
-    g.takeSounds();
-    if (g.phase() == Game::Phase::Move) {
-        g.step(Direction::Right);
-        CHECK(carbs(g) <= 1);
+    return g;
+}
+
+int main() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    {
+        Game g = prepared(board, towns, 1);
+        CHECK(g.currentPlayer() == 0 && g.roll() && g.phase() == Game::Phase::Move);
+        const int taken = g.stepsTaken();
+        CHECK(!g.step(Direction::Right) && count(g, 9) == 1);            // Carb01 once
+        CHECK(g.stoppedAtBarrier() && g.players()[0].field == 0);
+        CHECK(g.barrierStopCell().x == 4 && g.barrierStopCell().y == 0); // the cell before the rocks
+        CHECK(g.stepsTaken() == taken + 1);                              // counted at the departure
+        for (int repeat = 0; repeat < 20; ++repeat) CHECK(!g.step(Direction::Right)); // held / repeated
+        CHECK(!g.step(Direction::Up) && !g.step(Direction::Down));       // other keys do nothing
+        CHECK(g.takeSounds().empty() && g.stoppedAtBarrier());
+        // Saving is refused while the vehicle stands on the road.
+        {
+            const auto dir = std::filesystem::temp_directory_path() / "dtvr-held-key-test";
+            std::filesystem::remove_all(dir);
+            std::string error;
+            CHECK(!SaveSlots(dir).save(0, g, "x", error) && !error.empty());
+            std::filesystem::remove_all(dir);
+        }
+        // The reversing key drives back to the field and gives the step back.
+        CHECK(g.step(Direction::Left) && !g.stoppedAtBarrier() && g.players()[0].field == 0);
+        CHECK(g.stepsTaken() == taken && count(g, 0) == 1); // Plopp01 back on the field
+        // Driving there again meets the rocks again.
+        CHECK(!g.step(Direction::Right) && count(g, 9) == 1 && g.stoppedAtBarrier());
+        CHECK(g.step(Direction::Left) && g.step(Direction::Left) && g.players()[0].field == 12);
+    }
+    // A computer turns back at once (its route avoids such links; approximation).
+    {
+        Game g = prepared(board, towns, 2);
+        if (g.currentPlayer() == 0 && g.roll() && g.phase() == Game::Phase::Move) {
+            g.step(Direction::Right);
+            CHECK(!g.stoppedAtBarrier());
+        }
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

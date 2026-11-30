@@ -201,6 +201,7 @@ public:
         return true;
     }
     bool vehicleMoving(int player) const;
+    SDL_Point vehicleTarget(int player) const; // its field, or the road cell before a barrier
     // DS:9CFE: Dr. Drago travels (form change, Hau ab); rally.exe waits (seg2:B454 / B55E).
     bool dragoTravelling() const { return dragoVehicle_.travelling(); }
     // Umfeld (seg6:3C94, round 37): the view leaves the player; a left click in a
