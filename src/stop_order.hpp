@@ -77,10 +77,11 @@ inline bool noticeClosed(int notice, int shown, int taken) {
     return notice >= 0 && settled > notice;
 }
 
-// The announcement window is gone, Game has run the stop's follow-ups (Dr. Drago's
-// placement, seg2:9C97) and his vehicle has arrived (seg2:9C97 waits, seg2:B454 / B55E).
-inline bool announcementMusicOver(bool announcementActive, bool followUpPending, bool dragoTravelling) {
-    return !announcementActive && !followUpPending && !dragoTravelling;
+// The announcement window is gone and Game has run the stop's follow-ups: Dr. Drago's
+// placement seg2:9C97 places him at once (9BAE, 4CEB, B477, 9CF9 -> 4C7D / 3260 ->
+// seg6:26B6, no message pump or wait), and seg2:153D follows it directly.
+inline bool announcementMusicOver(bool announcementActive, bool followUpPending) {
+    return !announcementActive && !followUpPending;
 }
 
 } // namespace dtvr

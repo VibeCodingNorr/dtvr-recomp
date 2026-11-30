@@ -235,8 +235,7 @@ void GameWindow::updateFrame(int frame) {
     if (announceHeld_ && !screen_.announcement().active()) announceHeld_ = false;
     // seg2:153D / seg4:0EB5: after the announcement (and Dr. Drago's placement) seg1:275E.
     if (stopMusic_.afterAnnouncement
-        && announcementMusicOver(screen_.announcement().active(), play_.game().fieldFollowUpPending(),
-                                 screen_.dragoTravelling())) {
+        && announcementMusicOver(screen_.announcement().active(), play_.game().fieldFollowUpPending())) {
         stopMusic_.afterAnnouncement = false;
         music_.nextBackground();
     }

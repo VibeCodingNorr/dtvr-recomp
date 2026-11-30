@@ -2560,7 +2560,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   stage with stages left: Z1 / Z2 (seg2:12ED / 12FC) before the finish, seg1:275E at
   seg2:13E2 after the reward's message (seg2:13D0) and before the town dialog, A1
   (DS:1A52 / 1A55, seg2:1449 / 147C) before the announcement seg7:372F(3 / 1), seg1:275E
-  at seg2:153D after Dr. Drago's placement (seg2:146D / 1535). The finish ZIEL itself
+  at seg2:153D right after Dr. Drago's placement (seg2:146D / 1535; seg2:9C97 runs 9BAE,
+  4CEB, B477, 9CF9 → 4C7D / 3260 → seg6:26B6 without a message pump or wait, so the
+  music changes once the announcement has closed). The finish ZIEL itself
   (seg7:2628) makes no music call, whether it runs out or is closed. Master-Rallye: Z1
   (seg2:11C5), no seg1:275E, the victory plays S (seg7:71DC) and WM_COMMAND 0x424
   (seg4:075B → seg8:03AB, the title) makes no music call either: S runs on over the

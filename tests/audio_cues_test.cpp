@@ -81,11 +81,10 @@ static void stopMusic() {
     CHECK(!noticeClosed(4, 3, 5));  // an earlier message still open
     CHECK(noticeClosed(4, -1, 5));  // closed, nothing open
     CHECK(noticeClosed(4, 5, 6));   // a later message open
-    // seg2:153D: after the announcement, Dr. Drago's placement (seg2:9C97) and his drive.
-    CHECK(!announcementMusicOver(true, false, false));
-    CHECK(!announcementMusicOver(false, true, false));
-    CHECK(!announcementMusicOver(false, false, true));
-    CHECK(announcementMusicOver(false, false, false));
+    // seg2:153D: after the announcement and Dr. Drago's placement (seg2:9C97, no wait).
+    CHECK(!announcementMusicOver(true, false));
+    CHECK(!announcementMusicOver(false, true));
+    CHECK(announcementMusicOver(false, false));
 }
 
 int main() {
