@@ -150,7 +150,9 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   button group (focus, press, disabled, keys) of the button windows; `src/map_scroll.{hpp,cpp}`
   (no SDL): centring, clamping and edge scrolling of the map origin; `src/season_wipe.{hpp,cpp}`
   (no SDL): the blind wipe of the map at a season change; `src/season_palette.{hpp,cpp}` (no SDL):
-  the season colours of the land; `src/route_arrows.{hpp,cpp}` (no SDL): the route arrows
+  the season colours of the land; `src/dac_colours.hpp` (no SDL): the DAC entries of the water
+  cycle and season land as written, and `src/dac_texture.{hpp,cpp}`: pictures holding those
+  indices, converted again when they change; `src/route_arrows.{hpp,cpp}` (no SDL): the route arrows
   beside the resting vehicle; `src/announce_light.{hpp,cpp}` (no SDL): the light of the destination
   announcement; `src/stop_order.{hpp,cpp}` (no SDL):
   the order of the windows at a stop (finish, message, town dialog, announcement); `src/event_scenes.{hpp,cpp}`
