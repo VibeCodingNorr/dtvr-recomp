@@ -52,7 +52,7 @@ ScreenLayout widenLayout(const ScreenLayout& base, int extra) {
     l.width += extra;
     l.map.w += extra;
     l.viewport.w += extra;
-    l.overview.x += extra / 2;
+    l.overview.w += extra; // OUTLINE has the map window's rectangle (seg1:AAD4, DS:9C84..9C8A)
     l.elements[2][0] += extra; // portrait (and with it name plate and hand stack)
     l.elements[9][0] += extra; // player info
     return l;

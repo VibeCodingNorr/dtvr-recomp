@@ -54,7 +54,7 @@ int main() {
     const ScreenLayout wide = widenLayout(l1024, 340);
     CHECK(wide.width == 1364 && wide.height == 768 && wide.baseWidth == 1024 && wide.resolution() == 0);
     CHECK(same(wide.map, 32, 32, 1044, 704) && wide.viewport.w == 1028 && wide.viewport.h == 688);
-    CHECK(same(wide.overview, 32 + 170, 32, 704, 704) && same(wide.stage(), 170, 0, 1024, 768));
+    CHECK(same(wide.overview, 32, 32, 704 + 340, 704) && same(wide.stage(), 170, 0, 1024, 768));
     CHECK(wide.portrait().x == 815 + 340 && wide.playerInfo().x == 764 + 340 && wide.playerInfo().w == 220);
     CHECK(widenLayout(layoutForCanvas(640), 208).resolution() == 2);
     threw = false;

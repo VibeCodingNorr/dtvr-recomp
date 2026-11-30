@@ -130,7 +130,9 @@ void OverviewView::draw(const Game& game, SDL_Point drago) {
         }
         if (!map_) return;
     }
-    if (!layer_) {
+    int lw = 0, lh = 0;
+    if (layer_) SDL_QueryTexture(layer_.get(), nullptr, nullptr, &lw, &lh);
+    if (!layer_ || lw != layout_.overview.w || lh != layout_.overview.h) { // the widescreen switch
         layer_.reset(SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
                                        layout_.overview.w, layout_.overview.h));
         if (!layer_) throw std::runtime_error(SDL_GetError());
@@ -161,9 +163,13 @@ void OverviewView::draw(const Game& game, SDL_Point drago) {
 void OverviewView::compose(const Game& game, SDL_Point drago) {
     LayerTarget target(renderer_, layer_.get());
     // Source bitmap of the map window (DS:8C4E..8C54); compose all marks before zoom.
-    const SDL_Rect window{0, 0, layout_.overview.w, layout_.overview.h};
+    // map.bmp is drawn at (0, 0) (seg1:A263 ff.); in the widescreen extension the
+    // window is wider by extra(), and the picture keeps its size, centred, with the
+    // DIB's black on both sides (recomp addition).
+    const SDL_Rect whole{0, 0, layout_.overview.w, layout_.overview.h};
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-    SDL_RenderFillRect(renderer_, &window);
+    SDL_RenderFillRect(renderer_, &whole);
+    const SDL_Rect window{layout_.extra() / 2, 0, layout_.overview.w - layout_.extra(), layout_.overview.h};
     const SDL_Rect dst{window.x, window.y, mapSize_, mapSize_};
     SDL_RenderCopy(renderer_, map_.get(), nullptr, &dst);
     SDL_RenderSetClipRect(renderer_, &window);
