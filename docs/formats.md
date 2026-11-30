@@ -1179,6 +1179,27 @@ and Nessie), Nebel (text 5180, not in the tables).
   (src/game_screen_obstacles.cpp): the window writes the tiles into its copy of the map,
   redraws the cell and restores the saved cell when the entry is gone; a rain or snow
   tile waits while its place's message is open, any new tile while an event scene runs.
+  Round rain-puddle-timing: each writer redraws its cell at once (seg2:3305 → seg6:26B6
+  at seg8:4900 / 5A12 / 5E86 and seg3:2187), so the order is: Regen cloud flight and rain
+  (seg8:4628–4713, 6E0F at 47B4 / 485A) → message (488E) → puddle; Schnee scenes (58C6 /
+  596C) → message (59A0) → drift; Steinschlag scene (5DD1) → rocks → message (5EBA);
+  Nägel at once (seg3:2175). The game queues the event's notice at once, but the window
+  may show earlier messages first (they are modal in rally.exe, so the handler only runs
+  after them): the tile is now also held while its place's notice still waits in the
+  game or behind other messages (`obstacleTileHeld`, `Game::hasNoticeAt`,
+  `MessageView::waitsAt`); before, it showed as soon as the game had placed the
+  obstacle, before the cloud had come and rained.
+- **The East's border tiles** (round rain-puddle-timing): seg8:69F0(0) plays its music,
+  replaces every layer-1 barrier (x, y < 255): 0x743 by 0x722 / 0x720 at (x, y − 2 /
+  y − 1), 0x730 / 0x731 / 0x732 at (x … x + 2, y) and 0x721 at (x + 1, y − 1)
+  (seg8:6A73–6B41); 0x750 by 0x744 / 0x746 / 0x756 / 0x766 at (x, y − 3 … y)
+  (seg8:6B69–6BED); then redraws the map (seg6:29FC / 2BD9 at 6C03 / 6C08) and shows
+  text 5001 + random(2) (seg6:51EA at 6C39). The loader calls it with 1 (seg8:AF72):
+  tiles only. The German europe.map has 3 cells 0x743 and 12 cells 0x750 in layer 1.
+  The window did not change these tiles before; now `openEastBarriers`
+  (src/worldmap.cpp, tests/worldmap_test.cpp) and `GameScreen::syncEastTiles` write them
+  when the East is open and its message is not waiting behind others (also again on
+  the fresh map after a season change or a load).
   Before this round the obstacles were only rules: no puddle, drift, rocks or nails
   were drawn (the reported "keine Pfütze").
 

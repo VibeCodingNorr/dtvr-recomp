@@ -89,6 +89,24 @@ int main() {
         d.declineInvestment();
         CHECK(d.computerAdvance());
     }
+    // Regen (seg8:42B0): the place's message carries the obstacle's cell, so the window can
+    // hold the puddle until that message has been closed (seg6:51EA at 488E before 273B).
+    {
+        Game g(board, towns, 2, 0, 4);
+        g.setRandomEvents(false);
+        g.takeNotices();
+        g.triggerEvent(EventKind::Rain);
+        bool found = false;
+        for (const auto& o : g.obstacles().slots())
+            if (o.type == kRain) {
+                found = true;
+                CHECK(g.hasNoticeAt(o.x, o.y) && !g.hasNoticeAt(o.x + 1, o.y));
+                g.takeNotices();
+                CHECK(!g.hasNoticeAt(o.x, o.y));
+                break;
+            }
+        CHECK(found);
+    }
     // seg2:6426: with a slot window the move starts only when it has closed
     // (seg2:66B9 -> 61B7); seg2:69AD: a human's Würfeln is taken back before that
     // (rounds 129 / 131).

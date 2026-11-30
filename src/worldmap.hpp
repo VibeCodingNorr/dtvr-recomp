@@ -32,6 +32,13 @@ private:
 
 using Tile = std::array<uint8_t, WorldMap::kTile * WorldMap::kTile>; // top-down indices
 
+// seg8:69F0, the opening of the East: every layer-1 cell (x, y < 255) holding the barrier
+// tile 0x743 gets 0x722 / 0x720 at (x, y - 2) / (x, y - 1), 0x730 / 0x731 / 0x732 at
+// (x .. x + 2, y) and 0x721 at (x + 1, y - 1) (seg8:6A73-6B41); one holding 0x750 gets
+// 0x744 / 0x746 / 0x756 / 0x766 at (x, y - 3 .. y) (seg8:6B69-6BED). Returns the cells written.
+struct OpenedCell { int x = 0, y = 0; };
+std::vector<OpenedCell> openEastBarriers(WorldMap& map);
+
 // Season directory map/<n>/ for a month counter (seg5:186A: table indexed by month % 12).
 int seasonForMonth(int month);
 

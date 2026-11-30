@@ -243,6 +243,16 @@ public:
     }
     bool hasNotices() const { return !notices_.empty() || !films_.empty(); }
     // The first queued notice numbered below `before` (the next the window may take).
+    // A queued notice of an event place at this cell (Notice::focusX / focusY).
+    bool hasNoticeAt(int cellX, int cellY) const {
+        for (const Notice& n : notices_) if (n.focusX == cellX && n.focusY == cellY) return true;
+        return false;
+    }
+    // A queued notice with a text in [first, last].
+    bool hasNoticeText(int first, int last) const {
+        for (const Notice& n : notices_) if (n.text >= first && n.text <= last) return true;
+        return false;
+    }
     const Notice* peekNotice(int before = INT_MAX) const {
         return notices_.empty() || notices_.front().seq >= before ? nullptr : &notices_.front();
     }
