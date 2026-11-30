@@ -10,6 +10,10 @@ static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
 
 int main() {
+    // Frame pacing: frames start every period; a slow frame waits only 1 ms.
+    CHECK(frameWaitMs(0, 16) == 16 && frameWaitMs(5, 16) == 11 && frameWaitMs(15, 16) == 1);
+    CHECK(frameWaitMs(16, 16) == 1 && frameWaitMs(40, 16) == 1);
+    CHECK(frameWaitMs(uint32_t(5) - uint32_t(0xFFFFFFFE), 16) == 9); // across the tick counter's wrap
     // Original speed follows real time; the first update only starts the clock.
     PresentationClock c;
     c.update(5000);

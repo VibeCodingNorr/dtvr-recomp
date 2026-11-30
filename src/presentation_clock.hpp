@@ -11,6 +11,14 @@
 
 namespace dtvr {
 
+// Recomp frame pacing (round perf-stutter): the wait after a frame that started `spentMs`
+// ago, so that frames begin every `periodMs` whatever the frame itself took; at least 1 ms
+// (the loop yields) once the frame has used up its period. Unsigned: a wrapped tick
+// counter still gives the elapsed time.
+inline uint32_t frameWaitMs(uint32_t spentMs, uint32_t periodMs) {
+    return spentMs < periodMs ? periodMs - spentMs : 1;
+}
+
 class PresentationClock {
 public:
     static bool validRate(int rate) { return rate == 1 || rate == 2 || rate == 4; }

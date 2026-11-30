@@ -223,8 +223,10 @@ layers or masks. Additional art is a separate task. Do not assume those layers
 exist in the original files.
 
 Render the world and interface separately when adding effects. A future GPU
-backend may implement shaders behind a presentation interface; the current SDL
-software renderer has no programmable shader pipeline. Retain an effects-free
+backend may implement shaders behind a presentation interface; the current SDL 2D
+renderer (accelerated where available since round perf-stutter, otherwise software;
+`SDL_RENDER_DRIVER=software` forces the latter) has no programmable shader
+pipeline. Retain an effects-free
 fallback and headless simulation tests. No GPU API is chosen at this stage.
 Allow all added motion, flashes and camera movement to be disabled. Cosmetic
 animation may vary across clients without changing gameplay or network traffic.

@@ -23,9 +23,14 @@ SlotView::SlotView(SDL_Renderer* renderer, const fs::path& root) : renderer_(ren
 }
 
 void SlotView::loadFrames(const fs::path& relative) {
-    const fs::path file = findCaseInsensitive(root_, relative);
-    if (file.empty()) return;
-    for (const SbsFrame& f : parseSbs(readFile(file)).frames) {
+    const std::string key = relative.generic_string();
+    auto it = files_.find(key);
+    if (it == files_.end()) {
+        const fs::path file = findCaseInsensitive(root_, relative);
+        if (file.empty()) return;
+        it = files_.emplace(key, parseSbs(readFile(file))).first;
+    }
+    for (const SbsFrame& f : it->second.frames) {
         pixels_[upper(f.name)] = f.pixels;
         sizes_[upper(f.name)] = {f.width, f.height};
     }
@@ -45,6 +50,17 @@ SDL_Texture* SlotView::housing(int reels) {
     return raw;
 }
 
+const SDL_Surface* SlotView::housingPalette(int reels) {
+    auto it = palettes_.find(reels);
+    if (it == palettes_.end()) {
+        Surface surface(nullptr, SDL_FreeSurface);
+        const fs::path path = findCaseInsensitive(root_, "bmp/slot" + std::to_string(reels) + ".bmp");
+        if (!path.empty()) surface = loadBmp(path);
+        it = palettes_.emplace(reels, std::move(surface)).first;
+    }
+    return it->second.get();
+}
+
 SDL_Texture* SlotView::frame(int reels, const std::string& name) {
     // Frames are drawn into the housing DIB, so they use the housing's palette
     // (seg2:6C63 sets colours 10..153 from it).
@@ -52,9 +68,8 @@ SDL_Texture* SlotView::frame(int reels, const std::string& name) {
     if (auto it = textures_.find(key); it != textures_.end()) return it->second.get();
     Texture t(nullptr, SDL_DestroyTexture);
     const auto px = pixels_.find(upper(name));
-    const fs::path path = findCaseInsensitive(root_, "bmp/slot" + std::to_string(reels) + ".bmp");
-    if (px != pixels_.end() && !path.empty()) {
-        const auto palette = loadBmp(path);
+    const SDL_Surface* palette = px != pixels_.end() ? housingPalette(reels) : nullptr;
+    if (palette) {
         const auto [w, h] = sizes_[upper(name)];
         Surface s(SDL_CreateRGBSurfaceWithFormat(0, w, h, 8, SDL_PIXELFORMAT_INDEX8), SDL_FreeSurface);
         if (s && palette->format->palette) {

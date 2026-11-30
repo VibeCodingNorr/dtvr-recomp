@@ -6,6 +6,7 @@
 #pragma once
 
 #include "layout.hpp"
+#include "sbs.hpp"
 #include "sdl_assets.hpp"
 #include "slot_records.hpp"
 
@@ -67,6 +68,11 @@ private:
     std::map<std::string, std::vector<uint8_t>> pixels_;   // slot0 / slot3-5.sbs frames (upper-case names)
     std::map<std::string, std::pair<int, int>> sizes_;
     std::map<std::string, Texture> textures_;               // per housing palette
+    // Read once (round perf-stutter): the parsed .sbs files and the housings' palettes,
+    // which every spin and every new frame texture read from disk before.
+    std::map<std::string, SbsFile> files_;
+    std::map<int, Surface> palettes_;
+    const SDL_Surface* housingPalette(int reels);
     std::vector<int> reels_;
     Uint32 slidIn_ = 0;         // the window has slid in
     Uint32 lever_ = kNever;     // the lever was pulled (state 1 -> 2): pass 0

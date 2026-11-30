@@ -493,7 +493,11 @@ bool Game::followUpStep() {
         followUp_ = FollowUp::None;
         if (remaining_ != 0) placeDragoForStage(stageReached_); // seg2:1495-1535, DS:22 not yet rebuilt
         else startMasterRallye();                               // seg2:1462 / 1467 / 146D
-        return true; // seg2:9C97 waits for Dr. Drago's vehicle (seg2:B454 / B55E)
+        // seg2:9C97 places him at once (9BAE, 4CEB, B477, 9CF9 -> 4C7D / 3260 -> seg6:26B6,
+        // no message pump seg6:03F7 and no wait; the waits at seg2:B454 / B55E belong to the
+        // form change seg2:B3A4 and Hau ab seg2:B4E3), and seg2:153D ff. follow directly.
+        // True only hands the rest of the stop to the window's next endTurn call.
+        return true;
     }
     return false;
 }
