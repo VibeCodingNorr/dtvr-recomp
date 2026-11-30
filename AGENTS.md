@@ -186,7 +186,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `tools/soundtrack.py`, `tools/build_soundtrack.py`, `tools/cd_soundtrack.py`,
   `tools/soundfont_defaults.py`, `tools/inspect_music.py`: Ogg sound-set preparation and
   music research (docs/soundtracks.md); `tools/soundtrack_levels.py`: the sets' measured
-  playback gains (EBU R128, docs/soundtracks.md "Levels").
+  playback gains (EBU R128, docs/soundtracks.md "Levels"), `tools/soundtrack_apply.py` adds them to
+  existing sets in place (`--apply`, also the installation manifest's pack.json hash).
 - `tools/editions.py`: the installer's edition profiles and known demos (mirrors
   `src/edition.cpp`); `tests/test_editions.py` checks both.
 - `tools/installer_update.py`: explicit verified updates, preserved local files/Ogg
