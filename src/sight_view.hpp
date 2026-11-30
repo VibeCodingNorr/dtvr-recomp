@@ -8,6 +8,7 @@
 
 #include "window_border.hpp"
 
+#include "dac_texture.hpp"
 #include "sdl_assets.hpp"
 #include "text.hpp"
 
@@ -20,6 +21,8 @@ namespace dtvr {
 
 class SightView {
 public:
+    // The DAC writes of the game (water cycle, season land) the pictures follow.
+    void setDac(const DacColours* dac) { dac_ = dac; }
     void setSprites(SpriteLookup sprites) { borderSprites_ = std::move(sprites); } // BS1-BS8
     SightView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, TextRenderer& text, const int& canvasWidth,
               const int& canvasHeight)
@@ -40,7 +43,8 @@ private:
     const int& canvasWidth_; // the shared layout's size (live widescreen switch)
     const int& canvasHeight_;
     Texture paper_{nullptr, SDL_DestroyTexture};
-    Texture picture_{nullptr, SDL_DestroyTexture};
+    DacTexture picture_; // butt/views: land colours 0x33..0x38 in 18 of them
+    const DacColours* dac_ = nullptr;
     std::string body_;
     bool open_ = false;
 };

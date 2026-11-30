@@ -3858,9 +3858,38 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   colours" under the map format).
 - **Rebuilt** in `GameScreen::cyclePalette` / `drawMap`: the world stays an
   indexed surface whose entries 0x90–0x99 rotate every 50 ms; only the visible area
-  is converted into a streaming texture each frame. **Not rebuilt:** the hardware
-  palette also affected sprites and windows using these indices; here only the map
-  cycles.
+  is converted into a streaming texture each frame.
+- **Sprites and windows** (round palette-sprites): every window paints its WinG DIB
+  after selecting the one logical palette DS:A130 (PLINFO seg5:6873,
+  investment seg8:769F, Flugzeug seg3:36C5, …; WM_QUERYNEWPALETTE /
+  WM_PALETTECHANGED seg5:3941 realize the same DS:A130), and before blitting the map
+  DIBs seg1:1822, seg2:6C70, seg2:7356 and seg6:4495 reset its colour table entries
+  0x90–0x99 to DS:9CA2 with WinGSetDIBColorTable, keeping the identity mapping. The
+  pixels are copied raw (seg2:913A), so a picture's own colour table never reaches
+  the screen; the 496 8-bit BMPs of `program/` carry the same palette apart from
+  0x33–0x38 (14 files hold a snowy set, e.g. `butt/sieg.bmp`) and a one-step
+  difference of entry 0xFE in 19 files. Hence the DAC writes 0x90–0x99
+  (seg5:3BB9) and 0x33–0x38 (seg5:3CB6) recolour every pixel of those indices.
+  Scan of the German installation (`program/`, pixels with water / land indices):
+  the Drago portraits `bmp/<n>/p<k>/?pd.bmp` (water), `<n>_assort.sbs` I_FL, Q_FL,
+  QP, U_FL (water), V_FL (land), `slot.sbs` / `slot0.sbs` SLTHAD03–16 (water),
+  SLOTHEBL (land), `equake.sbs`, `vulkan.sbs`, `nejump.sbs`, `stein.sbs` (land),
+  `nessie.sbs` (both), 18 sight pictures `butt/views/*.bmp` (land), the options
+  window `butt/<n>/<lang>/menu.bmp` and switches `op_menu/?farb.bmp` (water), the
+  other switches (land); in the scenes ZIEL / BILANZ the `butt/sbs/ziel/*.sbs`
+  musicians and cars and `butt/bilanz.bmp`, `club.bmp`, `zielausl.bmp`,
+  `zielclub.bmp`. The cycle runs while DS:13A4 ≠ 0: seg5:3C56(0) stops it for
+  PLAYER (seg1:03E4), TITEL (seg8:0426), OUTLINE (seg1:A849), the ZIEL windows DS:A04E
+  (seg7:267F, 37A3), Sieg / FLIC DS:A7B6 (seg7:73B4) and BILANZ DS:A132
+  (seg8:893C); the DAC then keeps the last phase. **Rebuilt:** `DacColours`
+  (`src/dac_colours.hpp`, no SDL) holds the entries as `GameScreen` writes them for
+  the map; `DacTexture` (`src/dac_texture.cpp`) keeps the pixels of a picture
+  holding such an index and converts it again when they change. The game's sprite
+  sets, its BMPs (`GameScreen::art`), the sight picture, the options window and the
+  slot machine follow them; tests/dac_colours_test.cpp. **Not rebuilt:** the scenes
+  ZIEL, Sieg and BILANZ (the DAC keeps the last water phase and land colours there;
+  they still show their files' colours), and the options window opened from the title
+  before a game (the DAC then still holds the palette's own entries, as here).
 
 ### Message coverage (round 81)
 

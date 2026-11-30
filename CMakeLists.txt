@@ -17,7 +17,7 @@ target_compile_features(dtvr-formats PUBLIC cxx_std_17)
 target_compile_options(dtvr-formats PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(dtvr-formats PRIVATE PkgConfig::JSONC) # edition.cpp: installation manifest
 
-add_executable(dtvr-recomp src/main.cpp src/play_view.cpp src/sdl_assets.cpp src/game_screen.cpp src/game_screen_panel.cpp src/game_screen_drago.cpp src/map_foreground.cpp src/game_screen_obstacles.cpp src/game_window.cpp src/game_window_frame.cpp src/game_window_input.cpp src/game_window_dialogs.cpp src/game_window_pad.cpp src/game_window_statement.cpp src/stat_view.cpp src/display_control.cpp src/scripted_input.cpp src/recomp_menu_view.cpp src/slot_view.cpp src/message_view.cpp src/menu_view.cpp src/card_view.cpp src/estates_view.cpp src/save_view.cpp src/setup_view.cpp src/stages_view.cpp src/overview_view.cpp src/options_view.cpp src/sound.cpp src/scene.cpp src/record_canvas.cpp src/finish_view.cpp src/victory_view.cpp src/balance_view.cpp src/balance_board_view.cpp src/stage_view.cpp src/card_shop_view.cpp src/select_player_view.cpp src/flight_view.cpp src/nails_view.cpp src/invest_view.cpp src/risiko_view.cpp src/sb_button.cpp src/window_border.cpp src/event_scenes.cpp src/mouse_control_view.cpp src/controller.cpp src/pad_input.cpp src/film_view.cpp src/sight_view.cpp src/subtitle_view.cpp src/intro_view.cpp src/logo_view.cpp src/text.cpp src/osk_view.cpp)
+add_executable(dtvr-recomp src/main.cpp src/play_view.cpp src/sdl_assets.cpp src/game_screen.cpp src/dac_texture.cpp src/game_screen_panel.cpp src/game_screen_drago.cpp src/map_foreground.cpp src/game_screen_obstacles.cpp src/game_window.cpp src/game_window_frame.cpp src/game_window_input.cpp src/game_window_dialogs.cpp src/game_window_pad.cpp src/game_window_statement.cpp src/stat_view.cpp src/display_control.cpp src/scripted_input.cpp src/recomp_menu_view.cpp src/slot_view.cpp src/message_view.cpp src/menu_view.cpp src/card_view.cpp src/estates_view.cpp src/save_view.cpp src/setup_view.cpp src/stages_view.cpp src/overview_view.cpp src/options_view.cpp src/sound.cpp src/scene.cpp src/record_canvas.cpp src/finish_view.cpp src/victory_view.cpp src/balance_view.cpp src/balance_board_view.cpp src/stage_view.cpp src/card_shop_view.cpp src/select_player_view.cpp src/flight_view.cpp src/nails_view.cpp src/invest_view.cpp src/risiko_view.cpp src/sb_button.cpp src/window_border.cpp src/event_scenes.cpp src/mouse_control_view.cpp src/controller.cpp src/pad_input.cpp src/film_view.cpp src/sight_view.cpp src/subtitle_view.cpp src/intro_view.cpp src/logo_view.cpp src/text.cpp src/osk_view.cpp)
 target_compile_definitions(dtvr-recomp PRIVATE DTVR_VERSION="${PROJECT_VERSION}")
 target_compile_options(dtvr-recomp PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(dtvr-recomp PRIVATE dtvr-formats PkgConfig::SDL2)
@@ -141,6 +141,10 @@ add_executable(flight-view-test tests/flight_view_test.cpp
 target_compile_options(flight-view-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(flight-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME flight-view COMMAND flight-view-test)
+add_executable(dac-colours-test tests/dac_colours_test.cpp src/dac_texture.cpp)
+target_compile_options(dac-colours-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(dac-colours-test PRIVATE dtvr-formats PkgConfig::SDL2)
+add_test(NAME dac-colours COMMAND dac-colours-test)
 add_executable(card-shop-view-test tests/card_shop_view_test.cpp
     src/card_shop_view.cpp src/sdl_assets.cpp src/scene.cpp src/text.cpp)
 target_compile_options(card-shop-view-test PRIVATE -Wall -Wextra -Wpedantic)

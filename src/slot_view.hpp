@@ -7,6 +7,7 @@
 
 #include "layout.hpp"
 #include "sbs.hpp"
+#include "dac_texture.hpp"
 #include "sdl_assets.hpp"
 #include "slot_records.hpp"
 
@@ -19,6 +20,8 @@ namespace dtvr {
 
 class SlotView {
 public:
+    // The DAC writes of the game (water cycle, season land) the pictures follow.
+    void setDac(const DacColours* dac) { dac_ = dac; }
     SlotView(SDL_Renderer* renderer, const std::filesystem::path& root);
     // Starts the animation for a new spin (reel values 1..6, one to five reels).
     // `computer`: the window slides out by itself after the count (seg2:664E);
@@ -67,7 +70,8 @@ private:
     std::filesystem::path root_;
     std::map<std::string, std::vector<uint8_t>> pixels_;   // slot0 / slot3-5.sbs frames (upper-case names)
     std::map<std::string, std::pair<int, int>> sizes_;
-    std::map<std::string, Texture> textures_;               // per housing palette
+    std::map<std::string, DacTexture> textures_;            // per housing palette; SLTHAD hold water
+    const DacColours* dac_ = nullptr;
     // Read once (round perf-stutter): the parsed .sbs files and the housings' palettes,
     // which every spin and every new frame texture read from disk before.
     std::map<std::string, SbsFile> files_;
