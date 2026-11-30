@@ -18,8 +18,11 @@ std::string amountText(double v) {
 bool Game::openCardWindow() {
     if (spinPending()) return false;
     if (current_ < 0 || !(players_[size_t(current_)].flags & kFlagCardsBlocked)) return true;
-    notice(1020 + rng_.random(2), {playerArg(current_)});
-    sound(5, 15); // Sfx08 (seg2:0B8D)
+    const int text = 1020 + rng_.random(2); // seg2:0B47 seg6:1343(2) + 0x3FC
+    // seg2:0B8D seg1:2C9B(5, 15, 0) (Sfx08) before the modal message seg6:51EA at 0BA1:
+    // the sound starts with the message, not after it has been closed.
+    sound(5, 15);
+    notice(text, {playerArg(current_)});
     messages_.push_back(playerName(current_) + ": Karten blockiert (Text 1020)");
     return false;
 }

@@ -111,11 +111,16 @@ void GameWindow::updateFrame(int frame) {
     // The event handlers of seg8 (seg8:1E42, 2355, 2A01, 3BDA, 427F, 4933, 4EEA, 5A45,
     // 5EED, 6C41) call seg1:275E once their message has been closed: the event music
     // stops and the next background piece starts from the beginning.
-    if (eventMusicNotice_ >= 0) {
+    {
         const Notice* front = screen_.messages().front();
-        const int settled = front ? std::min(front->seq, noticesTaken_) : noticesTaken_;
-        if (settled > eventMusicNotice_) {
+        const int shown = front ? front->seq : -1;
+        if (noticeClosed(eventMusicNotice_, shown, noticesTaken_)) {
             eventMusicNotice_ = -1;
+            music_.nextBackground();
+        }
+        // seg2:13E2: the reward's message of a stage with stages left ends the finish music.
+        if (noticeClosed(stopMusic_.afterNotice, shown, noticesTaken_)) {
+            stopMusic_.afterNotice = -1;
             music_.nextBackground();
         }
     }
@@ -228,11 +233,20 @@ void GameWindow::updateFrame(int frame) {
     // The next destination (seg2:1486 / 1453 -> seg7:372F(1 / 3)) after the finish.
     screen_.announcement().update(SDL_GetTicks());
     if (announceHeld_ && !screen_.announcement().active()) announceHeld_ = false;
+    // seg2:153D / seg4:0EB5: after the announcement (and Dr. Drago's placement) seg1:275E.
+    if (stopMusic_.afterAnnouncement
+        && announcementMusicOver(screen_.announcement().active(), play_.game().fieldFollowUpPending(),
+                                 screen_.dragoTravelling())) {
+        stopMusic_.afterAnnouncement = false;
+        music_.nextBackground();
+    }
     if (!screen_.title()
         && announcementMayStart(play_.game().announceSerial() != announceSeen_, stopSequences(), modalState(),
                                 estates.isOpen(), play_.game().hasNoticesBefore(play_.game().announceNotice()))) {
         announceSeen_ = play_.game().announceSerial();
         announceHeld_ = true;
+        music_.interrupt("a1"); // seg2:1449 / 147C: A1 (DS:1A52 / 1A55) before seg7:372F
+        stopMusic_.afterAnnouncement = true;
         screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks());
     }
     if (!screen_.title() && play_.game().balanceSerial() != balanceSeen_ && !moving_ && !screen_.messages().open()
@@ -249,6 +263,7 @@ void GameWindow::updateFrame(int frame) {
             play_.game().balanceClose();
             return play_.game().balanceClosing();
         };
+        music_.interrupt("a1"); // seg2:0788: A1 (DS:1A23) before seg8:88C6, no volume change
         screen_.startBalance(SDL_GetTicks(), std::move(commands)); // without its bitmap no show (seg8:89C0)
         balanceShown_ = true;
     }
@@ -267,6 +282,7 @@ void GameWindow::updateFrame(int frame) {
     // seg8:88C6 returns when the show ends: the player change goes on.
     if (balanceShown_ && !screen_.balance().active()) {
         balanceShown_ = false;
+        music_.nextBackground(); // seg2:07D4 seg1:275E after seg8:88C6 / 8BC6 / 8B41
         if (play_.game().balanceFinish()) report();
     }
     // After the Master-Rallye: the victory (seg7:71C4), then the title (WM_COMMAND 0x424).
@@ -281,6 +297,8 @@ void GameWindow::updateFrame(int frame) {
                           play_.game().hasNoticesBefore(play_.game().finishNotice()))) {
         finishSeen_ = play_.game().finishSerial();
         music_.interrupt(play_.game().finishMusic());
+        // seg2:13E2 follows the reward's message (seg2:13D0); not after the Master-Rallye.
+        stopMusic_.afterNotice = play_.game().phase() == Game::Phase::GameOver ? -1 : play_.game().finishNotice();
         screen_.startFinish(play_.game().finishField(), play_.game().finishPlayer(), SDL_GetTicks());
     }
     updateStatement(); // STAT (seg2:07E1 / 12A3): game_window_statement.cpp

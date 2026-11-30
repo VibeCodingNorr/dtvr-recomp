@@ -54,4 +54,33 @@ bool announcementMayStart(bool due, const StopSequences& s, const ModalState& m,
 // the finish and the announcement have run.
 inline bool stopSequencesDone(const StopSequences& s) { return !s.finishDue && !s.announcementDue; }
 
+// Music of a stop (seg1:2A30 plays a cue, seg1:275E starts the next background piece;
+// neither draws a random number). The cues the window starts with the windows are
+// Z1 / Z2 before the finish (seg2:12D8), A1 before the stage announcement (seg2:1449 /
+// 147C) and the start announcement (seg4:0E8A), A1 before the year balance (seg2:0788).
+// The background follows:
+//  - at a stage with stages left, the reward's message after the finish (seg2:13D0 ->
+//    13E2); after the Master-Rallye's finish nothing (seg2:11C5 .. 12B4, the victory's
+//    "S" follows, seg7:71DC);
+//  - once the stage announcement and Dr. Drago's placement have run (seg2:1453 / 1486 ->
+//    146D / 1535 -> 153D), the start announcement too (seg4:0E94 -> 0EB5);
+//  - when the year balance BILANZ has closed (seg8:88C6 -> seg2:07D4).
+struct StopMusic {
+    int afterNotice = -1;      // 275E once this notice has been closed, -1 none
+    bool afterAnnouncement = false; // 275E once the announcement and the stop's rest are over
+};
+
+// `notice` has been closed: every notice up to it was taken and none is shown any more.
+// `shown` is the sequence of the open message (-1 none), `taken` one past the highest taken.
+inline bool noticeClosed(int notice, int shown, int taken) {
+    const int settled = shown >= 0 && shown < taken ? shown : taken;
+    return notice >= 0 && settled > notice;
+}
+
+// The announcement window is gone, Game has run the stop's follow-ups (Dr. Drago's
+// placement, seg2:9C97) and his vehicle has arrived (seg2:9C97 waits, seg2:B454 / B55E).
+inline bool announcementMusicOver(bool announcementActive, bool followUpPending, bool dragoTravelling) {
+    return !announcementActive && !followUpPending && !dragoTravelling;
+}
+
 } // namespace dtvr

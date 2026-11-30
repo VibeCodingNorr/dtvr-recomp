@@ -306,6 +306,7 @@ bool GameWindow::turnMenuDue() {
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
     screen_.setTitle(true);
+    stopMusic_ = StopMusic{}; // seg4:075B: no seg1:275E of the game follows (the music goes on)
     openMenu("MAIN");
     // seg8:0DE7: "Spiel fortsetzen" (position 1) is grayed without an autosave: profile
     // Save/AS (DS:1864 / DS:1861, seg5:22C0) 0 -> seg6:156D, EnableMenuItem(MAIN, 1,
@@ -325,10 +326,12 @@ void GameWindow::startGame(bool fresh) {
     screen_.setTitle(false);
     screen_.reloadMap(); // europe.map afresh for every new or loaded game (R seg5:182F)
     syncColorcycle();    // seg5:186A(.., 1) of the start reads the current [Setup] Colorcycle
+    stopMusic_ = StopMusic{}; // nothing of an earlier game is due any more
     if (fresh) {
         screen_.startAnnouncement(2, 3, SDL_GetTicks());
         autosaved_ = -1;        // the first turn of a started game is saved too
         music_.interrupt("a1"); // seg4:0E8A, starting a game
+        stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
     } else {
         // seg4:069B / 061D: no autosave (seg8:A870 is called only by the player change,
         // seg2:0837) and no cue a1, only seg1:275E: the next background cue g0-g5 from
