@@ -941,6 +941,20 @@ window; *round 141* adds the form change's drive and Hau ab.
 - **Hau ab** seg2:B4E3: route from the old to the new holder's field, the music
   F3 (DS:3DEB), DS:9CFC = the target, DS:9CFE = 1, DS:9566 = 2; the same wait
   (seg2:B55E), then seg1:2889.
+- **One travel at a time** (round drago-downgrade): Hau ab (seg2:B4E3) waits in
+  seg2:B55E and the form change (seg2:B3A4 → 9804) in seg2:B454 until seg2:98D0 sets
+  DS:96A0 = 1, so a travel always starts where the previous one ended; seg2:9804 /
+  9996 clear the trail (seg2:4CEB) and route from the holder's field. The recomp's game
+  can reach a Hau ab and the next holder's turn start (its form change) before the
+  window draws a frame; the window started the hand-over and then replaced its route
+  with the form change's, so Dr. Drago left the old holder heading straight for the
+  new holder's field across the map (reproduced with seed 3, three computers: Hau ab
+  and the change 0 → 1 in one frame, 700 pixels apart). Now the window starts a
+  pending form change only after the running travel has ended, `DragoVehicle` refuses
+  a second travel, and the game keeps waiting until it has started
+  (`GameScreen::dragoTravelling`). Form-change rule in rally.exe for reference: DS:9CFD
+  changes only at seg2:991D (98D0, when the route back succeeds) or to 0xFF
+  (seg2:985B); seg2:B3A4 never writes it itself.
 - **Rebuilt approximations:** the trail gets the holder's fields from the drawn
   drive; a meeting adds the new holder's field; the vehicles' ticks of a frame run
   before his; when the old form's step triggers the switch, the old form's frame

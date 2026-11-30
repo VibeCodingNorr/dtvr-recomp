@@ -222,7 +222,7 @@ bool DragoVehicle::route(int from, int to, const Board& board) {
 }
 
 bool DragoVehicle::startFormChange(int newForm, int startSide, const DragoContext& ctx) {
-    if (!placed_ || newForm == form_) return false;
+    if (!placed_ || newForm == form_ || travelling()) return false; // one travel at a time (seg2:B454)
     startField_ = dragoStartField(ctx.board, ctx.holderField, startSide, ctx.view);
     if (startField_ < 0 || !route(ctx.holderField, startField_, ctx.board)) return false;
     travel_ = Travel::Leaving; // DS:9CFE = 1, DS:9566 = 0, DS:94EC = the new form
@@ -231,7 +231,7 @@ bool DragoVehicle::startFormChange(int newForm, int startSide, const DragoContex
 }
 
 bool DragoVehicle::startHandOver(int fromField, const DragoContext& ctx) {
-    if (!placed_ || !route(fromField, ctx.holderField, ctx.board)) return false;
+    if (!placed_ || travelling() || !route(fromField, ctx.holderField, ctx.board)) return false; // seg2:B55E
     travel_ = Travel::HandOver; // DS:9566 = 2, DS:94EC = 0xFF
     pendingForm_ = -1;
     return true;

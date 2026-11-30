@@ -145,6 +145,23 @@ int main() {
         while (h.travelling() && guard++ < 2000) h.movePass(there);
         CHECK(!h.travelling() && 20 * 16 - h.x() <= 0x30 && h.y() == 160);
     }
+    // One travel at a time (seg2:B55E / B454 wait for DS:96A0): a form change requested
+    // while Hau ab drives him is refused, so it cannot replace the hand-over's route and
+    // send him straight from the old holder across the map; it starts after the arrival.
+    {
+        DragoVehicle h;
+        h.place(1, 2 * 16, 160, 2, 0, b, cell);
+        const DragoContext there{20 * 16, 160, 9, b, cell, DragoView{0, 0, 7 * 16, 400}};
+        CHECK(h.startHandOver(0, there));
+        CHECK(!h.startFormChange(0, 0, there) && h.form() == 1 && h.travelling());
+        CHECK(!h.startHandOver(0, there)); // nor a second hand-over
+        int guard = 0;
+        while (h.travelling() && guard++ < 2000) h.movePass(there);
+        CHECK(!h.travelling() && 20 * 16 - h.x() <= 0x30);
+        const DragoView wide{0, 0, 7 * 16, 400};
+        const DragoContext later{20 * 16, 160, 9, b, cell, wide};
+        CHECK(h.startFormChange(0, 0, later) && h.travelling()); // after the arrival it starts
+    }
 
     if (failures) std::fprintf(stderr, "drago_vehicle_test: %d failures\n", failures);
     else std::puts("drago_vehicle_test: OK");
