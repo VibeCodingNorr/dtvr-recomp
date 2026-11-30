@@ -8,7 +8,9 @@ namespace fs = std::filesystem;
 namespace dtvr {
 namespace {
 
-constexpr int kWidth = 0x114, kHeight = 0x100;      // CreateWindow seg3:3212
+// CreateWindow seg3:3212 / 3215 pushes the width 0x100 before the height 0x114: a
+// client area of 240 x 260 (Thin border), the size of butt/f.bmp.
+constexpr int kWidth = 0x100, kHeight = 0x114;
 constexpr int kRowTop = 0x32, kRowHeight = 0x18, kRowWidth = 0xF0; // seg3:33C8
 constexpr SDL_Color kBrown{67, 27, 0, 255}, kWhite{255, 255, 255, 255};
 
@@ -37,6 +39,8 @@ void FlightView::open(bool eastOpen, bool lastStage) {
 }
 
 SDL_Rect FlightView::windowRect() const {
+    // CreateWindow at (0, 0) in the canvas DS:40, centred at the end of WM_CREATE by
+    // seg6:0000 (seg3:364C): half the size difference, C division, not below 0.
     return SDL_Rect{(layout_.width - kWidth) / 2, (layout_.height - kHeight) / 2, kWidth, kHeight};
 }
 
@@ -80,23 +84,23 @@ void FlightView::draw() {
     if (!open_) return;
     drawWindowBorder(renderer_, borderSprites_, windowRect(), BorderSize::Thin); // seg3:3938
     const SDL_Rect b = box();
-    if (paper_) {
+    if (paper_) { // seg2:913A at (0, 0) at its own size, once (seg3:3775)
         int pw = 0, ph = 0;
         SDL_QueryTexture(paper_.get(), nullptr, nullptr, &pw, &ph);
-        for (int y = 0; pw > 0 && ph > 0 && y < b.h; y += ph)
-            for (int x = 0; x < b.w; x += pw) {
-                const SDL_Rect src{0, 0, std::min(pw, b.w - x), std::min(ph, b.h - y)};
-                const SDL_Rect dst{b.x + x, b.y + y, src.w, src.h};
-                SDL_RenderCopy(renderer_, paper_.get(), &src, &dst);
-            }
+        const SDL_Rect src{0, 0, std::min(pw, b.w), std::min(ph, b.h)};
+        const SDL_Rect dst{b.x, b.y, src.w, src.h};
+        SDL_RenderCopy(renderer_, paper_.get(), &src, &dst);
     }
-    // seg3:36F6: Arial 20 weight 600 for the heading, 18 for the towns, colour 0x45,
-    // centred (format 0x120); the focused town in white.
-    TextStyle head{20, true, false, true, false, 0, kBrown};
-    text_.draw(renderer_, text(5601), ScreenRect{b.x, b.y + 12, kRowWidth, kRowHeight}, head);
+    // seg3:36F6: Arial 20 weight 600 for the heading, 18 for the towns (seg3:3815), colour
+    // 0x45, the focused town 0xFF. DrawText format 0x120 (DT_SINGLELINE | DT_NOCLIP: left,
+    // top) in the client rectangle with left / top + 10 (seg3:37BF / 37C4); the rows
+    // start 0x28 lower (37F4) and step by 0x18 (38A1).
+    const TextStyle head{20, true, false, false, false, 0, kBrown};
+    text_.draw(renderer_, text(5601), ScreenRect{b.x + 10, b.y + 10, b.w - 10, b.h - 10}, head);
     for (int i = 0; i < rows(); ++i) {
-        TextStyle row{18, true, false, true, false, 0, i == focus_ ? kWhite : kBrown};
-        text_.draw(renderer_, text(5602 + i), ScreenRect{b.x, b.y + kRowTop + i * kRowHeight + 2, kRowWidth, kRowHeight}, row);
+        const TextStyle row{18, true, false, false, false, 0, i == focus_ ? kWhite : kBrown};
+        const int top = 10 + 0x28 + i * kRowHeight;
+        text_.draw(renderer_, text(5602 + i), ScreenRect{b.x + 10, b.y + top, b.w - 10, b.h - top}, row);
     }
 }
 
