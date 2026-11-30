@@ -312,4 +312,8 @@ bool SaveSlots::loadNewest(Game& game, std::string& error, int* loaded) const {
     return false;
 }
 
+bool autosaveDue(const AutosaveState& s) {
+    return s.gameRunning && !s.demo && s.humansLeft && !s.computerTurnRunning && !s.waiting && s.turn != s.lastTurn;
+}
+
 } // namespace dtvr

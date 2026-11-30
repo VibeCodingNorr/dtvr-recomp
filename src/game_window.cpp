@@ -135,6 +135,10 @@ void GameWindow::start() {
     // The intro removes the logo once its files are loaded (seg7:044D), the set-up
     // before the title (seg5:020C); both -> seg6:0B37.
     logo_.hide();
+    // A direct start (no title, no menu-only smoke) plays the game it was given; with the
+    // title (also while the intro runs) the start-up game is not the user's.
+    gameRunning_ = !options_.title && options_.openMenu.empty();
+    autosaved_ = play_.game().turnSerial();
     if (options_.title && !introShown_) openTitle();
     if (options_.openSetup) { screen_.setTitle(true); menu_.close(); command(1020); }
     if (options_.openStages) { screen_.setTitle(true); menu_.close(); screen_.stages().open(screen_.settings().rounds); }
@@ -330,6 +334,7 @@ bool GameWindow::turnMenuDue() {
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
     screen_.setTitle(true);
+    gameRunning_ = false; // the game behind the title is no game of the user's (no autosave)
     stopMusic_ = StopMusic{}; // seg4:075B: no seg1:275E of the game follows (the music goes on)
     openMenu("MAIN");
     // seg8:0DE7: "Spiel fortsetzen" (position 1) is grayed without an autosave: profile
@@ -352,17 +357,18 @@ void GameWindow::startGame(bool fresh) {
     screen_.reloadMap(); // europe.map afresh for every new or loaded game (R seg5:182F)
     syncColorcycle();    // seg5:186A(.., 1) of the start reads the current [Setup] Colorcycle
     stopMusic_ = StopMusic{}; // nothing of an earlier game is due any more
+    // seg4:0E76 (new) and seg4:0630 (loaded) call the turn start seg2:0407 directly; only
+    // the player change writes the autosave (seg2:0837 -> seg8:A870), so not this turn.
+    gameRunning_ = true;
+    autosaved_ = play_.game().turnSerial();
     if (fresh) {
         screen_.startAnnouncement(2, 3, SDL_GetTicks());
-        autosaved_ = -1;        // the first turn of a started game is saved too
         music_.interrupt("a1"); // seg4:0E8A, starting a game
         stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
     } else {
-        // seg4:069B / 061D: no autosave (seg8:A870 is called only by the player change,
-        // seg2:0837) and no cue a1, only seg1:275E: the next background cue g0-g5 from
+        // seg4:069B / 061D: no cue a1, only seg1:275E: the next background cue g0-g5 from
         // zero. Its DS:A111 = 6 holds the turn-based change for six player changes, as
         // the player's hold from the turn the cue starts at.
-        autosaved_ = play_.game().turnSerial();
         music_.turn(play_.game().eventClock().turns);
         music_.nextBackground();
     }

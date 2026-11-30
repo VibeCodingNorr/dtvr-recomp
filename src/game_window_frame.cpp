@@ -196,10 +196,11 @@ void GameWindow::updateFrame(int frame) {
         if (!menu_.isOpen() && !saveDialog.isOpen() && !screen_.setup().isOpen() && !screen_.stages().isOpen() && !screen_.options().isOpen()
             && !screen_.pictureShown() && !screen_.messages().open())
             openTitle();
-    } else if (play_.game().humansLeft() && play_.game().turnSerial() != autosaved_
-               && !play_.game().computerTurnRunning() && play_.game().phase() != Game::Phase::Balance
-               && play_.game().investmentOffer() == EventKind::None // seg2:07EF (offer inside) before 0837
-               && play_.game().phase() != Game::Phase::Statement) { // seg2:0837 -> seg8:A870 at each turn start
+    } else if (autosaveDue({gameRunning_, play_.game().demo(), play_.game().humansLeft(),
+                            play_.game().computerTurnRunning(),
+                            play_.game().phase() == Game::Phase::Balance || play_.game().phase() == Game::Phase::Statement
+                                || play_.game().investmentOffer() != EventKind::None, // seg2:07EF (offer inside) before 0837
+                            play_.game().turnSerial(), autosaved_})) { // seg2:0837 -> seg8:A870
         std::string error;
         if (!screen_.saveSlots().saveAuto(play_.game(), error)) std::cerr << "Autosave: " << error << "\n";
         autosaved_ = play_.game().turnSerial();
