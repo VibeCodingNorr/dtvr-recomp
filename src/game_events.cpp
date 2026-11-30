@@ -127,7 +127,8 @@ void Game::applyEvent(EventKind kind) {
     case EventKind::Volcano: {
         const Cell place = nextVolcanoPlace(places_);
         const int town = townAtCell(towns_, place);
-        eventNotice((places_.volcano == 0 ? 5281 : 5301) + rng_.random(2), {}, place.x, place.y); // DS:69F0, seg8:3AA0
+        const Cell crater = volcanoCrater(places_.volcano); // the scene and the view's centre
+        eventNotice((places_.volcano == 0 ? 5281 : 5301) + rng_.random(2), {}, crater.x, crater.y); // DS:69F0, seg8:3AA0
         rng_.random(2);
         if (town >= 0) damageTown(town, 37);
         return;

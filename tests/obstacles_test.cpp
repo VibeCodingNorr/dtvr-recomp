@@ -78,6 +78,9 @@ int main() {
     for (int i = 0; i < 12; ++i) nextNessiePlace(places);
     CHECK(places.nessie == 0);                                      // 12 -> 0 wraps
     CHECK(nextVolcanoPlace(places).x == 15 && nextVolcanoPlace(places).x == 153);
+    // The animation and the view use the crater cells, not the damaged towns (seg8:38FE).
+    CHECK(volcanoCrater(0).x == 0x9E && volcanoCrater(0).y == 0xE9);
+    CHECK(volcanoCrater(1).x == 9 && volcanoCrater(1).y == 5);
     CHECK(nextQuakePlace(places).x == 151 && nextRockfallCell(places).x == 196);
 
     // Damage town selection by category with the owned-entry preference.

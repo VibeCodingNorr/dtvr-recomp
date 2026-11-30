@@ -2653,7 +2653,15 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   repetitions 0), position the victim's field (DS:52 record +0 / +1) · 16 +
   (0xC, 4); the view zooms and centres on the victim (seg2:3216). **Volcano**
   seg8:36FD: `vulkan.sbs` (DS:69FF), 54 frames V01–V29 (delay 5, repetitions 0),
-  place table (DS:69F0) · 16 + (0xD, 0x11). **Rockfall** seg8:5A76: `stein.sbs`
+  place table (DS:69F0) · 16 + (0xD, 0x11). *Corrected (round vulkan-frame):* the
+  handler holds two tables: the crater cells (0x9E, 0xE9) Ätna / (9, 5) Hekla
+  (bp−0xE2 / −0xE6, seg8:38FE–3910) place the animation (seg8:39A8–39CC) and centre
+  the view (seg6:3064, seg8:3A84–3AA0); the town cells (0x99, 0xEA) / (0xF, 0xF)
+  (bp−0xEA / −0xEE, seg8:3916–392C) only select the damaged town (seg8:3B74 / 3B85).
+  The rebuild used the town cells for both, so the frame stood beside the crater,
+  over the sea at Ätna. The frames are keyed with 0 like every sprite-list entry
+  (seg2:1A91 → seg5:4FC6(…, 0) at seg2:1AF5); their land background is not
+  transparent in rally.exe either. **Rockfall** seg8:5A76: `stein.sbs`
   (DS:717F), 33 frames st01–st33 (delay 3, repetitions 0), place (DS:7170) · 16
   + (7, −0x17). Their WAV files `snd\e2`, `e4`, `e9` are not on this disc.
 - **Earthquake** seg8:3C0B (round 71): DS:6AC4 selects one of twelve places
