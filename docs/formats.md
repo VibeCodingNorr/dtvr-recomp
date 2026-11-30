@@ -2364,10 +2364,14 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   over therefore plays the whole turn from its card choice, as at any turn start; a
   computer switched back to human leaves the turn to ONFIELD. Rebuilt as
   `Game::switchDriver` (refused after the spin); the former takeover within a move
-  (route over the remaining fields) is removed. Not rebuilt: rally.exe also opens
-  ONFIELD at a computer's turn start (seg2:0864 has no seg2:5C02 test), so a quick
-  player could switch a computer back before its first command; the recomp's
-  computer acts at once and shows no ONFIELD.
+  (route over the remaining fields) is removed. rally.exe also opens ONFIELD at a
+  computer's turn start (seg2:0864 → 068F has no seg2:5C02 test; 068F itself only
+  waits for the message queue, seg2:06A3, opens the menu, seg2:06C9, greys "Karte
+  einsetzen" without cards, seg2:06E5, and sets DS:96A0 = 1); the computer's first
+  command (seg5:7102 state 1 posts 0x406 / 0x407 from the next idle pass) closes it
+  through seg4:0B76. *Round onfield-computer:* the window opens ONFIELD once at a
+  computer's turn start and closes it one frame later, before the computer's first
+  action. A player is not quick enough to pick an item in that frame.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is

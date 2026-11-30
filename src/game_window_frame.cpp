@@ -306,6 +306,12 @@ void GameWindow::updateFrame(int frame) {
     updateInvest();    // the investment offer (seg8:6FBF): game_window_dialogs.cpp
     // A finish or stage announcement still to be shown holds the game too (rally.exe runs
     // them inside the field action, seg2:11A6 ff.): no computer turn runs ahead of them.
+    // seg4:0B76: every command closes ONFIELD first; a computer's first command (the card
+    // choice's 0x406 / 0x407, seg5:7102 state 1) comes with the next idle pass after the
+    // menu opened at its turn start, so the menu is seen for about one pass.
+    if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
+        && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer()))
+        menu_.close();
     modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
     if (!modal_ && !moving_ && play_.update(SDL_GetTicks(), true)) report();
@@ -339,6 +345,14 @@ void GameWindow::updateFrame(int frame) {
     if (!modal_ && !moving_ && turnMenuDue() && !options_.rollAtStart && !play_.game().hasNotices()
         && pendingFilms_.empty())
         openMenu("ONFIELD");
+    // seg2:0864 -> 068F opens ONFIELD at every turn start, a computer's too (no seg2:5C02
+    // test there); once per turn, as the computer's first command closes it.
+    else if (!modal_ && !moving_ && computerTurnMenuDue() && computerMenuTurn_ != play_.game().turnSerial()
+             && !options_.rollAtStart && !play_.game().hasNotices() && pendingFilms_.empty()) {
+        openMenu("ONFIELD");
+        computerMenuTurn_ = play_.game().turnSerial();
+        computerMenuFrame_ = frame;
+    }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
         && !play_.game().isComputer(play_.game().currentPlayer()) && play_.handleKey(heldArrow_, 0))
