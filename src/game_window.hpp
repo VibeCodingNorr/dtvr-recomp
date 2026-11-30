@@ -68,6 +68,8 @@ private:
     // The logo's minimum time (recomp, kLogoMinimumMs) or, with `hold` (--logo), until a
     // key or left click; false when the window was closed.
     bool waitLogo(bool hold);
+    static constexpr Uint32 kFrameMs = 16; // recomp frame period (as the former fixed wait)
+    static void waitFrame(Uint32 frameStart);
     bool swallowLogoSkip(const SDL_Event& event); // the rest of the key / click that ended the logo
     Settings menuSettings();                 // the layout in use (--[no-]widescreen may override the setting)
     void applySettings(const Settings& s);   // saved; the OPTION window shows the same smoothing

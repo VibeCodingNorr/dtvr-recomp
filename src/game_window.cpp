@@ -39,9 +39,16 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     if (!window) throw std::runtime_error(SDL_GetError());
     if (options.windowW > 0 && options.windowH > 0) SDL_SetWindowSize(window.get(), options.windowW, options.windowH);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    // An accelerated renderer when the system has one (round perf-stutter: SDL's software
+    // renderer needs 15-20 ms per frame for the stretched copies at a scaled output, so
+    // the game ran at about 20 frames per second in widescreen or at 2x); the software
+    // renderer otherwise (dummy driver, no GPU) or with SDL_RENDER_DRIVER=software. The
+    // pieces are copied with the same nearest / linear sampling either way.
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
-        SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE), SDL_DestroyRenderer);
+        SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE), SDL_DestroyRenderer);
+    if (!renderer) renderer.reset(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE));
     if (!renderer) throw std::runtime_error(SDL_GetError());
+    if (SDL_RendererInfo info{}; SDL_GetRendererInfo(renderer.get(), &info) == 0) std::cout << "Renderer: " << info.name << "\n";
     if (SDL_RenderSetLogicalSize(renderer.get(), layout.width, layout.height) != 0
         || SDL_RenderSetIntegerScale(renderer.get(), displaySettings.integerScale && layout.extra() == 0 ? SDL_TRUE : SDL_FALSE) != 0)
         throw std::runtime_error(SDL_GetError());
@@ -234,10 +241,19 @@ bool GameWindow::waitLogo(bool hold) {
     }
 }
 
+// Recomp frame pacing (round perf-stutter): one frame every kFrameMs from its start,
+// so the time a frame takes no longer adds to the wait (before: work + 16 ms, measured
+// 19-57 ms per frame). The game's own clocks (vehicle ticks, slot machine, windows) run
+// on SDL_GetTicks and do not depend on the frame rate.
+void GameWindow::waitFrame(Uint32 frameStart) {
+    SDL_Delay(frameWaitMs(SDL_GetTicks() - frameStart, kFrameMs));
+}
+
 int GameWindow::run() {
     if (!waitLogo(options_.logo)) return 0;
     start();
     for (int frame = 1; running_; ++frame) {
+        const Uint32 frameStart = SDL_GetTicks();
         updateFrame(frame);
         SDL_Event event;
         while (SDL_PollEvent(&event))
@@ -252,7 +268,7 @@ int GameWindow::run() {
         if (!options_.screenshot.empty() && (last || !options_.smokeTest)) displayControl_.screenshot(options_.screenshot);
         SDL_RenderPresent(renderer_);
         if (last) break;
-        SDL_Delay(16);
+        waitFrame(frameStart);
     }
     return 0;
 }
