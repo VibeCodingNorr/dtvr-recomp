@@ -39,7 +39,17 @@ bool inside(const SDL_Rect& r, int x, int y) {
 
 RecompMenuView::RecompMenuView(SDL_Renderer* renderer, const fs::path& root, const ScreenLayout& layout,
                                TextRenderer& text, std::string version)
-    : renderer_(renderer), root_(root), layout_(layout), text_(text), version_(std::move(version)) {}
+    : renderer_(renderer), root_(root), layout_(layout), text_(text), version_(std::move(version)),
+      manual_(renderer, root, layout, text) {}
+
+void RecompMenuView::setManualSources(char languageLetter, ManualView::SpriteLookup sprites) {
+    manual_.setSources(languageLetter, std::move(sprites));
+    menu_.setManualLanguage(manualLanguage(languageLetter));
+}
+
+SDL_Rect RecompMenuView::manualArea(const Geometry& g) const {
+    return {g.content.x, g.content.y + px(44), g.content.w, g.content.h - px(44)};
+}
 
 SDL_Rect RecompMenuView::sliderBar(const SDL_Rect& row) const {
     const int w = px(200), h = px(12);
@@ -92,7 +102,8 @@ RecompMenu::Action RecompMenuView::handle(const SDL_Event& event) {
         if (event.type == SDL_MOUSEBUTTONDOWN) menu_.cancelCapture("Abgebrochen, die Belegung bleibt.");
         return RecompMenu::Action::None;
     }
-    if (event.type == SDL_MOUSEWHEEL && menu_.pages()[size_t(menu_.page())].table() && menu_.inItems()) {
+    const bool manualPage = menu_.onManual();
+    if (event.type == SDL_MOUSEWHEEL && (menu_.pages()[size_t(menu_.page())].table() || manualPage) && menu_.inItems()) {
         if (event.wheel.y > 0) return menu_.input(Input::Up); // the table scrolls with the focus
         if (event.wheel.y < 0) return menu_.input(Input::Down);
         return RecompMenu::Action::None;
@@ -123,6 +134,10 @@ RecompMenu::Action RecompMenuView::handle(const SDL_Event& event) {
     const int x = event.button.x, y = event.button.y;
     for (size_t i = 0; i < g.pages.size(); ++i)
         if (inside(g.pages[i], x, y)) { menu_.focusPage(int(i)); return RecompMenu::Action::None; }
+    if (manualPage && manual_.click(manualArea(g), menu_.manual(), x, y)) {
+        if (!menu_.inItems()) menu_.activate(); // a click puts the input into the page
+        return RecompMenu::Action::None;
+    }
     for (size_t i = 0; i < g.rows.size(); ++i) {
         if (!inside(g.rows[i], x, y)) continue;
         menu_.focusItem(int(i));
@@ -259,6 +274,7 @@ void RecompMenuView::draw() {
     text_.draw(renderer_, page.title, ScreenRect{g.content.x, g.content.y, g.content.w, px(30)},
                TextStyle{px(26), true, false, false, false, 1, kText});
     if (page.table()) drawTable(g, page);
+    if (page.manual) manual_.draw(manualArea(g), menu_.manual(), menu_.inItems());
     for (size_t i = 0; i < g.rows.size() && !page.table(); ++i) {
         const RecompMenu::Item& item = page.items[i];
         const SDL_Rect& row = g.rows[i];

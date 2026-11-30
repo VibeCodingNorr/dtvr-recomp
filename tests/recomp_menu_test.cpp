@@ -246,7 +246,23 @@ int main() {
     CHECK(m.inItems() && m.page() == 0);
     CHECK(m.input(Input::NextPage) == Action::None && m.page() == pageIndex(m, "Grafik") && m.inItems() && m.row() == 0);
     CHECK(m.input(Input::PrevPage) == Action::None && m.page() == 0 && m.inItems());
-    CHECK(m.input(Input::PrevPage) == Action::None && m.page() == controls && m.inItems() && m.row() == 0);
+    // The last page is the Spielanleitung (recomp addition): entered, LB / RB / Tab then
+    // switch its sections instead of the pages.
+    const int manual = pageIndex(m, "Spielanleitung");
+    CHECK(manual == int(m.pages().size()) - 1 && m.pages()[size_t(manual)].manual && controls == manual - 1);
+    CHECK(m.input(Input::PrevPage) == Action::None && m.page() == manual && m.inItems() && m.onManual());
+    CHECK(m.manual().tab() == ManualState::Tab::Cards && m.manual().card() == 0);
+    CHECK(m.input(Input::Right) == Action::None && m.manual().card() == 1);
+    CHECK(m.input(Input::Down) == Action::None && m.manual().card() == 1 + ManualState::kColumns);
+    CHECK(m.input(Input::NextPage) == Action::None && m.page() == manual && m.manual().tab() == ManualState::Tab::Fields);
+    CHECK(m.input(Input::Down) == Action::None && m.manual().entry() == 1);
+    CHECK(m.input(Input::PrevPage) == Action::None && m.manual().tab() == ManualState::Tab::Cards
+          && m.manual().card() == 1 + ManualState::kColumns); // each section keeps its choice
+    CHECK(m.input(Input::Accept) == Action::None && m.inItems());
+    m.manual().selectCard(ManualState::kColumns); // column 0: Left leaves to the page list
+    CHECK(m.input(Input::Left) == Action::None && !m.inItems() && m.page() == manual);
+    CHECK(m.input(Input::Right) == Action::None && m.inItems()); // Right enters again
+    CHECK(m.keyLine().find("Bereich") != std::string::npos);
     m.input(Input::Back); // to the page list
     CHECK(m.input(Input::NextPage) == Action::None && m.page() == 0 && !m.inItems());       // from the list: list
     CHECK(m.input(Input::NextPage) == Action::None && m.page() == 1 && !m.inItems());

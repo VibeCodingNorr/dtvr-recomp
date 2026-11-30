@@ -13,7 +13,7 @@ An open recomp menu still takes Escape first (it closes).
 Deliberate deviation: in the title menu MAIN, rally.exe's Escape posts the checked item (seg5:543D:
 GETMENUSTATE & MF_CHECKED → WM_COMMAND), which is "Neues Spiel"; the recomp opens its
 menu there instead. MAIN1 (Weiter spielen) and RIGHTBTN (Zurück) keep seg5:543D. Pages: Pause, Grafik,
-Audio, Spiel, Steuerung. While it is open the game loop treats it as modal and the
+Audio, Spiel, Steuerung, Spielanleitung. While it is open the game loop treats it as modal and the
 time limit stops. The Audio page holds the master volume, the levels of music,
 effects and speech, and the sound set (F8 opens it; the former F8 overlay is gone);
 the options window opens the menu through its recomp entry "Weitere Einstellungen".
@@ -63,6 +63,29 @@ src/pad_input.cpp).
 Not yet: help pages and multiplayer entries. Keyboard keys are not remappable
 (user decision). The sections below are the earlier design draft; where they differ
 from the implemented menu above, the implemented menu and the original windows win.
+
+## Spielanleitung (recomp addition)
+
+User decision (2026-11-30, mockup B): the last page explains the cards, the fields and
+Dr. Drago. rally.exe has no such page; its F1 help is not rebuilt as in-game help.
+The page has three sections, Karten / Felder / Dr. Drago (English edition: Manual,
+Cards / Spaces / Dr. Drago). Karten shows a grid of all 41 cards (8 per row) with
+the card pictures of the installation, loaded at run time like the card window
+(`bmp/<n>/<language>/<n>card_NN.bmp`, seg3:0488), and the chosen card large with
+name, kind, number and description. Felder and Dr. Drago are lists; the field kinds
+carry the info panel's field marks (`BLAU`, `ROT`, `GELB`, `LILA` of
+`sbs/<n>_assort.sbs`). The texts are our own wording of the rules rebuilt in
+docs/formats.md (src/manual_text.cpp), German for the German edition and English
+for the US English one (the `dat/lan.inf` letter); no text of the game or of its
+printed manual is copied. German card names are the card table's
+(src/cards.cpp); English names follow the labels on the English card pictures.
+
+Input: Enter / Right (or a click) enters the page; the arrows move in the card grid
+(Left in the first column returns to the page list) or the list; Tab / Shift+Tab and
+the pad's RB / LB switch the sections while inside (on the page list they still
+switch pages); the mouse wheel moves the choice; Escape / Backspace / B go back to
+the page list. Each section keeps its choice. State and navigation:
+src/manual.{hpp,cpp} (no SDL), drawing and mouse: src/manual_view.cpp.
 
 ## Before a game
 
