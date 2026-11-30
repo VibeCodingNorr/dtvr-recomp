@@ -63,12 +63,20 @@ struct AiProfile {
 // Per player slot (DS:534A + slot * 0x16).
 const AiProfile& aiProfile(int slot);
 
-// seg5:8B1B: links of masked fields are removed, and links holding an obstacle
-// (flag 0, route planning); with `clearable` (flag 1, card choice) only rockfall
-// removes a link (graph entries per field: up, right, down, left).
+// seg5:8B1B(buffer, flag): links of masked fields are removed; a link holding an
+// obstacle of type 4 / 8 / 0x10 / 0x900 is removed with flag != 0 (the card choice,
+// seg5:73F0 pushes 1); with flag 0 (`clearable`: the route planner seg5:7328, the reach
+// seg5:99B3) only rockfall removes it, snow / rain / nails are counted (aiLinkCounts;
+// seg5:8CC7 `cmp [bp+0xA], 0; jne remove`). Graph entries per field: up, right, down, left.
 using AiGraph = std::vector<std::array<int16_t, 4>>;
 AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles,
                      bool clearable = false);
+// The counts of seg5:8B1B with flag 0 per field and link: +8 nails (0x900), +0xC snow /
+// rain (8 / 0x10), both directions.
+struct AiLinkCounts {
+    std::vector<std::array<int, 4>> nails, snow;
+};
+AiLinkCounts aiLinkCounts(const Board& board, const ObstacleTable& obstacles);
 // seg5:99B3 -> seg5:9DE8: how many fields the player at `start` can drive at most
 // (capped at 30; a reachable cycle also gives 30): depth-first without turning back,
 // over the graph of seg5:8B1B(flag 0) where only rockfall removes a link and snow /
@@ -143,8 +151,13 @@ std::vector<AiAction> aiCardShopPlan(const AiState& s, int player, const std::ve
                                      MsRandom& rng);
 
 // seg5:829D with seg5:87A8: the route of exactly `steps` fields with the highest
-// score; empty if no route scores above 0. The fields exclude the start.
+// score; empty if no route scores above 0. The fields exclude the start. With `counts`
+// (the graph of flag 0) a link with nails / snow needs as many Nägel weg (type 38, card
+// number 0x27) / Schneepflug (type 36, 0x25) cards of the player (seg5:8338 / 834D),
+// which the path uses up; the counts are cleared both ways on the way and restored when
+// backing out (seg5:8453..84C6, 86E0..877D).
 std::vector<int> aiChooseRoute(const AiState& s, int player, int steps, const AiGraph& graph,
-                               const std::vector<uint16_t>& dist, MsRandom& rng);
+                               const std::vector<uint16_t>& dist, MsRandom& rng,
+                               const AiLinkCounts* counts = nullptr);
 
 } // namespace dtvr

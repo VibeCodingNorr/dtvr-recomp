@@ -145,9 +145,12 @@ bool Game::runComputerTurn() {
 void Game::planComputerRoute() {
     // State 5 (seg5:72C2): the route over exactly the spun number of fields (DS:A778);
     // state 6 drives it.
-    const AiGraph graph = buildAiGraph(board_, routeMask(), obstacles_);
+    // seg5:7328 builds the graph with flag 0: only rockfall removes a link, snow / rain /
+    // nails are counted and the route crosses them with the player's clearing cards.
+    const AiGraph graph = buildAiGraph(board_, routeMask(), obstacles_, true);
+    const AiLinkCounts counts = aiLinkCounts(board_, obstacles_);
     const auto dist = aiDistances(graph, destination_);
-    aiRoute_ = aiChooseRoute(aiState(aiSteerless_), aiPlayer_, counter_.allowance(), graph, dist, rng_);
+    aiRoute_ = aiChooseRoute(aiState(aiSteerless_), aiPlayer_, counter_.allowance(), graph, dist, rng_, &counts);
     std::reverse(aiRoute_.begin(), aiRoute_.end()); // taken from the back
     aiRoutePlanned_ = true;
 }
