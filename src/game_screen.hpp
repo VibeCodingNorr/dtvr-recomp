@@ -45,6 +45,7 @@
 #include "sound.hpp"
 #include "text.hpp"
 
+#include <climits>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -145,6 +146,17 @@ public:
     void advanceVehicles(Uint32 now);
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
+    // The players of a message of the player change while it is open or waiting, else
+    // the current player: turnPlayer() of the last turn start seg2:0407 (hand stack
+    // 047D, centring 044E; Notice::started), shownPlayer() DS:94E2, whom the portrait
+    // seg2:2E38, the name plate 3708 and PLINFO seg5:607B show (Notice::candidate; seg8:1624
+    // redraws them at 16CB-16D7 before an event's message).
+    int turnPlayer() const;
+    int shownPlayer() const;
+    // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
+    // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
+    // seg2:161D), so a queued change message must not show its player earlier.
+    void setNoticeLimit(int limit) { noticeLimit_ = limit; }
     // Event places (seg8 handlers): zoom in (seg6:2E54(2)), centre on the cell and
     // restore zoom and origin afterwards (seg8:1E17 ff.). `focus` < 0 ends it.
     void eventFocus(int cellX, int cellY);
@@ -321,7 +333,10 @@ private:
     MapViewSize viewSize() const;
     TilePoint origin_{};          // DS:956A / 9568 outside Umfeld
     bool originSet_ = false;
-    int seenTurn_ = -1, seenCentreSpin_ = -1;
+    int seenTurn_ = -1, seenCentreSpin_ = -1, centredTurn_ = -1;
+    int noticeLimit_ = INT_MAX; // setNoticeLimit
+    // The open message, else the next queued one the window may take (below noticeLimit_).
+    const Notice* nextNotice() const;
     struct EventFocus { bool active = false, zoomed = false; TilePoint saved{}; bool savedSet = false; int x = -1, y = -1; };
     EventFocus focus_;
     const EventScene* scene_ = nullptr;

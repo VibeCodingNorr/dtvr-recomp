@@ -191,13 +191,18 @@ struct TurnHooks {
     std::function<void(const SitOutText&)> announce;
     std::function<void(int)> afterSitOut;   // Dr. Drago acts on a sit-out turn (seg2:0977 / 0A15)
     std::function<void(int)> afterPlayerChange; // event trigger seg8:1624 (seg2:07EF/07FC)
+    // The turn start seg2:0407 (seg2:07F4 / 0801) of every candidate, right after its
+    // events and before the sit-out check seg2:089D (0806): sleepers get it as well.
+    std::function<void(int)> turnStart;
     int dragoHolder = -1;                   // DS:9CFC for flag bit 0
 };
 
 // nextPlayer of seg2:06FC: cyclic order over 8 slots skipping inactive ones. When
 // the order reaches the first active slot the month advances; at month % 12 == 11
 // the year ends first (credits, settlement, year + 1, inflation, clear credits).
-// seg2:089D then checks the new player's flags: bit 0 (Dr. Drago's block) is
+// Bit 3 (cards blocked) of the player whose turn ends is cleared once before the
+// loop (seg2:072D; a sit-out loops back to 0732 behind it). Every candidate gets its
+// events (seg8:1624) and its turn start (seg2:0407), then seg2:089D checks the new player's flags: bit 0 (Dr. Drago's block) is
 // cleared and the player sits out only while holding Dr. Drago (seg2:C00C, text
 // random(4), then the laugh random(1) of seg2:BB48 at seg2:C067); otherwise bit 1 or bit 2 make the player sit out once (text random(2),
 // then the sit-out hook). The search continues after a sit-out.

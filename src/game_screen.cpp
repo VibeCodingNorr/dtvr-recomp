@@ -172,8 +172,23 @@ MapViewSize GameScreen::viewSize() const {
     return MapViewSize{layout_.viewport.w / z, layout_.viewport.h / z, z == 2};
 }
 
+const Notice* GameScreen::nextNotice() const {
+    return messages_.open() ? messages_.front() : game_.peekNotice(noticeLimit_);
+}
+
+int GameScreen::turnPlayer() const {
+    const Notice* n = nextNotice();
+    return n && n->started >= 0 ? n->started : game_.currentPlayer();
+}
+
+int GameScreen::shownPlayer() const {
+    const Notice* n = nextNotice();
+    return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
+}
+
 void GameScreen::centreOnPlayer() {
-    const int p = game_.currentPlayer();
+    const int p = turnPlayer();
+    centredTurn_ = p;
     if (p < 0) return;
     const Field& f = board_.fields[size_t(game_.playerField(p))];
     SDL_Point at{f.x * WorldMap::kTile, f.y * WorldMap::kTile};
@@ -364,7 +379,8 @@ void GameScreen::advanceVehicles(Uint32 now) {
     }
     advanceDrago(ticks);
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
-    if (!wiping && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_)) {
+    if (!wiping && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
+                    || (turnPlayer() != centredTurn_ && !focus_.active))) {
         if (game_.turnSerial() != seenTurn_) viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
         seenTurn_ = game_.turnSerial();
         seenCentreSpin_ = game_.spinSerial();
@@ -733,7 +749,7 @@ void GameScreen::drawMap() {
 void GameScreen::drawPortrait() {
     // PORTRAIT (seg2:2E38): bmp/<n>/P<status>/<letter>p.bmp, "pd" while the driver
     // carries Dr. Drago (seg2:2FCC); the window is the bitmap plus 16 (seg2:2EEC).
-    const int p = game_.currentPlayer();
+    const int p = shownPlayer();
     const int status = game_.players()[size_t(p)].status;
     const bool drago = game_.drago().holder == p;
     const std::string name = std::string(1, kPortraitLetters[p]) + (drago ? "pd.bmp" : "p.bmp");
@@ -775,7 +791,7 @@ void GameScreen::drawHandStack() {
     // (seg3:0887 -> 0AFB). Earlier windows stay above later siblings, so slot order
     // runs from the top card down.
     if (cards_.isOpen() || portraitWindow_.w == 0) return;
-    const int p = game_.currentPlayer();
+    const int p = turnPlayer();
     if (p < 0) return;
     std::vector<int> types;
     for (int s = 0; s < 8; ++s)
@@ -804,7 +820,7 @@ void GameScreen::drawPlayerInfo() {
     const ScreenRect panel = layout_.playerInfo();
     const SDL_Rect target = toSdl(panel);
     SDL_RenderCopy(renderer_, info, nullptr, &target);
-    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_);
+    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
     const int res = layout_.resolution();
     static constexpr int kItalic[3] = {24, 19, 16}, kRegular[3] = {18, 15, 12}; // seg5:622F
     auto slot = [&](int i) {

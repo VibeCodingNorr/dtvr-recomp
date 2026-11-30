@@ -14,7 +14,7 @@ constexpr int kSaveFormat = 9;     // layout (1: no Risiko record, 2: no demo re
                                    // 4: no extensions record, 5: no worth records, 6: no flow records,
                                    // 7: no edition record, i.e. a German save; 8: no colorcycle
                                    // record, i.e. Colorcycle on)
-constexpr int kRulesRevision = 54; // rule reconstruction round the state belongs to (26: draws of the
+constexpr int kRulesRevision = 55; // rule reconstruction round the state belongs to (26: draws of the
                                    // blocked card window and the investment offer; 27: draws at the
                                    // stage end, seg2:12D8 / 136F / 1231 and seg7:3B4E; 28: the
                                    // year balance's draws, seg8:88DF / 8C49 / 8C57; 29: one more
@@ -70,7 +70,10 @@ constexpr int kRulesRevision = 54; // rule reconstruction round the state belong
                                    // Drago acts after the town dialog and the card shop,
                                    // seg2:15A6 / 15B8; the next stage (A104 - 1, its
                                    // draws, Dr. Drago) after the town dialog of the
-                                   // destination, seg2:141A / 1438 ff.)
+                                   // destination, seg2:141A / 1438 ff.; 55: the turn
+                                   // start seg2:0407 for every candidate, sleepers too,
+                                   // seg2:07F4 / 0801 before 0806; bit 3 cleared once,
+                                   // seg2:072D)
 
 // FNV-1a over the board and town records, so a save is only loaded with the data
 // it was written for.

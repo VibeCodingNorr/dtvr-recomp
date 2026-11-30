@@ -613,7 +613,7 @@ void Game::advanceTurn() {
         messages_.push_back("Hindernis bei (" + std::to_string(gone.x) + "," + std::to_string(gone.y) + ") ist weg");
     }
     timeLimitActive_ = false; // seg2:0716 -> seg2:3A8E: DS:12 = 0, the timer stops
-    const auto change = nextPlayer(players_, current_, calendar_, rng_, turnHooks());
+    const auto change = changePlayer();
     if (change.suspended) { // the year balance's show decides its remaining draws, or STAT
         suspendTurn(change);
         return;
@@ -667,8 +667,19 @@ TurnHooks Game::turnHooks() {
     hooks.announce = [this](const SitOutText& t) { announceSitOut(t); };
     hooks.afterSitOut = [this](int player) { dragoAct(player); };
     hooks.dragoHolder = drago_.holder;
-    hooks.afterPlayerChange = [this](int player) { eventTick(player); };
+    hooks.afterPlayerChange = [this](int player) {
+        changeCandidate_ = player; // seg2:074E: DS:94E2 before its events
+        eventTick(player);
+    };
+    hooks.turnStart = [this](int player) { beginTurn(player); }; // seg2:07F4 / 0801
     return hooks;
+}
+
+TurnChange Game::changePlayer(int resumePlayer, bool afterStatement) {
+    if (resumePlayer >= 0) changeCandidate_ = resumePlayer;
+    TurnChange change = nextPlayer(players_, current_, calendar_, rng_, turnHooks(), resumePlayer, afterStatement);
+    changeCandidate_ = -1;
+    return change;
 }
 
 bool Game::balanceAnnounce() { // seg8:8E38: the show master goes on to the next player
@@ -696,7 +707,7 @@ bool Game::balanceClose() { // seg8:95E5..9613 at the closing lever
 bool Game::balanceFinish() { // seg8:88C6 returns: seg1:8BC6, 8B41 and the rest of nextPlayer
     if (phase_ != Phase::Balance) return false;
     const TurnChange before = balanceTurn_;
-    TurnChange rest = nextPlayer(players_, current_, calendar_, rng_, turnHooks(), before.resumePlayer);
+    TurnChange rest = changePlayer(before.resumePlayer);
     rest.satOut.insert(rest.satOut.begin(), before.satOut.begin(), before.satOut.end());
     rest.texts.insert(rest.texts.begin(), before.texts.begin(), before.texts.end());
     rest.monthsAdvanced += before.monthsAdvanced;
@@ -720,23 +731,25 @@ void Game::completeTurn(const TurnChange& change) {
     }
     current_ = change.player;
     phase_ = Phase::Roll;
-    // The turn start seg2:0407 of the new player (also after STAT or BILANZ held the
-    // change): the window centres on him there (seg2:044E -> seg2:3216 -> seg6:3064).
+    // The turn start seg2:0407 of the new player ran inside nextPlayer (TurnHooks::
+    // turnStart, also after STAT or BILANZ held the change): the window centres on him
+    // there (seg2:044E -> seg2:3216 -> seg6:3064).
     ++turnSerial_;
     messages_.push_back(playerName(current_) + " ist dran (Monat "
                         + std::to_string(calendar_.month % 12 + 1) + ")");
-    beginTurn(); // seg2:07F4 / 0801 -> seg2:0407
 }
 
-void Game::beginTurn() {
+void Game::beginTurn(int player) {
+    if (player < 0 || player >= kPlayerSlots) return;
+    startedPlayer_ = player;
     // seg2:041B: seg5:6CE8 clears the computer's state machine (seg5:6BF2 starts it again
     // from the card choice, computerAdvance with aiTurn_ false).
     aiTurn_ = false;
     aiSteerless_ = false;
     aiRoute_.clear();
     aiRoutePlanned_ = false;
-    compactHand(hands_[size_t(current_)]); // seg2:0473 -> seg2:3CF1
-    if (dragoTurnStart(drago_, current_, calendar_.year, rng_)) { // seg2:049F -> seg2:B3A4
+    compactHand(hands_[size_t(player)]); // seg2:0473 -> seg2:3CF1
+    if (dragoTurnStart(drago_, player, calendar_.year, rng_)) { // seg2:049F -> seg2:B3A4
         music_.push_back("f" + std::to_string(drago_.form + 1)); // seg2:B3F6/B429/B442
         // seg2:9804 -> 454E: the search for his start field draws random(3) (seg2:459C);
         // the form always differs, so it is always drawn.

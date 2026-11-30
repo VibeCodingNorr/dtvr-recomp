@@ -52,7 +52,7 @@ bool Game::statementFinish() { // seg1:972F returns when STAT is destroyed
         return true;
     }
     const TurnChange before = balanceTurn_;
-    TurnChange rest = nextPlayer(players_, current_, calendar_, rng_, turnHooks(), before.resumePlayer, true);
+    TurnChange rest = changePlayer(before.resumePlayer, true);
     rest.monthsAdvanced += before.monthsAdvanced;
     rest.yearsEnded += before.yearsEnded;
     if (rest.suspended) {

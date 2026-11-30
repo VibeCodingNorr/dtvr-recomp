@@ -55,7 +55,7 @@ void Game::resumeLoaded() {
     // the spin (the autosave seg2:0837 after seg2:0801, Spiel speichern from MAIN1, which
     // opens only from ONFIELD), so it always runs; the rebuild's saves of other phases
     // continue where they were.
-    if (phase_ == Phase::Roll) beginTurn();
+    if (phase_ == Phase::Roll) beginTurn(current_);
     // Then seg1:275E (the next background cue; the window), DS:94C4 = 1, seg5:6BF2 (a
     // computer starts at its card choice: computerAdvance) and seg2:068F (ONFIELD for a
     // human: the window's turn menu).

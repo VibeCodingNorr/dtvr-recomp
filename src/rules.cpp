@@ -224,6 +224,8 @@ TurnChange nextPlayer(std::vector<PlayerSlot>& players, int current, Calendar& c
     };
     int player = resumePlayer >= 0 ? resumePlayer : current;
     bool resuming = resumePlayer >= 0;
+    // seg2:0720-072D: only the player whose turn ends; the loop restarts at 0732.
+    if (!resuming && player >= 0 && player < kPlayerSlots) players[size_t(player)].flags &= 0xFFF7;
     for (;;) {
         if (resuming) { // back from the year balance (seg1:8BC6, 8B41) or the statement
             resuming = false;
@@ -236,7 +238,6 @@ TurnChange nextPlayer(std::vector<PlayerSlot>& players, int current, Calendar& c
             ++calendar.month;
             ++change.monthsAdvanced;
         } else {
-            if (player >= 0 && player < kPlayerSlots) players[size_t(player)].flags &= 0xFFF7;
             if (activePlayerCount(players) == 0) return change;
             do player = (player + 1) % kPlayerSlots; // seg2:19DD
             while (!players[size_t(player)].status);
@@ -268,7 +269,8 @@ TurnChange nextPlayer(std::vector<PlayerSlot>& players, int current, Calendar& c
                 ++change.monthsAdvanced;
             }
         }
-        if (hooks.afterPlayerChange) hooks.afterPlayerChange(player);
+        if (hooks.afterPlayerChange) hooks.afterPlayerChange(player); // seg2:07EF / 07FC
+        if (hooks.turnStart) hooks.turnStart(player);                 // seg2:07F4 / 0801
         PlayerSlot& p = players[size_t(player)];
         if (p.flags & 0x1) { // seg2:08C2: checked first; ends the flag checks either way
             p.flags &= 0xFFFE;

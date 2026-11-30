@@ -442,14 +442,52 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   seg2:1A41 returns the first active slot. seg2:5C5A is true when no slot has
   status 1 (then seg2:5CAD sets DS:16 = 1 and the game ends via WM_COMMAND
   0x424).
-- **nextPlayer** seg2:06FC: clear bit 3 of +0x40 for the current player, take the
+- **nextPlayer** seg2:06FC: clear bit 3 of +0x40 for the current player (seg2:0720-072D,
+  the only clear of that bit in rally.exe), then the loop at seg2:0732: take the
   next active slot (DS:94E2). If it is the first active slot, a new month
   starts: when DS:A100 mod 12 = 11 the year ends first (seg1 year-end calls,
-  DS:A102 + 1, inflation step), then DS:A100 + 1 (seg2:07EB). seg2:089D then
-  checks +0x40: bit 1 or bit 2 → this player sits out once (bit cleared, text
-  1000 + random(2) or 1010 + random(2)) and the loop repeats; bit 0 → seg2:C00C
-  (only when the player equals DS:9CFC; not modelled). The bits are set in seg3
-  (seg3:19C4, 1A17, 1AE9, 1B3C, 2B88), probably by cards.
+  DS:A102 + 1, inflation step), then DS:A100 + 1 (seg2:07EB). Every candidate then
+  gets the event trigger seg8:1624 (07EF / 07FC) and the full turn start seg2:0407
+  (07F4 / 0801); only then seg2:089D (0806) checks +0x40: bit 1 or bit 2 → this player
+  sits out once (bit cleared, text 1000 + random(2) or 1010 + random(2)) and the loop
+  repeats from seg2:0732 (0815), behind the bit 3 clear; bit 0 → seg2:C00C. The bits
+  are set in seg3 (seg3:19C4, 1A17, 1AE9, 1B3C, 2B88), probably by cards.
+- **Turn start of a sleeper** (round "sitout-turnstart", rules revision 55): seg2:0407
+  runs seg5:6CE8 (computer state), DS:9C70 = +0x15 (zoom), seg6:2E54(0), centring
+  seg2:3216 (044E), portrait / name plate seg2:2D8D / 3708, PLINFO seg5:607B(-1),
+  seg3:0847, the hand order seg2:3CF1 (0473), the hand stack seg3:0EE8(0), seg2:4A7B,
+  redraw seg2:05A8(1) and Dr. Drago's turn start seg2:B3A4 (049F) for a sleeper as well,
+  before his sit-out message. A sleeper holding Dr. Drago therefore counts DS:3DB4 down
+  and, at zero, draws random(3) + 4 (B48D), random(2) above year 5 (B416) and the start
+  side random(3) (seg2:9804 → 459E) before the text random(2) (seg2:0915 / 09B3) and his
+  action (seg2:0977 / 0A15 → B58C); his hand is compacted before that action (Zerreißen
+  seg2:BE05 picks among the compacted slots). The rebuild ran `Game::beginTurn` only
+  for the player who finally plays and cleared bit 3 of each sleeper. Rebuilt:
+  `TurnHooks::turnStart` in `nextPlayer` (src/rules.cpp) calls `Game::beginTurn(player)`
+  for every candidate after its events; bit 3 is cleared once before the loop. The
+  window's autosave and turn counter (`Game::turnSerial`) still change once, for the
+  final player (seg2:0837 runs after the loop). Presentation: messages emitted inside
+  the change carry `Notice::candidate` (DS:94E2) and `Notice::started` (the player of the
+  last seg2:0407). While such a message is open the hand stack (seg3:0EE8 at 047D) and
+  the centring (seg2:3216 at 044E) follow `started` (`GameScreen::turnPlayer`); the
+  portrait, the name plate and PLINFO follow `candidate` (`GameScreen::shownPlayer`):
+  the portrait window seg2:2E38 paints DS:94E2 (2E60 on WM_CREATE, 2F12 / 2F59 / 2F8C on
+  WM_PAINT via seg2:2D43), and seg8:1624 itself redraws seg2:2D8D / 3708 / seg5:607B(-1)
+  after the event dice (16C6 seg8:1B91, then 16CB / 16D0 / 16D7) before the handler
+  (seg8:180B). An event message of the final player so shows his portrait while the map
+  still centres on the previous player. The computer's auto close of the message
+  (seg6:0FB4 → seg2:5C02) asks about `candidate`. A queued message counts only once the
+  window may take it (`GameScreen::setNoticeLimit`, `noticeLimit` in src/stop_order.hpp):
+  at a reached destination rally.exe shows the announcement (seg2:1486) and places Dr.
+  Drago (seg2:146D) before nextPlayer (seg2:161D) writes DS:94E2 (seg2:074E), so a
+  computer's change messages, numbered after `Game::announceNotice`, wait behind the
+  announcement and the arriving player stays shown until then. Not modelled: the zoom DS:9C70 of a
+  sleeper (the view keeps the current player's zoom), Dr. Drago's form-change drive
+  (seg2:9804), which rally.exe waits for inside the turn start and the window plays
+  after the change, and the restart of the ambient animations by seg2:05A8 at a
+  sleeper's turn start, whose draws (seg8:8277 / 82DA) use the game generator in
+  rally.exe (presentation timing, not reproduced, as at the Tschüss redraw seg2:05A8 →
+  seg8:7F7D; `src/ambient.hpp`).
 - **Start**: seg2:0000 takes the first kind-6 field whose town name equals DS:1A00
   `LONDON` (`_fstricmp`, seg10:22CA folds A–Z) as origin DS:A10B and destination
   DS:A10D.
