@@ -3835,8 +3835,12 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rebuilt** in `src/mouse_control_view.cpp` (regions tested) and the game
   window: a left click on the map in a human player's move or after arriving
   opens the cross; the key goes through the same path as the keyboard.
-  M1 is shown when the move is complete (DS:9D40 = DS:A778, `Game::arrivalDue`,
-  round 137) or after arriving. **Assumption:** the cursor is not confined,
+  M1 is shown when the move is complete (DS:9D40 = DS:A778, seg4:1305–130E,
+  `Game::moveComplete`; also in front of a barrier, where Return does nothing) or
+  after arriving. Return's arrival (`Game::arrivalDue`) additionally needs a field
+  under the vehicle (seg2:0D38: DS:9592 ≠ −1, set at seg2:1DAC from seg2:4C7D), so a
+  vehicle stopped on the road in front of a barrier never takes the start field's
+  action (round held-key-sound). **Assumption:** the cursor is not confined,
   positions outside count as the nearest edge.
 
 ### Joystick (round 79)

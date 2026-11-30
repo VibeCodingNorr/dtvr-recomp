@@ -928,7 +928,7 @@ void GameScreen::draw() {
     stat_.draw();
     save_.draw(slots_);
     // M1 when DS:9D40 = DS:A778 (seg4:12FC): the move is complete, its Return accepts the field.
-    mouseControl_.draw(game_.arrivalDue() || game_.phase() == Game::Phase::Arrived);
+    mouseControl_.draw(game_.moveComplete() || game_.phase() == Game::Phase::Arrived);
     film_.draw();
     sight_.draw();
     menu_.draw();

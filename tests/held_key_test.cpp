@@ -92,6 +92,24 @@ int main() {
         CHECK(!g.step(Direction::Right) && count(g, 9) == 1 && g.stoppedAtBarrier());
         CHECK(g.step(Direction::Left) && g.step(Direction::Left) && g.players()[0].field == 12);
     }
+    // The stopped step is the last of the allowance: no arrival from the road cell.
+    // seg2:0D38 compares DS:9592 (the field at the vehicle's cell, seg2:1DAC from
+    // seg2:4C7D, -1 off fields) with 0xFFFF and leaves for seg2:1625 (view points only).
+    {
+        Game g = prepared(board, towns, 1);
+        CHECK(g.currentPlayer() == 0 && g.roll() && g.phase() == Game::Phase::Move);
+        std::istringstream in(SaveCodec::encode(g));
+        std::string text, line;
+        while (std::getline(in, line)) text += (line.rfind("counter ", 0) == 0 ? std::string("counter 1") : line) + "\n";
+        std::string error;
+        CHECK(SaveCodec::decode(g, text, error) && g.phase() == Game::Phase::Move);
+        g.takeSounds();
+        CHECK(!g.step(Direction::Right) && g.stoppedAtBarrier() && g.stepsTaken() == 1);
+        CHECK(!g.arrivalDue() && g.moveComplete()); // the cross still shows M1 (seg4:1305)
+        CHECK(!g.pressReturn(true) && g.phase() == Game::Phase::Move && g.stoppedAtBarrier());
+        CHECK(g.step(Direction::Left) && g.players()[0].field == 0 && g.stepsTaken() == 0);
+        CHECK(!g.arrivalDue()); // back on the field with no step taken: nothing to arrive at
+    }
     // A computer turns back at once (its route avoids such links; approximation).
     {
         Game g = prepared(board, towns, 2);

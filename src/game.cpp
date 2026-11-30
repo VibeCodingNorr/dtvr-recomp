@@ -408,7 +408,10 @@ void Game::honk(int field) {
 }
 
 bool Game::arrivalDue() const {
-    return phase_ == Phase::Move && question_.card < 0
+    // seg2:0D38: DS:9592 (the field at the vehicle's cell, seg2:1DAC from seg2:4C7D) is
+    // -1 on a road cell, so a vehicle stopped in front of a barrier (barrierStop_) never
+    // arrives; seg2:1625 only handles view points.
+    return phase_ == Phase::Move && question_.card < 0 && barrierStop_ == 0
         && arrivalTriggers(players_[size_t(current_)].field, 0, 0, counter_.taken(), counter_.allowance(), false);
 }
 

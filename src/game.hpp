@@ -136,6 +136,9 @@ public:
     // declined; without a window the computer declines at once (round ai-invest).
     void setInvestmentWindow(bool on) { investmentWindow_ = on; }
     bool arrivalDue() const;     // the move is complete, Return would run the field
+    // seg4:1305-130E: DS:9D40 = DS:A778, the steps taken equal the allowance (the
+    // steering cross shows M1), also in front of a barrier where Return does nothing.
+    bool moveComplete() const { return phase_ == Phase::Move && counter_.taken() == counter_.allowance(); }
     // The main window's Return, seg4:01EA -> seg2:0BC3: it never ends a turn or rolls.
     // In the turn's Roll and Move phases it ends Verdoppeln (seg2:0CE8) and the TimeOut
     // timer (seg2:0CEE); then, with the vehicle on the cell grid (`aligned`, seg2:2C0F),
