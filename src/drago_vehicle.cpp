@@ -191,6 +191,7 @@ void DragoVehicle::place(int form, int holderX, int holderY, int holderFacing, i
         for (int i = 0; i < 4 && board.fields[size_t(holderField)].next[size_t(side)] == Field::kNone; ++i)
             side = side < 3 ? side + 1 : 0;
     form_ = form;
+    switchSprites_.clear();
     x_ = holderX + kSideX[side];
     y_ = holderY + kSideY[side];
     placed_ = true;
@@ -249,7 +250,8 @@ void DragoVehicle::complete(const DragoContext& ctx) {
             form_ = pendingForm_;
             pendingForm_ = -1;
             travel_ = Travel::Returning;
-            step(ctx); // seg2:992F (seg2:9BAE loads the new form's sprites first)
+            step(ctx);      // seg2:992F (seg2:9BAE loads the new form's sprites first)
+            frameEntry();   // seg2:9934: AF38 enters the new form's frame and counts once
             return;
         }
     } else if (travel_ == Travel::Leaving) {
@@ -344,9 +346,8 @@ void DragoVehicle::follow(int dx, int dy, const DragoContext& ctx) {
     }
 }
 
-bool DragoVehicle::travelStep(int dx, int dy, const DragoContext& ctx) {
+void DragoVehicle::travelStep(int dx, int dy, const DragoContext& ctx) {
     const bool near = dx <= kNear && dy <= kNear;
-    const int before = form_; // the branch of seg2:A0A5 is chosen by the old form
     if (form_ == 2) { // seg2:A8BB
         if (travel_ == Travel::Leaving) { // straight at the route's end, the start field
             dir_ = towardsField(trail_.back(), ctx.board);
@@ -362,29 +363,32 @@ bool DragoVehicle::travelStep(int dx, int dy, const DragoContext& ctx) {
             second_.set(kBlimpTable[idx(dir_)]);
             face_ = dir_;
         }
-        return form_ != before; // form 2 has no frame choice in seg2:A0A5
+        return; // form 2 has no frame choice in seg2:A0A5 (seg2:A53F)
     }
     if (travel_ == Travel::Leaving) { // seg2:A109 / A254: along the route, then the switch
         if (trail_.empty()) complete(ctx); // the new form takes its own step (seg2:992F)
         face_ = 0;
         dir_ = towardsField(trail_.front(), ctx.board);
-        return form_ != before; // the old form's frames would not fit the new sprites
+        return;
     }
     if (near) complete(ctx); // seg2:A154 / A29F
     follow(dx, dy, ctx);
-    return form_ != before;
 }
 
 void DragoVehicle::step(const DragoContext& ctx) {
     trail_.cutLoop(); // seg2:A0B9
     const int dx = std::abs(x_ - ctx.holderX), dy = std::abs(y_ - ctx.holderY);
-    bool skipFrames = false;
-    if (travel_ != Travel::None) skipFrames = travelStep(dx, dy, ctx);
+    // seg2:A100 / A24B / A53F choose the branch by DS:9CFD before the step: when the
+    // step ends the leaving travel (seg2:A126 / A271 -> 98D0 switches the form and steps
+    // the new one), the old form's frame choice still runs and sets an old-form record.
+    // Its frames are not in the newly loaded set (seg2:9BAE), so nothing is drawn for it
+    // (seg6:406D, seg2:3DB0) until a later step replaces it.
+    const int branch = form_;
+    if (travel_ != Travel::None) travelStep(dx, dy, ctx);
     else follow(dx, dy, ctx);
     const CellProperties& cell = ctx.cell;
     const int cx = x_ >> 4, cy = y_ >> 4;
-    if (skipFrames) {
-    } else if (form_ == 0) { // seg2:A1A6: bicycle, or boat on water (bit 8)
+    if (branch == 0) { // seg2:A1A6: bicycle, or boat on water (bit 8)
         const bool water = (cell(cx, cy) & 0x08) != 0;
         if (dir_) {
             setMain((water ? kBoatMove : kBikeMove)[idx(dir_)]);
@@ -392,7 +396,7 @@ void DragoVehicle::step(const DragoContext& ctx) {
             setMain((water ? kBoatStand : kBikeStand)[idx(face_)]);
             face_ = 0;
         }
-    } else if (form_ == 1) { // seg2:A2F1: the car on roads, hovering over sea routes (6)
+    } else if (branch == 1) { // seg2:A2F1: the car on roads, hovering over sea routes (6)
         std::array<uint16_t, 9> around{}; // [bp-0x18 + 2 dir]: own cell and the four sides
         around[0] = cell(cx, cy);
         around[1] = cell(cx, cy - 1);
@@ -433,6 +437,7 @@ void DragoVehicle::step(const DragoContext& ctx) {
 
 void DragoVehicle::movePass(const DragoContext& ctx) {
     if (!placed_) return;
+    switchSprites_.clear(); // seg2:3EB0 empties the sprite list after each pass (seg2:4223)
     // seg2:9F96: while travelling out of sight he moves at once until he can be seen.
     for (int guard = 0; travelling() && !visible(ctx.view) && guard < 20000; ++guard) step(ctx);
     if (travelling()) {
@@ -445,6 +450,16 @@ void DragoVehicle::movePass(const DragoContext& ctx) {
         steps_ = 3;
     }
     for (int i = 0; i < steps_; ++i) step(ctx);
+    hopPass(); // seg2:AF38 from seg2:4F7D
+}
+
+void DragoVehicle::frameEntry() {
+    hopPass();
+    for (const Sprite& s : sprites()) switchSprites_.push_back(s); // seg2:B046 / B208 into DS:8D90
+    animatePass();                                                // seg2:B0D6 / B21C
+}
+
+void DragoVehicle::hopPass() {
     if (form_ != 1) return;
     if (hop_ == 1) { // seg2:AFA9: rise by 2 to 0x18, then hover in place
         if (height_ < 0x18) height_ += 2;
@@ -486,6 +501,19 @@ std::vector<DragoVehicle::Sprite> DragoVehicle::sprites() const {
         out.push_back({n, sx, sy - height_, rockets}); // flag [bp-0x10]: 1, the blimp 0 (seg2:B111 / B1DB)
     }
     return out;
+}
+
+void DragoTrailFeed::apply(int pass, DragoVehicle& drago) {
+    std::vector<Entry> later;
+    for (const Entry& e : queue_) {
+        if (e.pass > pass) later.push_back(e);
+        else if (!drago.travelling()) drago.trail().push(e.field);
+    }
+    queue_.swap(later);
+}
+
+void DragoTrailFeed::endFrame(int passes) {
+    for (Entry& e : queue_) e.pass = e.pass > passes ? e.pass - passes : 0;
 }
 
 } // namespace dtvr

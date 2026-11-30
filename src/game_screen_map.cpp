@@ -22,7 +22,8 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
     SDL_RenderSetClipRect(renderer_, &target);
     // seg2:4F91: Dr. Drago below the vehicles, the blimp (form 2) above them.
     const bool dragoAbove = dragoVehicle_.form() == 2;
-    if (!dragoAbove) drawDrago(target, origin, z);
+    drawDrago(target, origin, z, dragoVehicle_.switchSprites()); // entered inside seg2:9F61 (seg2:9934)
+    if (!dragoAbove) drawDrago(target, origin, z, dragoVehicle_.sprites());
     // seg2:16C1 starts from DS:94E2, the candidate while nextPlayer asks (seg2:074E):
     // shownPlayer(), as for the portrait.
     for (const int p : vehicleDrawOrder(shownPlayer())) { // DS:94E2's vehicle on top
@@ -48,7 +49,7 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
                             target, z);
     }
-    if (dragoAbove) drawDrago(target, origin, z);
+    if (dragoAbove) drawDrago(target, origin, z, dragoVehicle_.sprites());
     drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
     if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
         const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);

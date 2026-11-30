@@ -87,7 +87,7 @@ public:
     // side clockwise with a link.
     void place(int form, int holderX, int holderY, int holderFacing, int holderField, const Board& board,
                const CellProperties& cell);
-    void reset() { placed_ = false; travel_ = Travel::None; trail_.clear(); }
+    void reset() { placed_ = false; travel_ = Travel::None; trail_.clear(); switchSprites_.clear(); }
     bool placed() const { return placed_; }
     int form() const { return form_; }  // DS:9CFD: the form drawn
     void setForm(int form) { form_ = form; }
@@ -110,6 +110,9 @@ public:
     void animatePass();
     // The frames drawn now: the main record, then the rockets or the blimp.
     std::vector<Sprite> sprites() const;
+    // The frames the form switch of the last pass entered (seg2:9934 calls seg2:AF38
+    // inside the step); they precede every other sprite of that pass in DS:8D90.
+    const std::vector<Sprite>& switchSprites() const { return switchSprites_; }
 
     int x() const { return x_; }
     int y() const { return y_; }
@@ -128,12 +131,14 @@ private:
     };
     void step(const DragoContext& ctx);
     void follow(int dx, int dy, const DragoContext& ctx);
-    bool travelStep(int dx, int dy, const DragoContext& ctx); // the DS:9CFE branches of seg2:A0A5 / A8BB
+    void travelStep(int dx, int dy, const DragoContext& ctx); // the DS:9CFE branches of seg2:A0A5 / A8BB
     void complete(const DragoContext& ctx);                   // seg2:98D0
     bool route(int from, int to, const Board& board);         // seg2:9996
     bool visible(const DragoView& view) const;                // seg2:9ECB
     int towardsField(int field, const Board& board) const;    // seg2:ADAB
     void setMain(const DragoAnimation* record);               // seg2:AC89
+    void hopPass();                                           // seg2:AFA0-B017: the car's hop height
+    void frameEntry();                                        // seg2:AF38 called by seg2:9934
     bool checkLanding(int dir, const CellProperties& cell);   // seg2:AB49
 
     bool placed_ = false;
@@ -150,6 +155,25 @@ private:
     int startField_ = -1;  // DS:94D8
     Running main_, second_;
     DragoTrail trail_;
+    std::vector<Sprite> switchSprites_;
+};
+
+// The fields the holder's drive adds to the trail (seg2:1FF5 when it leaves a field,
+// seg2:20C7 when it stops there), each before the Dr. Drago pass of seg2:1C37 that
+// follows the drive tick: a pass runs the drive seg2:1CB0, then seg2:9F61. The window
+// queues them per movement tick of a frame; a push is skipped while he travels
+// (DS:9CFE != 0, seg2:1FE0 / 20B2).
+class DragoTrailFeed {
+public:
+    void queue(int field, int pass) { queue_.push_back({pass < 0 ? 0 : pass, field}); }
+    void apply(int pass, DragoVehicle& drago);   // before pass `pass` of the frame
+    void endFrame(int passes);                   // later passes move to the next frame
+    void clear() { queue_.clear(); }
+    size_t pending() const { return queue_.size(); }
+
+private:
+    struct Entry { int pass, field; };
+    std::vector<Entry> queue_;
 };
 
 } // namespace dtvr
