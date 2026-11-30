@@ -97,7 +97,7 @@ int aiDirection(const Board& board, int from, int to) {
     return 4;
 }
 
-AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, bool clearable) {
+AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles, bool countObstacles) {
     AiGraph graph(board.fields.size());
     for (size_t i = 0; i < board.fields.size(); ++i) {
         const Field& f = board.fields[i];
@@ -107,11 +107,12 @@ AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable
             graph[i][k] = n;
         }
     }
-    // Obstacle types 4, 8, 0x10, 0x900 (seg5:8C66): with flag 0 every one removes
-    // its link in both directions; investments (0x400 / 0x800) are skipped.
+    // Obstacle types 4, 8, 0x10, 0x900 (seg5:8C66) remove their link in both directions;
+    // with flag 0 of seg5:8B1B (countObstacles) only rockfall does, snow / rain / nails
+    // stay as links and are counted (aiLinkCounts). Investments (0x400 / 0x800) are skipped.
     for (const Obstacle& o : obstacles.slots()) {
         if (o.type != kRockfall && o.type != kSnow && o.type != kRain && o.type != kNails) continue;
-        if (clearable && o.type != kRockfall) continue; // flag 1: counted as clearable, link stays
+        if (countObstacles && o.type != kRockfall) continue; // flag 0: counted, link stays
         if (o.field < 0 || o.dir < 1 || o.dir > 4) continue;
         const int a = o.field, b = board.fields[size_t(a)].next[size_t(o.dir - 1)];
         if (b == Field::kNone) continue;
@@ -144,7 +145,7 @@ int reachableSteps(const Board& board, uint16_t routeMask, const ObstacleTable& 
                    int nailsCards, int ploughCards) {
     constexpr int kCap = 0x1E; // seg5:9FE6 / A00A
     if (start < 0 || size_t(start) >= board.fields.size()) return 0;
-    AiGraph graph = buildAiGraph(board, routeMask, obstacles, true); // flag 0: rockfall only
+    AiGraph graph = buildAiGraph(board, routeMask, obstacles, true); // flag 0: only rockfall removes a link
     AiLinkCounts counts = aiLinkCounts(board, obstacles);
     auto& nails = counts.nails;
     auto& snow = counts.snow;

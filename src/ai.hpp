@@ -65,12 +65,12 @@ const AiProfile& aiProfile(int slot);
 
 // seg5:8B1B(buffer, flag): links of masked fields are removed; a link holding an
 // obstacle of type 4 / 8 / 0x10 / 0x900 is removed with flag != 0 (the card choice,
-// seg5:73F0 pushes 1); with flag 0 (`clearable`: the route planner seg5:7328, the reach
-// seg5:99B3) only rockfall removes it, snow / rain / nails are counted (aiLinkCounts;
+// seg5:73F0 pushes 1; `countObstacles` false); with flag 0 (`countObstacles` true: the
+// route planner seg5:7328, the reach seg5:99B3) only rockfall removes it, snow / rain / nails are counted (aiLinkCounts;
 // seg5:8CC7 `cmp [bp+0xA], 0; jne remove`). Graph entries per field: up, right, down, left.
 using AiGraph = std::vector<std::array<int16_t, 4>>;
 AiGraph buildAiGraph(const Board& board, uint16_t routeMask, const ObstacleTable& obstacles,
-                     bool clearable = false);
+                     bool countObstacles = false);
 // The counts of seg5:8B1B with flag 0 per field and link: +8 nails (0x900), +0xC snow /
 // rain (8 / 0x10), both directions.
 struct AiLinkCounts {
