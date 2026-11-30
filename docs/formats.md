@@ -2293,9 +2293,28 @@ professor, club), all rebuilt (`Notice::picture`, `cardPicture`).
   (Backspace / Escape decline with sound 7, Return, arrows); text Arial 16 weight
   600 colour 0x45, Ja / Nein texts 115 / 116; after Ja text 5390 and 5391 with
   the amount in steps of 1,000 (DS:877E). Rebuilt in `src/invest_view.cpp`;
-  **assumptions:** picture at (10, 10), text right of it, arrows left / right
-  choose Ja / Nein and up / down change the amount (the exact key mapping of
-  seg8:73AB is not traced), the window centred; computers keep declining.
+  computers keep declining. **Traced (round invest-window):** CreateWindow at (0, 0)
+  in the canvas window DS:40 (seg8:7027), centred by seg6:0000 at the end of
+  WM_CREATE (seg8:75FD); WM_CREATE starts with Ja (DS:8D5A = 0), not asking (DS:8D5B
+  = 0) and the amount DS:9ED0 = 10,000 (DS:8776, seg8:75E2–75F9). Paint (seg8:7675
+  ff.): unipaper at (0, 0) and prof / fuss at (10, 10), each at its own size (seg2:913A,
+  771F / 77CF); Arial 16 weight 600 (seg6:04F9(0x10, 0, 600, 0)) for the offer DS:8D58
+  (with the player's name, seg10:18DC) or after Ja text 5390, in the client rectangle
+  with left + 0x70 inflated by −10 (7849 / 7854), DrawText format 0x110 (word break,
+  no clip, left aligned), colour 0x45; Arial 20 weight 600 for text 5391 one line
+  lower (top + 0x28, 7A52), the amount (seg6:137F) at (0xF0, 0x32)–(0x15E, 0x46)
+  (7AB1, colour 0x45: DS:8D5A is never 2) and Ja / Nein (texts 115 / 116, left
+  aligned in their rectangles, colour 0xFF for the chosen one, else 0x45), Ja / Nein
+  in both states. Keys (seg8:73AB): Left / Right choose Ja / Nein with Plopp02
+  (7242 / 7258); Up adds 1,000 while amount + 1,000 ≤ cash, Down subtracts it while
+  amount − 1,000 > 0, otherwise Zaehler2 (71CD / 716B; in both states); Return
+  (726E): Ja → Plopp02 and the amount question, Ja again → invest (seg8:67F8, seg2:5A47)
+  with Plopp02, Nein → Zaehler2 and the window closes (declined); Backspace / Escape →
+  Zaehler2, declined (714C). A click on Ja / Nein sets DS:8D5A and posts Return (70E6 /
+  712A). The key logic is `InvestOffer` (src/invest_offer.hpp,
+  tests/invest_offer_test.cpp). *Corrected:* the amount started at 1,000, the arrows
+  played no sounds, Ja / Nein were centred and hidden while asking, text 5391 and the
+  amount shared one line.
 - **Corrections:** the rebuild did not draw the random numbers of the blocked
   card window and of the investment offer before round 26.
 
