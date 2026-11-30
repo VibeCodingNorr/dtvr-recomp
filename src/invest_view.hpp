@@ -5,6 +5,7 @@
 // Evidence in docs/formats.md "Investment offer".
 #pragma once
 
+#include "invest_offer.hpp"
 #include "window_border.hpp"
 
 #include "layout.hpp"
@@ -31,7 +32,7 @@ public:
     bool isOpen() const { return open_; }
     Uint32 openedAt() const { return openedAt_; }
     void restartWait(Uint32 now) { openedAt_ = now; } // a window in front of it (messages) held it
-    struct Result { bool done = false; int amount = 0; int sound = -1; }; // amount 0: declined
+    using Result = InvestOffer::Result; // amount 0: declined; sound on channel 2
     Result handle(const SDL_Event& event);
     // The posted VK_BACK of a computer's timeout (seg6:10EE -> seg1:0176): the decline
     // of seg8:714C with its sound 7 on channel 2.
@@ -44,7 +45,6 @@ private:
     SDL_Rect box() const;        // the client area inside the border (seg8:7C63)
     SDL_Texture* bitmap(const std::string& file);
     std::string text(int id) const;
-    Result enter();
 
     SDL_Renderer* renderer_;
     std::filesystem::path root_;
@@ -52,11 +52,9 @@ private:
     const std::map<int, std::string>& texts_;
     TextRenderer& text_;
     std::map<std::string, Texture> cache_;
-    bool open_ = false, professor_ = true, asking_ = false;
+    bool open_ = false, professor_ = true;
     std::string offer_;
-    int choice_ = 0;   // DS:8D5A: 0 Ja, 1 Nein
-    int amount_ = 1000;
-    double cash_ = 0;
+    InvestOffer state_;
     Uint32 openedAt_ = 0;
 };
 
