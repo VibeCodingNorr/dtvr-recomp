@@ -58,7 +58,11 @@ struct EventPlaces {
 struct Cell { int x; int y; };
 Cell nextNessiePlace(EventPlaces& p);    // 13 towns at seg8:2A32..
 Cell nextQuakePlace(EventPlaces& p);     // 12 towns at seg8:3C0B..
-Cell nextVolcanoPlace(EventPlaces& p);   // Palermo (Ätna), Reykjavik (Hekla)
+Cell nextVolcanoPlace(EventPlaces& p);   // Palermo (Ätna), Reykjavik (Hekla): the damaged town
+// seg8:38FE-3910: the crater cell of the place DS:69F0 (0 Ätna, 1 Hekla), where the
+// animation stands ((x, y) · 16 + (0xD, 0x11), seg8:39A8-39CC) and the view centres
+// (seg6:3064, seg8:3A84-3AA0); the town table above is only for the damage (3B74 / 3B85).
+Cell volcanoCrater(int place);
 Cell nextRockfallCell(EventPlaces& p);   // 11 road cells at seg8:5A76..
 
 // seg8:6C77: towns with an entry of `category` (+0x1E) and any owned entry;

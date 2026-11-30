@@ -46,7 +46,8 @@ constexpr Cell kNessie[13] = {{15, 15}, {63, 72}, {84, 83}, {86, 96}, {75, 134},
                               {137, 86}, {143, 68}, {145, 37}, {171, 81}, {191, 81}, {131, 133}};
 constexpr Cell kQuake[12] = {{211, 224}, {151, 207}, {122, 242}, {185, 175}, {223, 161}, {21, 178},
                              {47, 196}, {159, 154}, {174, 139}, {123, 109}, {137, 94}, {239, 55}};
-constexpr Cell kVolcano[2] = {{153, 234}, {15, 15}};
+constexpr Cell kVolcano[2] = {{153, 234}, {15, 15}};       // bp-0xEA / -0xEE (seg8:3916-392C)
+constexpr Cell kVolcanoCrater[2] = {{0x9E, 0xE9}, {9, 5}}; // bp-0xE2 / -0xE6 (seg8:38FE-3910)
 constexpr Cell kRockfall[11] = {{246, 211}, {196, 200}, {44, 212}, {82, 178}, {111, 175}, {152, 158},
                                 {140, 152}, {169, 121}, {144, 20}, {127, 43}, {75, 48}};
 } // namespace
@@ -54,6 +55,7 @@ constexpr Cell kRockfall[11] = {{246, 211}, {196, 200}, {44, 212}, {82, 178}, {1
 Cell nextNessiePlace(EventPlaces& p) { p.nessie = p.nessie == 12 ? 0 : p.nessie + 1; return kNessie[p.nessie]; }
 Cell nextQuakePlace(EventPlaces& p) { p.quake = p.quake == 11 ? 0 : p.quake + 1; return kQuake[p.quake]; }
 Cell nextVolcanoPlace(EventPlaces& p) { p.volcano = p.volcano < 1 ? 1 : 0; return kVolcano[p.volcano]; }
+Cell volcanoCrater(int place) { return kVolcanoCrater[place == 1 ? 1 : 0]; }
 Cell nextRockfallCell(EventPlaces& p) { p.rockfall = p.rockfall == 10 ? 0 : p.rockfall + 1; return kRockfall[p.rockfall]; }
 
 int townAtCell(const std::vector<Town>& towns, Cell c) {
