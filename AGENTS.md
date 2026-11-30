@@ -154,7 +154,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   cycle and season land as written, and `src/dac_texture.{hpp,cpp}`: pictures holding those
   indices, converted again when they change; `src/route_arrows.{hpp,cpp}` (no SDL): the route arrows
   beside the resting vehicle; `src/announce_light.{hpp,cpp}` (no SDL): the light of the destination
-  announcement; `src/stop_order.{hpp,cpp}` (no SDL):
+  announcement; `src/announce_show.{hpp,cpp}` (no SDL): its loop pass by pass (show master, voices); `src/stop_order.{hpp,cpp}` (no SDL):
   the order of the windows at a stop (finish, message, town dialog, announcement); `src/event_scenes.{hpp,cpp}`
   (no SDL): event animation table and timing; `src/mouse_control_view.{hpp,cpp}`: the MCTRL
   mouse steering cross; `src/controller.{hpp,cpp}`: game controllers as the original joystick with `src/pad_input.{hpp,cpp}` (no SDL calls) its key logic and the recomp pad layer, `src/pad_map.{hpp,cpp}` (no SDL) the pad button remapping ([Gamepad]) and `src/game_window_pad.cpp` its context in the game window; `src/flc.{hpp,cpp}` (no SDL): FLC film decoder;

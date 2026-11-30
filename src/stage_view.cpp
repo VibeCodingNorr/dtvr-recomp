@@ -12,19 +12,13 @@ namespace {
 
 constexpr int kWidth = 480, kHeight = 360, kWindowW = 0x1F0, kWindowH = 0x178;
 constexpr int kVoiceChannel = 0;
-// Safety cap per voice, above the longest ZIELSUCH voice (Master1, 79.3 s).
-constexpr Uint32 kVoiceSafetyMs = 120000;
+// Not in rally.exe: a voice counts as ended after 120 s (above the longest ZIELSUCH voice,
+// Master1 with 79.3 s), so a stalled audio device cannot hold the scene forever.
+constexpr int kVoicePassLimit = 120000 / int(kSceneStepMs);
 constexpr int kLightX = 0xB0, kLightY = 0x24; // seg7:3DEF / 3E0C: field cell + offset
 
-const SceneRecord kSpeaking{79, 155, 0, 3, {"rd014", "rd012", "rd011", "rd012", "rd014", "rd012", "rd011", "rd012",
-                                           "rd011", "rd012", "rd013", "rd012", "rd013", "rd012", "rd014", "rd012"}}; // DS:4800
-const SceneRecord kFoot{74, 276, 0, 999, {"red_foot"}}; // DS:4798
-const SceneRecord kLever{150, 184, 0, 999, {"HEBEL"}};  // DS:4AE8
-const SceneRecord kPull{80, 159, 0, 3, {"HEBEL05", "HEBEL06", "HEBEL07", "HEBEL08", "HEBEL08", "HEBEL08", "HEBEL08",
-                                        "HEBEL08", "HEBEL09", "HEBEL10", "HEBEL11", "HEBEL12", "HEBEL13", "HEBEL13",
-                                        "HEBEL13", "HEBEL13", "HEBEL13", "HEBEL13", "HEBEL13", "HEBEL13", "HEBEL13",
-                                        "HEBEL13", "HEBEL13"}};         // DS:4A30
-const SceneRecord kHold{80, 159, 0, 3, {"HEBEL02", "HEBEL03", "HEBEL02", "HEBEL03", "HEBEL04"}}; // DS:4938
+const SceneRecord& kFoot = kBilanzFoot;   // DS:4798 (record 1, seg7:39B5)
+const SceneRecord& kLever = kBilanzLever; // DS:4AE8 (record 2, seg7:3A36)
 const SceneRecord kLight{0, 0, 0, 1, {"licht1", "licht2"}};  // DS:4782 (delay 0: every pass)
 
 } // namespace
@@ -36,19 +30,19 @@ StageView::StageView(SDL_Renderer* renderer, const fs::path& root, char language
 
 bool StageView::start(int mode, int variant, int destination, const LightRule& rule, SoundPlayer* sound, Uint32 now) {
     active_ = false;
-    skipped_ = false;
     const fs::path butt("butt");
     Surface scene = loadBmp(findCaseInsensitive(root_, butt / "club_map.bmp")); // DS:4D19
     if (!scene || !scene->format->palette) return false;
     background_.reset(SDL_CreateTextureFromSurface(renderer_, scene.get()));
     frames_.clear();
-    for (const char* file : {"ziel/hebel.sbs", "intro/red_foot.sbs", "intro/redet.sbs", "ziel/licht.sbs"})
+    // DS:4C90: hebel, smstep, red_foot, redet, sm_rlyy, licht (smstep has no record here).
+    for (const char* file : {"ziel/hebel.sbs", "intro/red_foot.sbs", "intro/redet.sbs", "intro/sm_rlyy.sbs", "ziel/licht.sbs"})
         loadSbsTextures(renderer_, findCaseInsensitive(root_, butt / "sbs" / file), scene->format->palette, frames_, 0xFF);
+    if (sync_.empty()) sync_ = loadVoiceSync(root_, language_);
     mode_ = mode;
     variant_ = variant;
     destination_ = destination;
     sound_ = sound;
-    lastPass_ = 0;
     // rally.exe's jumps draw from the game's rand() (seg7:3D75 -> seg5:1E2C); how many
     // there are depends on the voice Part02's playback (state 3 at seg7:3F28) and on a
     // key (seg7:45E4), so the recomp gives them a presentation generator of their own and
@@ -56,119 +50,108 @@ bool StageView::start(int mode, int variant, int destination, const LightRule& r
     players_ = rule.players;
     light_.reset(rule.start, rule.reached, rule.mask, now | 1u);
     active_ = background_ != nullptr && destination >= 0;
-    if (active_) enter(Stage::Intro, now);
-    return active_;
+    if (!active_) return false;
+    pass_ = 0;
+    nextPass_ = started_ = now;
+    voiceSync_ = nullptr;
+    voiceOn_ = false;
+    show_.start(mode);
+    voice(voiceName(mode == 3 ? AnnounceShow::Voice::Master1 : AnnounceShow::Voice::Part01)); // seg7:3B88 / 46FD
+    return true;
+}
+
+std::string StageView::voiceName(AnnounceShow::Voice v) const {
+    const std::string variant(1, char('a' + variant_));
+    switch (v) {
+    case AnnounceShow::Voice::Part01: return "part01" + variant; // DS:4D3A
+    case AnnounceShow::Voice::Part02: return "part02" + variant; // DS:4D6E
+    case AnnounceShow::Voice::Part03: return "part03" + variant; // DS:4D90
+    case AnnounceShow::Voice::Part04: return "part04" + variant; // DS:4DCE
+    case AnnounceShow::Voice::Master1: return "master1";         // DS:4DF0
+    case AnnounceShow::Voice::Master2: return "master2";         // DS:4E2A
+    case AnnounceShow::Voice::Town: break;                       // DS:4DB2: seg7:4082..4140
+    }
+    int town = -1;
+    const Field& f = board_.fields[size_t(destination_)];
+    for (size_t t = 0; t < towns_.size(); ++t)
+        if (towns_[t].x == f.x && towns_[t].y == f.y) town = int(t);
+    std::string name = town >= 0 ? finishPhotoName(towns_[size_t(town)].name) : "";
+    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return name;
 }
 
 void StageView::voice(const std::string& name) {
+    voiceSync_ = findVoiceSync(sync_, name + ".wav"); // seg1:3579 looks up the sync record
+    voicePass_ = pass_;
+    voiceOn_ = true;
     if (sound_) sound_->playVoice(kVoiceChannel, findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "zielsuch" / (name + ".wav")));
     if (subtitles_) // seg6:64A5 below this window (0x1F0 x 0x178, centred by seg6:0000)
         subtitles_->voice(name + ".wav", SDL_Rect{(canvasWidth_ - kWindowW) / 2, (canvasHeight_ - kWindowH) / 2 - lift(), kWindowW, kWindowH},
                           SDL_GetTicks());
 }
 
-bool StageView::voiceDone(Uint32 now, Uint32 minimum) const {
-    if (skipped_) return true; // seg1:3E64 reports the stopped voice as finished
-    if (now - stageStart_ < minimum) return false;
-    // rally.exe waits for the voice's end (seg1:3E64) however long it is (Master1 runs
-    // 79 s); the cap only keeps a stalled audio device from holding the scene forever.
-    if (now - stageStart_ > kVoiceSafetyMs) return true;
-    return !sound_ || !sound_->busy(kVoiceChannel);
-}
+class StageView::ShowIo : public AnnounceShow::Io {
+public:
+    explicit ShowIo(StageView& view) : v_(view) {}
+    bool voicePlaying() override { // seg1:3E64; SoundPlayer::busy follows its TimerCount path too
+        return v_.voiceOn_ && v_.sound_ && v_.sound_->busy(kVoiceChannel) && v_.pass_ - v_.voicePass_ < kVoicePassLimit;
+    }
+    bool talking() override { // seg1:4071 with the position of the current voice (0 once stopped)
+        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncTalking(*v_.voiceSync_, elapsed());
+    }
+    bool cue() override { // seg1:414C
+        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncCue(*v_.voiceSync_, elapsed());
+    }
+    void playVoice(AnnounceShow::Voice voice) override { v_.voice(v_.voiceName(voice)); }
+    void playHebel() override { // %s\FX\HEBEL01.wav (DS:4D5C, base DS:72) through the voice path
+        v_.voiceSync_ = findVoiceSync(v_.sync_, "hebel01.wav");
+        v_.voicePass_ = v_.pass_;
+        v_.voiceOn_ = true;
+        if (v_.sound_) v_.sound_->playVoice(kVoiceChannel, findCaseInsensitive(v_.root_, fs::path("snd") / "fx" / "hebel01.wav"));
+    }
+    void stopVoice() override { // seg1:38B7: waveOutReset, DS:3E44 = 1
+        if (v_.sound_) v_.sound_->stop(kVoiceChannel);
+        v_.voiceOn_ = false;
+    }
+    void armLight() override { v_.light_.arm(); }
+    void lightPass() override {
+        if (v_.players_) v_.light_.pass(v_.board_, *v_.players_);
+    }
+    void settleLight() override { v_.light_.settle(v_.destination_); }
 
-int StageView::passes(Uint32 now) const { return int((now - stageStart_) / kSceneStepMs); }
+private:
+    uint32_t elapsed() const { return uint32_t(v_.pass_ - v_.voicePass_) * kSceneStepMs; }
+    StageView& v_;
+};
 
 // The key handler itself (seg7:4D22 / 4D37) only repaints PLINFO (seg5:607B(-1)) and
-// clears DS:A29C; the voice stops in the loop: seg1:38B7 (waveOutReset) where the loop
-// goes on (seg7:46BC, 4B59), else ZIEL's WM_DESTROY after the clean-up (seg7:4CC2 ->
-// 4E28 -> seg1:3C3B). Either way it stops at once.
-void StageView::skip(Uint32 now) {
+// clears DS:A29C; the loop's key test (seg7:44B1 / 4B38) does the rest: the voice stops
+// at once (seg1:38B7, or ZIEL's WM_DESTROY -> seg1:3C3B when the loop ends).
+void StageView::skip(Uint32) {
     if (!active_) return;
-    if (sound_) sound_->stop(kVoiceChannel);
-    if (mode_ == 3) { // loop seg7:4730..4B85
-        if (stage_ == Stage::Intro) { skipped_ = true; return; } // seg7:4B38: state 0 goes on without Master1
-        active_ = false; // seg7:4B89 searches the destination list (60 slots), no passes; clean-up 4C28
-        return;
-    }
-    // Loop seg7:3BB5..46E8 (seg7:44B1): in the states before 4 and in state 4 (Part03;
-    // the test at seg7:44CA is a far pointer to seg1:3E64, never 0) seg7:44D4..46BC puts
-    // the light on the destination (DS:A10D = [bp-0x38], seg7:45E7), sets state 4 and
-    // stops the voice (seg1:38B7, DS:3E44 = 1) without starting one. The next pass finds
-    // state 4 with seg1:3E64 = 0 (seg7:406C) and starts the town's name (state 5,
-    // seg7:4078..4176), then Part04: Part03 is skipped. In states 5 / 6 the
-    // announcement ends (seg7:46EC).
-    if (stage_ != Stage::Final || queue_.size() == 2) {
-        enter(Stage::Final, now, true);
-        return;
-    }
-    active_ = false;
-}
-
-void StageView::enter(Stage stage, Uint32 now, bool skipPart03) {
-    skipped_ = false;
-    stage_ = stage;
-    stageStart_ = now;
-    lastPass_ = 0;
-    const std::string v(1, char('a' + variant_));
-    switch (stage) {
-    case Stage::Intro: voice(mode_ == 3 ? "master1" : "part01" + v); break; // DS:4D3A / 4DF0
-    case Stage::Pull: break;
-    case Stage::Search: if (mode_ != 3) voice("part02" + v); break;       // DS:4D6E
-    case Stage::Final: {
-        light_.settle(destination_); // seg7:3F43 / 45E7: DS:A10D = the destination chosen first
-        int town = -1;
-        const Field& f = board_.fields[size_t(destination_)];
-        for (size_t t = 0; t < towns_.size(); ++t)
-            if (towns_[t].x == f.x && towns_[t].y == f.y) town = int(t);
-        std::string name = town >= 0 ? finishPhotoName(towns_[size_t(town)].name) : "";
-        for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
-        if (mode_ == 3) queue_ = {"master2"};                             // DS:4E2A
-        else queue_ = {"part03" + v, name, "part04" + v};                 // DS:4D90, 4DB2, 4DCE
-        if (skipPart03 && mode_ != 3) queue_.erase(queue_.begin());       // a key: seg7:44D4
-        voice(queue_.front());
-        queue_.erase(queue_.begin());
-        break;
-    }
+    ShowIo io(*this);
+    show_.key(io);
+    if (show_.finished()) {
+        if (sound_) sound_->stop(kVoiceChannel); // seg7:4CC2 -> 4E28 -> seg1:3C3B
+        active_ = false;
     }
 }
 
 void StageView::update(Uint32 now) {
-    if (!active_) return;
-    const int pass = passes(now);
-    if (stage_ == Stage::Pull || stage_ == Stage::Search) {
-        // seg7:3CE4: the lever's frame 9 with countdown 1 arms the light (3CFA) and plays
-        // Hebel01 (DS:4D5C); the same pass goes on to seg7:3D35, which counts it. Until the
-        // 20th jump every 4th pass, then slower (wait > jumps - 16).
-        const int armPass = stage_ == Stage::Pull ? scenePassAt(kPull, 9, 1) : -1;
-        for (; lastPass_ < pass; ++lastPass_) {
-            if (!light_.armed() && armPass >= 0 && lastPass_ >= armPass) {
-                light_.arm();
-                if (sound_) sound_->play(2, 4); // Hebel01 (DS:4D5C)
-            }
-            if (players_) light_.pass(board_, *players_);
-        }
+    if (active_) runPasses(now);
+}
+
+void StageView::runPasses(Uint32 now) {
+    // A pass takes at least 20 ms (seg6:0CDF(20)); after a stall the original goes on
+    // with the next pass instead of catching up.
+    ShowIo io(*this);
+    for (int n = 0; active_ && n < 3 && int(now - nextPass_) >= 0; ++n) {
+        nextPass_ += kSceneStepMs;
+        show_.pass(io);
+        ++pass_;
+        if (show_.finished()) active_ = false; // seg7:46E8 / 4B85 -> the clean-up 4C28
     }
-    switch (stage_) {
-    case Stage::Intro: // mode 3: Master1 ends (seg7:4795) -> Brussels lit (4874), Master2 (493B)
-        if (voiceDone(now, 1500)) enter(mode_ == 3 ? Stage::Final : Stage::Pull, now);
-        break;
-    case Stage::Pull:
-        if (pass >= sceneLength(kPull)) enter(Stage::Search, now); // the light keeps its count
-        break;
-    case Stage::Search: // seg7:3F28: when Part02 has played out
-        if (voiceDone(now, 3000)) enter(Stage::Final, now);
-        break;
-    case Stage::Final:
-        if (voiceDone(now, 800)) {
-            if (queue_.empty()) active_ = false;
-            else {
-                stageStart_ = now;
-                voice(queue_.front());
-                queue_.erase(queue_.begin());
-            }
-        }
-        break;
-    }
+    if (int(now - nextPass_) > int(5 * kSceneStepMs)) nextPass_ = now;
 }
 
 void StageView::draw(Uint32 now) {
@@ -181,11 +164,13 @@ void StageView::draw(Uint32 now) {
     const SDL_Rect area{ox, oy, kWidth, kHeight};
     SDL_RenderCopy(renderer_, background_.get(), nullptr, &area);
     SDL_RenderSetClipRect(renderer_, &area);
-    const int t = passes(now);
-    const SceneRecord& master = stage_ == Stage::Pull ? kPull : stage_ == Stage::Search ? kHold : kSpeaking;
-    drawSceneFrame(renderer_, frames_, sceneFrame(master, t), ox + master.x, oy + master.y);
+    // Records in slot order (seg2:6F69): 0 the show master as the last pass left him,
+    // 1 the foot, 2 the lever (cleared from the pull until Part04 or a key), 4 the light.
+    const ShowRecord& m = show_.master();
+    drawSceneFrame(renderer_, frames_, m.name(), ox + m.x, oy + m.y);
+    const int t = int((now - started_) / kSceneStepMs); // the foot and lever have one frame each
     drawSceneFrame(renderer_, frames_, sceneFrame(kFoot, t), ox + kFoot.x, oy + kFoot.y);
-    if (stage_ != Stage::Pull) drawSceneFrame(renderer_, frames_, sceneFrame(kLever, t), ox + kLever.x, oy + kLever.y);
+    if (show_.leverShown()) drawSceneFrame(renderer_, frames_, sceneFrame(kLever, t), ox + kLever.x, oy + kLever.y);
     if (light_.light() >= 0) { // seg7:3D84: no light before the first jump
         const Field& f = board_.fields[size_t(light_.light())];
         drawSceneFrame(renderer_, frames_, sceneFrame(kLight, t), ox + f.x + kLightX, oy + f.y + kLightY);
