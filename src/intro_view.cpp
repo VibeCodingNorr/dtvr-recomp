@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "intro_view.hpp"
 
+#include "palette_fade.hpp"
 #include "sbs.hpp"
 
 #include <algorithm>
@@ -36,30 +37,6 @@ PaintImage toImage(const SDL_Surface* s) {
 
 const PaintRect kWhole{0, 0, kWidth, kHeight};
 
-// seg5:3483: every channel of entries 1..0xFE grows by 0x1E, from 0xE1 on it is 0xFF.
-bool towardsWhite(SDL_Color& c) {
-    bool changed = false;
-    for (Uint8* v : {&c.r, &c.g, &c.b}) {
-        if (*v == 0xFF) continue;
-        *v = *v < 0xE1 ? Uint8(*v + 0x1E) : 0xFF;
-        changed = true;
-    }
-    return changed;
-}
-
-// seg5:3623: back from white by 0x1E per step until the target is reached.
-bool towardsTarget(SDL_Color& c, const SDL_Color& target) {
-    bool changed = false;
-    auto stepDown = [&changed](Uint8& v, Uint8 t) {
-        if (v == t) return;
-        v = v - t > 0x1E ? Uint8(v - 0x1E) : t;
-        changed = true;
-    };
-    stepDown(c.r, target.r);
-    stepDown(c.g, target.g);
-    stepDown(c.b, target.b);
-    return changed;
-}
 
 } // namespace
 
@@ -220,10 +197,14 @@ void IntroView::update(Uint32 now) {
         SDL_SetPaletteColors(p, palette_->colors, 0, palette_->ncolors);
         bool changed = false;
         for (int i = 1; i < 0xFF; ++i) {
-            SDL_Color c = effect_ == Effect::FadeOut ? palette_->colors[i] : SDL_Color{0xFF, 0xFF, 0xFF, 0xFF};
-            for (int s = 1; s <= effectStep_; ++s) {
-                const bool c2 = effect_ == Effect::FadeOut ? towardsWhite(c) : towardsTarget(c, palette_->colors[i]);
-                if (s == effectStep_ && c2) changed = true;
+            // seg5:3483 to white, seg5:3623 back from it (src/palette_fade.hpp).
+            const SDL_Color t = palette_->colors[i];
+            SDL_Color c = t;
+            for (Uint8* v : {&c.r, &c.g, &c.b}) {
+                bool step = false;
+                *v = effect_ == Effect::FadeOut ? fadeToWhite(*v, effectStep_, step)
+                                                : fadeBackFromWhite(*v, effectStep_, step);
+                changed |= step;
             }
             p->colors[i] = c;
         }
