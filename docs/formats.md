@@ -3889,7 +3889,12 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   slot machine follow them; tests/dac_colours_test.cpp. **Not rebuilt:** the scenes
   ZIEL, Sieg and BILANZ (the DAC keeps the last water phase and land colours there;
   they still show their files' colours), and the options window opened from the title
-  before a game (the DAC then still holds the palette's own entries, as here).
+  before a game (the DAC then still holds the palette's own entries, as here). Not
+  modelled by decision: seg5:2FB4 is the only DAC writer (from seg5:3C43 and 3DF2)
+  and the scenes realize the same DS:A130, so nothing restores the entries; the water
+  phase left there depends on real time (the files' colours are phase 0, one of the
+  ten), and the land entries touch at most 42 pixels of a ZIEL frame (frau) and 33 of
+  bilanz.bmp, club.bmp, zielausl.bmp and zielclub.bmp.
 
 ### Message coverage (round 81)
 
