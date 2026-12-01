@@ -337,7 +337,18 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   seg2:2021, also taken when the direction is refused because DS:A778 = 0 during
   the slot window, seg2:6446 / 661C). The first counted step therefore always
   finds it 0. *Not modelled:* a direction held through the player change that is
-  accepted in that very first pass.
+  accepted in that very first pass. *Traced (round held-key-change):* DS:A77A is cleared
+  only by the key-up in the main window (seg4:00C2), the stop in front of a barrier
+  (seg2:2252), seg2:23EA, the centring seg2:8B05 and the takeover (seg1:0272); the turn
+  start (seg2:0407–049F) clears neither it nor the counter (DS:A778 / DS:9D40, see
+  "Return accepts the field"). A key released while ONFIELD holds the focus never
+  reaches the main window, so the direction can stay set into the next turn, and the
+  counter seg2:3620 then judges it with the previous move's state: refused when DS:9D40
+  = DS:A778 (36C1–36D7), but accepted when it reverses that move's last recorded step
+  (table DS:19E4, 3692–36BE) — the new player's vehicle would drive one field back
+  before his spin. *User decision (2026-12-01):* this traced original quirk of stale
+  state is not reproduced, like the Return before the spin; the rebuild ends a held
+  arrow with its key-up in any window and drives only in the Move phase.
 - **Obstacles**: the check of seg2:2404 runs on the road after the step was
   counted (seg2:1EA3 at the departure, seg2:21D0 ff. in front of a 0x20 cell); a
   refusal stops the vehicle there (seg2:2246) and only the reversing direction
@@ -2534,7 +2545,11 @@ display, started for every spin of the game (`Game::lastReels`).
   created with WS_CLIPCHILDREN (style 0x4600xxxx at seg5:1CB1), and the slide out
   moves the window with SetWindowPos (seg2:682F) and repaints only the map
   (UpdateWindow(DS:A6F0), seg2:6838). Not modelled: an exposure by another window
-  during a spin (it would clear all frames until each changes again). No two record
+  during a spin (it would clear all frames until each changes again). *Round
+  held-key-change:* no window of rally.exe opens over the slot machine while it turns
+  (seg2:6426 runs its own modal loop; messages and menus wait), so only a foreign
+  desktop window could expose it; in the rebuild only the recomp's own Escape menu can
+  lie over it, and the slot is repainted whole every frame — not applicable. No two record
   rectangles overlap for one to five reels (positions above, frame sizes of
   `sbs/slot0.sbs`, `slot3–5.sbs`), so the drawing order does not matter.
 
