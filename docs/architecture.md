@@ -365,7 +365,10 @@ integers little-endian, numbers as IEEE doubles, texts with a 16-bit length. Mes
 
 Decoding checks every field against its bounds (enums, slots, card types, amounts finite
 and below 10^15, list lengths, UTF-8 without overlong forms or surrogates, an
-accepted Ack without a reason) and refuses missing or trailing bytes; `FrameReader`
+accepted Ack without a reason, every `Rejection` up to `kRejectionCount`; in a PublicState
+the indices views use directly against the receiver's board, towns and the 256 x 256 map:
+player fields, origin, destination, the distance table's size, obstacle cells and fields,
+message focus cells) and refuses missing or trailing bytes; `FrameReader`
 splits a byte stream and ends it at a length of 0 or above the limit. No data of the
 installation travels: a PublicState refers to the receiver's own towns (the data
 fingerprint of Hello must match first). `tests/protocol_test.cpp` round-trips every

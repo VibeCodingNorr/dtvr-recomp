@@ -75,6 +75,8 @@ std::string text(const PublicState& s) {
     return o.str();
 }
 
+const Board* theBoard = nullptr; // the test board (set in main)
+
 // Encodes, feeds the frame byte by byte and decodes.
 bool roundTrip(const Message& m, const std::vector<Town>& towns, Message& out) {
     const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
@@ -88,7 +90,7 @@ bool roundTrip(const Message& m, const std::vector<Town>& towns, Message& out) {
         CHECK(ok);
     }
     std::string error;
-    return body && ProtocolCodec::decode(*body, towns, out, error) && reader.buffered() == 0;
+    return body && ProtocolCodec::decode(*body, *theBoard, towns, out, error) && reader.buffered() == 0;
 }
 
 } // namespace
@@ -96,6 +98,7 @@ bool roundTrip(const Message& m, const std::vector<Town>& towns, Message& out) {
 int main() {
     std::vector<Town> towns;
     const Board board = ring(towns);
+    theBoard = &board;
     const std::array<uint8_t, kPlayerSlots> slots{1, 1, 2, 0, 0, 0, 0, 0};
     Game g(board, towns, slots, 20, 7);
     std::array<std::string, kPlayerSlots> names;
@@ -127,7 +130,7 @@ int main() {
         bad.name = std::string("\xC0\xAF"); // an overlong '/'
         const std::vector<uint8_t> frame = ProtocolCodec::encode(bad);
         std::string error;
-        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(frame.begin() + 4, frame.end()), towns, out, error));
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(frame.begin() + 4, frame.end()), board, towns, out, error));
         bad.name = std::string(kMaxNameBytes + 1, 'a');
         bool threw = false;
         try { ProtocolCodec::encode(bad); } catch (const std::length_error&) { threw = true; }
@@ -162,6 +165,20 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(ack));
         ack.result.accepted = true; // accepted with a reason: inconsistent
         CHECK(!roundTrip(ack, towns, out));
+        for (int reason = 0; reason < kRejectionCount; ++reason) { // every reason crosses the wire
+            AckMessage any;
+            any.id = uint64_t(reason);
+            any.result.reason = Rejection(reason);
+            any.result.accepted = reason == 0;
+            CHECK(roundTrip(any, towns, out) && std::get<AckMessage>(out).result.reason == Rejection(reason));
+        }
+        {
+            AckMessage beyond;
+            std::vector<uint8_t> frame = ProtocolCodec::encode(beyond);
+            frame[4 + 1 + 4 + 8 + 1] = uint8_t(kRejectionCount); // type, client, id, accepted, then the reason
+            std::string error;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(frame.begin() + 4, frame.end()), board, towns, out, error));
+        }
         for (const LogEntry& e : {LogEntry{LogEntry::Type::Command, c, ClockStep{}, RuleKind::MapCanvas, 0, 12},
                                   LogEntry{LogEntry::Type::Clock, Command{},
                                            ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 1, 2},
@@ -231,6 +248,29 @@ int main() {
         }
         std::printf("states %d, notices %d, largest frame %zu bytes\n", states, notices, largest);
         CHECK(states > 50 && notices > 20 && largest < kMaxFrameBytes);
+        // A hostile snapshot: a field beyond the board, a town list of another size.
+        PublicSnapshotMessage m;
+        m.state.emplace(g, 0);
+        const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
+        // type 1, revision 8, viewer 4, phase 1, current 4, month 4, year 4, inflation 8,
+        // then player 0: status 1, flags 2, field 4.
+        const size_t field = 4 + 1 + 8 + 4 + 1 + 4 + 4 + 4 + 8 + 1 + 2;
+        for (int32_t bad : {int32_t(board.fields.size()), -2, 0x7fffffff}) {
+            std::vector<uint8_t> hostile = frame;
+            for (int i = 0; i < 4; ++i) hostile[field + size_t(i)] = uint8_t(uint32_t(bad) >> (8 * i));
+            Message out;
+            std::string error;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(hostile.begin() + 4, hostile.end()), board, towns, out, error));
+        }
+        std::vector<uint8_t> fine = frame;
+        Message out;
+        std::string error;
+        CHECK(ProtocolCodec::decode(std::vector<uint8_t>(fine.begin() + 4, fine.end()), board, towns, out, error));
+        std::vector<Town> fewer(towns.begin(), towns.end() - 1);
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(fine.begin() + 4, fine.end()), board, fewer, out, error));
+        Board smaller = board;
+        smaller.fields.pop_back(); // the distance table has one entry per field
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(fine.begin() + 4, fine.end()), smaller, towns, out, error));
     }
     // Frame lengths: 0 and above the limit end the stream.
     {
@@ -243,11 +283,11 @@ int main() {
         }
         Message out;
         std::string error;
-        CHECK(!ProtocolCodec::decode({}, towns, out, error));
-        CHECK(!ProtocolCodec::decode({uint8_t(99)}, towns, out, error)); // unknown type
+        CHECK(!ProtocolCodec::decode({}, board, towns, out, error));
+        CHECK(!ProtocolCodec::decode({uint8_t(99)}, board, towns, out, error)); // unknown type
         std::vector<uint8_t> extra = corpus[1];
         extra.push_back(0);
-        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(extra.begin() + 4, extra.end()), towns, out, error));
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(extra.begin() + 4, extra.end()), board, towns, out, error));
     }
     // Fuzz: mutated, cut and extended frames and random bodies are refused or decode to
     // valid values (the fields' bounds), and never crash.
@@ -269,7 +309,7 @@ int main() {
             }
             Message out;
             std::string error;
-            if (ProtocolCodec::decode(body, towns, out, error)) {
+            if (ProtocolCodec::decode(body, board, towns, out, error)) {
                 ++accepted;
                 if (const auto* s = std::get_if<PublicSnapshotMessage>(&out)) {
                     CHECK(s->state && s->state->currentPlayer() >= -1 && s->state->currentPlayer() < kPlayerSlots);
@@ -294,7 +334,7 @@ int main() {
             while (auto body = reader.next(ok)) {
                 Message out;
                 std::string error;
-                ProtocolCodec::decode(*body, towns, out, error);
+                ProtocolCodec::decode(*body, *theBoard, towns, out, error);
             }
         }
     }

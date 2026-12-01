@@ -45,8 +45,9 @@ enum class Rejection : uint8_t {
     ComputerTurn,  // the acting slot is driven by the computer (seg1:00D2 drops the input)
     WrongPhase,    // the command does not apply in the game's current state
     BadArgument,   // an argument is out of range
-    RefusedByRules // the Game method refused it and changed nothing
+    RefusedByRules // the Game method refused it and changed nothing (keep it last)
 };
+constexpr int kRejectionCount = int(Rejection::RefusedByRules) + 1;
 const char* rejectionName(Rejection r);
 
 struct CommandResult {

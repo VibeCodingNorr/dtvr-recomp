@@ -73,10 +73,11 @@ public:
     // The whole frame (length prefix included). Throws std::length_error when the message
     // would exceed kMaxFrameBytes or a field its bound (a host bug, never input).
     static std::vector<uint8_t> encode(const Message& message);
-    // One frame's body (type byte and payload, without the length prefix). `towns`: the
-    // installation's towns a PublicState refers to. False with `error` on any invalid field.
-    static bool decode(const std::vector<uint8_t>& body, const std::vector<Town>& towns, Message& out,
-                       std::string& error);
+    // One frame's body (type byte and payload, without the length prefix). `board` and
+    // `towns`: the installation's data a PublicState refers to and is bounded by (fields,
+    // towns, the 256 x 256 map). False with `error` on any invalid field.
+    static bool decode(const std::vector<uint8_t>& body, const Board& board, const std::vector<Town>& towns,
+                       Message& out, std::string& error);
 
     // Hello of this installation.
     static HelloMessage hello(const Board& board, const std::vector<Town>& towns, Edition edition,
@@ -86,7 +87,7 @@ public:
 
 private:
     static void writeState(std::vector<uint8_t>& out, const PublicState& s);
-    static bool readState(const uint8_t*& p, const uint8_t* end, PublicState& s);
+    static bool readState(const uint8_t*& p, const uint8_t* end, const Board& board, PublicState& s);
     static void writeNotice(std::vector<uint8_t>& out, const Notice& n);
     static bool readNotice(const uint8_t*& p, const uint8_t* end, Notice& n);
 };

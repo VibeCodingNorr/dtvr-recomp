@@ -107,8 +107,8 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
     return o;
 }
 
-bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const std::vector<Town>& towns, Message& out,
-                           std::string& error) {
+bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board, const std::vector<Town>& towns,
+                           Message& out, std::string& error) {
     auto fail = [&](const char* why) { error = std::string("Protokoll: ") + why; return false; };
     if (body.empty() || body.size() > kMaxFrameBytes) return fail("Rahmengroesse");
     const uint8_t* p = body.data() + 1;
@@ -136,7 +136,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const std::vector<T
         AckMessage m;
         uint8_t reason = 0;
         ok = r.i32(m.client, 0, kMaxClient) && r.u64(m.id) && r.flag(m.result.accepted) && r.u8(reason)
-             && reason <= uint8_t(Rejection::NoHostView) && r.u64(m.result.revision) && r.flag(m.result.ruleResult)
+             && reason < kRejectionCount && r.u64(m.result.revision) && r.flag(m.result.ruleResult)
              && r.flag(m.result.duplicate);
         m.result.reason = Rejection(reason);
         ok = ok && (m.result.accepted == (m.result.reason == Rejection::None));
@@ -170,7 +170,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const std::vector<T
     case MessageType::PublicSnapshot: {
         PublicSnapshotMessage m;
         m.state.emplace(towns);
-        ok = r.u64(m.revision) && readState(p, end, *m.state);
+        ok = r.u64(m.revision) && readState(p, end, board, *m.state);
         put(std::move(m));
         break;
     }

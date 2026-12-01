@@ -3,6 +3,7 @@
 #include "protocol.hpp"
 
 #include "protocol_wire.hpp"
+#include "worldmap.hpp"
 
 namespace dtvr {
 
@@ -12,6 +13,7 @@ constexpr int64_t kInt = 0x7fffffff;
 constexpr double kMoney = 1e15; // far beyond any amount (save.cpp keeps the same kind of bound)
 constexpr size_t kMaxFields = 4096, kMaxTowns = 1024, kMaxArgs = 8, kMaxText = 256;
 constexpr int P = kPlayerSlots - 1;
+constexpr int kCellMax = WorldMap::kSize - 1; // europe.map: 256 x 256 cells
 
 } // namespace
 
@@ -82,20 +84,22 @@ void ProtocolCodec::writeState(std::vector<uint8_t>& o, const PublicState& s) {
     }
 }
 
-bool ProtocolCodec::readState(const uint8_t*& p, const uint8_t* end, PublicState& s) {
+bool ProtocolCodec::readState(const uint8_t*& p, const uint8_t* end, const Board& board, PublicState& s) {
     wire::Reader r(p, end);
+    // Indices the views use directly: fields of the board, towns, map cells, card types.
+    const int64_t F = int64_t(board.fields.size()) - 1;
     uint8_t phase = 0;
     bool ok = r.i32(s.viewer_, -1, P) && r.u8(phase) && phase <= uint8_t(GamePhase::Statement)
               && r.i32(s.current_, -1, P) && r.i32(s.calendar_.month, 0, kInt) && r.i32(s.calendar_.year, 0, kInt)
               && r.f64(s.calendar_.inflation, kMoney);
     s.phase_ = GamePhase(phase);
     s.players_.assign(size_t(kPlayerSlots), PlayerSlot{});
-    for (PlayerSlot& pl : s.players_) ok = ok && r.u8(pl.status) && pl.status <= 2 && r.u16(pl.flags) && r.i32(pl.field, -1, kInt);
+    for (PlayerSlot& pl : s.players_) ok = ok && r.u8(pl.status) && pl.status <= 2 && r.u16(pl.flags) && r.i32(pl.field, -1, F);
     for (std::string& n : s.names_) ok = ok && r.str(n, kMaxNameBytes) && validUtf8(n);
-    ok = ok && r.i32(s.origin_, -1, kInt) && r.i32(s.destination_, -1, kInt) && r.i32(s.remaining_, 0, kInt)
-         && r.i32(s.allowance_, -kInt, kInt) && r.i32(s.stepsTaken_, 0, kInt) && r.flag(s.moveComplete_);
+    ok = ok && r.i32(s.origin_, -1, F) && r.i32(s.destination_, -1, F) && r.i32(s.remaining_, 0, 1 << 16)
+         && r.i32(s.allowance_, -1, 1 << 16) && r.i32(s.stepsTaken_, 0, 1 << 16) && r.flag(s.moveComplete_);
     size_t n = 0;
-    ok = ok && r.count(n, kMaxFields);
+    ok = ok && r.count(n, kMaxFields) && (n == 0 || n == board.fields.size()); // DS:22: one per field
     if (ok) s.distances_.assign(n, 0);
     for (uint16_t& d : s.distances_) ok = ok && r.u16(d);
     ok = ok && r.u16(s.routeMask_) && r.i32(s.drago_.holder, -1, P) && r.i32(s.drago_.form, 0, 2);
@@ -119,7 +123,8 @@ bool ProtocolCodec::readState(const uint8_t*& p, const uint8_t* end, PublicState
     ok = ok && s.economy_.restore(towns, money) && r.count(n, size_t(kPlayerSlots));
     if (ok) s.ranking_.assign(n, 0);
     for (int& rank : s.ranking_) ok = ok && r.i32(rank, 0, P);
-    ok = ok && r.i32(s.propertyMode_, 0, 0xFF) && r.flag(s.yellowPending_) && r.flag(s.nailsInWater_) && r.flag(s.eastOpen_);
+    ok = ok && r.i32(s.propertyMode_, 0, 0xFF) && (s.propertyMode_ == 0xFF || s.propertyMode_ <= kCardTypes)
+         && r.flag(s.yellowPending_) && r.flag(s.nailsInWater_) && r.flag(s.eastOpen_);
     for (int& c : s.handCounts_) ok = ok && r.small(c, 0, 8);
     for (uint8_t& slot : s.ownHand_) ok = ok && r.u8(slot);
     for (int& t : s.ownTypes_) ok = ok && r.i32(t, -1, kCardTypes - 1);
@@ -133,8 +138,9 @@ bool ProtocolCodec::readState(const uint8_t*& p, const uint8_t* end, PublicState
     s.offer_ = EventKind(offer);
     std::array<Obstacle, ObstacleTable::kSlots> slots{};
     for (Obstacle& ob : slots)
-        ok = ok && r.u16(ob.type) && r.i32(ob.duration, -kInt, kInt) && r.i32(ob.x, -kInt, kInt) && r.i32(ob.y, -kInt, kInt)
-             && r.i32(ob.field, -1, kInt) && r.i32(ob.dir, 0, 4) && r.i32(ob.player, -1, P) && r.f64(ob.amount, kMoney);
+        ok = ok && r.u16(ob.type) && r.i32(ob.duration, -kInt, kInt) && r.i32(ob.x, 0, kCellMax)
+             && r.i32(ob.y, 0, kCellMax) && r.i32(ob.field, -1, F) && r.i32(ob.dir, 0, 4) && r.i32(ob.player, -1, P)
+             && r.f64(ob.amount, kMoney);
     if (ok) s.obstacles_.restore(slots);
     return ok;
 }
@@ -167,8 +173,8 @@ bool ProtocolCodec::readNotice(const uint8_t*& p, const uint8_t* end, Notice& n)
         a.kind = NoticeArg::Kind(kind);
     }
     uint8_t picture = 0;
-    ok = ok && r.i32(n.buttons, 0, 4) && r.i32(n.cardPicture, -1, kCardTypes - 1) && r.i32(n.focusX, -1, kInt)
-         && r.i32(n.focusY, -1, kInt) && r.i32(n.variant, -kInt, kInt) && r.u8(picture)
+    ok = ok && r.i32(n.buttons, 0, 4) && r.i32(n.cardPicture, -1, kCardTypes - 1) && r.i32(n.focusX, -1, kCellMax)
+         && r.i32(n.focusY, -1, kCellMax) && r.i32(n.variant, 0, 63) && r.u8(picture)
          && picture <= uint8_t(Notice::Picture::Football) && r.i32(n.seq, -kInt, kInt) && r.i32(n.candidate, -1, P)
          && r.i32(n.started, -1, P);
     n.picture = Notice::Picture(picture);
