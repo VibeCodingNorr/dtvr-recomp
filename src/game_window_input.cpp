@@ -97,6 +97,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         handleQuestion(event);
         return;
     }
+    if (queueRisikoInput(event)) return;   // no pump during the CHANCE blink (seg7:6A76)
     if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump
     if (screen_.film().active() && (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN))
         return; // the FLIC window runs modally (seg6:0FB4)

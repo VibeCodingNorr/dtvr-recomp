@@ -1845,7 +1845,8 @@ choose it (round 98, "Card choice" above); with the recomp extension
   strings hutman-1 / hutman-2 follow, but risiko.sbs has no such frames. Rebuilt
   in `src/risiko_view.cpp` (centred by seg6:0000, the frame in the client of the
   wooden border, rounds 111 / 112). *Round 117:* input sets DS:A29E (CHANCE) or
-  DS:A0EE (STOP) and is ignored while one is set (seg7:6C0D); the flags are
+  DS:A0EE (STOP) when the window procedure gets it and is ignored there while one
+  is set (seg7:6C0D; input of the blink stays queued, see below); the flags are
   cleared only when a level starts (seg7:6874) and checked after the running wait
   (seg7:68C5). A STOP repaints (button pressed) and shows text 41001. A CHANCE
   press repaints, plays its sound and then toggles DS:9C92 by ±100 six times with
@@ -1875,11 +1876,15 @@ choose it (round 98, "Card choice" above); with the recomp extension
   rand() % 100 < 25 or the light lit, SendMessage WM_KEYDOWN VK_RETURN, counter = 0),
   repaints (6961–6974), waits (475 − 75L) / 10 units the same way (seg7:6979–69B0),
   increments the counter (69B3) and checks again. The window's WM_KEYDOWN / LBUTTONDOWN
-  (seg7:6C0D / 6C71) only set a flag, without a repaint, and nothing while one is set.
-  So every press — STOP, CHANCE and the computer's — takes effect only when the running
-  wait ends: the pressed button appears (seg7:69B9) and STOP's text 41001, or CHANCE's
-  sound and blink, follow then, with the light of that moment, which is the light the
-  press met (no toggle between). No random draw lies between a human's press and its
+  (seg7:6C0D / 6C71), when a pump dispatches them, only set a flag, without a repaint,
+  and do nothing while one is already set. So every press — STOP, CHANCE and the
+  computer's — takes effect only when the running wait ends: STOP's text 41001, or
+  CHANCE's sound and blink, follow then, with the light of that moment, which is the
+  light the press met (no toggle between). A human's pressed button appears only with
+  the repaint at seg7:69B9 (the wait loop repaints nothing); a computer's SendMessage
+  (6957) comes before the repaint 6961–6974, whose paint tests DS:A29E (seg7:6EDC; STOP
+  DS:A0EE at 6F62), so its pressed CHANCE shows at once, with the new light, and stays
+  through the wait. No random draw lies between a human's press and its
   notice (the computer's draw at 692F happens before its own SendMessage). Rebuilt:
   `Game::risikoPress` / `risikoStop` set `RisikoState::pending`, the next `risikoTick`
   (the end of the wait) scores or stops instead of toggling (`scoreRisikoPress`,
@@ -1889,6 +1894,33 @@ choose it (round 98, "Card choice" above); with the recomp extension
   its first wait of (475 − 75L) / 10 and the missing toggle sounds 0x15 / 0x16. The rand() % 2 of seg7:68B7 is still drawn at the
   level start (nothing draws in between). The pause unit is taken as 10 ms (see seg6:0CDF).
   `pending` / `firstWait` are not saved (no save inside the window); save format unchanged.
+  *Round risiko-stop-late, tester findings:* (1) the blink seg7:6A76–6ABB waits with
+  seg6:0CDF (a busy TimerCount loop, seg6:0D25) and repaints with InvalidateRect /
+  UpdateWindow only; nothing calls PeekMessage, so keys and clicks of those 2.4 s stay
+  queued. For a further level the first wait's pump (seg7:68A8 → seg6:03F7, filter
+  seg1:00D2) dispatches them to the Risiko window (focus seg7:6832): the first sets a
+  flag (685D–687A cleared both before), the rest are ignored, and seg7:68C5 notices it
+  after that wait with the level's light, always lit — a free score, or STOP. 6C0D reads
+  only wParam, so auto-repeated WM_KEYDOWNs press too: a held Return goes on scoring
+  level after level. After a dark press or the win the next pump is the modal loop
+  (seg6:0FB4) of the message window with 41002 / 41003, which took the focus
+  (seg6:5362); its Return / Space / Escape / Backspace or a left click close it, the
+  rest goes on to the windows after it. That keys go to the focus window when they are
+  taken from the queue is Windows 3.1 behaviour, not visible in rally.exe. Rebuilt:
+  `HeldInput` (src/held_input.hpp) holds keys and mouse buttons while the blink runs
+  and `GameWindow::releaseRisikoInput` hands them to the normal input after it, behind
+  the result's messages (recomp: display keys and the quit question stay live); the
+  Risiko window takes auto-repeated keys. These result texts are shown before nextPlayer
+  (seg7:6BC2 → seg2:06FC), with DS:94E2 still the driver: `Notice::candidate` / `started`
+  are set to him, so the computer's auto close of seg6:0FB4 and the filter seg1:00D2 do
+  not apply when a computer is next (the rebuild had advanced the turn first). (2) The
+  window draws its last repaint (`RisikoState::shownLight` / `shownButton`): the toggle's
+  repaint 6961 with a computer's press, the notice 69B9, and after a CHANCE the blink's
+  last step (6AAD: the light met, CHANCE pressed), which stays through the next level's
+  first wait because 6874 clears the flags without a repaint. Not rebuilt: the
+  creation paint (seg7:6829) runs with DS:9CA0 = 0 (seg7:677E), which skips the frame
+  (seg7:6DAF), so level 2's first wait shows no frame in rally.exe; the rebuild shows
+  level 2 lit until the first toggle.
   *Round 64 (texts and sounds):* a press plays sound 0x17 on channel 2 in the
   dark and 0x18 while lit (seg7:6A46); stop shows text 41001 (seg7:69DE), a press
   in the dark 41002 (seg7:6AE3) and the win after level 4 text 41003 (seg7:6B52),

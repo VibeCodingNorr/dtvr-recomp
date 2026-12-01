@@ -110,7 +110,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/ai.{hpp,cpp}`: computer strategy tables, route planning and town plan (no SDL);
   `src/ai_cards.cpp` card choice, targets, card worth and card field; `src/game_ai.cpp`
   runs computer turns.
-- `src/game_risiko.cpp`: the Risiko card as a timed game phase.
+- `src/game_risiko.cpp`: the Risiko card as a timed game phase; `src/held_input.hpp` (no SDL)
+  holds the input of its CHANCE blink (no message pump) for the next pump.
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the
   edition record of format 8 (no SDL).
 - `src/edition.{hpp,cpp}` (no SDL): edition profiles by the SHA-256 of rally.exe or the

@@ -507,12 +507,17 @@ int main() {
         CHECK(g->risikoTickMs() == 250); // the level's first pause (400 - 150) / 10 (seg7:6888)
         // The key only sets DS:A29E (seg7:6C0D): nothing is scored before the wait ends.
         CHECK(g->risikoPress() && g->risiko().pending == 1 && g->risiko().steps == steps);
+        CHECK(g->risiko().shownButton == 0); // 6C0D does not repaint: the press is not drawn yet
         CHECK(!g->risikoStop() && !g->risikoPress()); // ignored while a flag is set
         CHECK(g->risikoTick() && g->risiko().steps == 2 * steps && g->risiko().level == 3); // seg7:68C5
         CHECK(g->risikoPressButton() == 1 && g->risikoPressLight() == 2);
+        // seg7:69B9 / the blink's last step: CHANCE pressed with the light it met, kept through
+        // level 3's first wait (seg7:6874 clears the flags without a repaint).
+        CHECK(g->risiko().shownButton == 1 && g->risiko().shownLight == 2 && g->risiko().light == 3);
         CHECK(g->risikoTickMs() == 170); // level 3's first pause (400 - 225) / 10 = 17
         g->takeSounds();
         CHECK(g->risikoTick() && g->risiko().light == 0);
+        CHECK(g->risiko().shownButton == 0 && g->risiko().shownLight == 0); // seg7:6961
         CHECK(g->risikoTickMs() == 250); // then (475 - 225) / 10 (seg7:6984)
         { // seg7:6906: going dark plays 0x15 on channel 0 (going lit 0x16 on channel 1, 68EF)
             const auto s = g->takeSounds();
@@ -523,9 +528,22 @@ int main() {
         CHECK(g->risikoPress() && g->phase() == Game::Phase::Risiko);
         CHECK(g->risikoTick() && g->phase() == Game::Phase::Roll && g->currentPlayer() == 1); // lost
         bool dark = false, darkSound = false; // text 41002, sound 0x17 on channel 2 (seg7:6A4F)
-        for (const Notice& n : g->takeNotices()) dark |= n.text == 41002;
+        // seg7:6B26 shows 41002 before nextPlayer (seg7:6BC2): DS:94E2 is still player 0.
+        for (const Notice& n : g->takeNotices())
+            if (n.text == 41002) dark = n.candidate == 0 && n.started == 0;
         for (const SoundCue& c : g->takeSounds()) darkSound |= c.channel == 2 && c.sound == 23;
         CHECK(dark && darkSound);
+    } else CHECK(false);
+    if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
+        CHECK(g->playCard(slot));
+        const int steps = g->risiko().steps;
+        CHECK(g->risikoPress() && g->risikoTick() && g->risikoTick() && g->risikoTick()); // level 3, lit again
+        CHECK(g->risiko().light == 3 && g->risikoPress() && g->risikoTick() && g->risiko().steps == 3 * steps);
+        // A press queued during the blink reaches the window at level 4's first-wait pump
+        // (seg7:68A8 -> 6C0D) and is noticed after that wait with the level's light, lit.
+        CHECK(g->risiko().level == 4 && g->risiko().firstWait && g->risikoTickMs() == 100);
+        CHECK(g->risikoPress() && g->risikoTick() && g->phase() == Game::Phase::Move);
+        CHECK(g->risikoPressLight() == 4 && g->allowance() == 4 * steps); // 41003: all won
     } else CHECK(false);
     if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
         CHECK(g->playCard(slot));
@@ -552,6 +570,10 @@ int main() {
             const int serial = g->risikoPressSerial();
             g->risikoTick();
             ++ticks;
+            // seg7:6957 sets DS:A29E before the repaint 6961-6974: drawn at once, with the
+            // new light; the press waits for the end of the wait (68C5).
+            if (!pending && g->risiko().pending == 1)
+                CHECK(g->risiko().shownButton == 1 && g->risiko().shownLight == g->risiko().light);
             // seg7:6957 only sets DS:A29E; the next tick scores with the light the press met.
             CHECK(pending == (g->risikoPressSerial() != serial));
             if (pending) {

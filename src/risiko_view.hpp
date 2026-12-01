@@ -45,14 +45,9 @@ public:
         blinkStart_ = now; blinkLight_ = heldLight_ = light; pressed_ = 1;
     }
     bool blinking(Uint32 now) const { return blinkStart_ != 0 && now - blinkStart_ < kBlinkMs; }
-    // While the game runs a level the CHANCE button shows pressed only during the blink;
-    // the next level clears the flags (seg7:6874).
-    // A level drawn without a blink has the flags cleared (seg7:6874), so no state of an
-    // earlier press or Risiko reaches drawResult.
-    void draw(int light, Uint32 now) {
-        if (!blinking(now)) pressed_ = 0;
-        draw(light, now, pressed_);
-    }
+    // While the game runs a level the window shows its last repaint (Game::RisikoState
+    // shownLight / shownButton); the blink draws CHANCE pressed over its own steps.
+    void draw(int light, int pressed, Uint32 now) { draw(light, now, blinking(now) ? 1 : pressed); }
     // seg7:69D1 / 6AD6 / 6B3D: the result texts 41001-41003 are shown before the window
     // is destroyed (seg7:6A35 / 6B32 / 6BA1): it stays with the light and button pressed.
     void drawResult(Uint32 now) { draw(heldLight_, now, pressed_); }

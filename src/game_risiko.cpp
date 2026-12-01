@@ -10,6 +10,11 @@ void Game::startRisiko() {
     int sum = 0;
     sum = spin(1, 5);
     risiko_.steps = sum;
+    // The window's creation paint (seg7:6829) runs with DS:9CA0 = 0 (seg7:677E), which
+    // skips the frame (seg7:6DAF); the rebuild shows level 2 lit until the first toggle
+    // (not rebuilt: what the unpainted client shows).
+    risiko_.shownLight = 2;
+    risiko_.shownButton = 0;
     phase_ = Phase::Risiko;
     messages_.push_back("Risiko: " + std::to_string(sum) + " Felder - druecken, wenn das Licht leuchtet");
     startRisikoLevel(2);
@@ -54,20 +59,28 @@ bool Game::risikoTick() {
             risiko_.ticks = 0;                                  // seg7:695C
         }
     }
+    // seg7:6961-6974: the repaint shows the new light and a computer's press at once
+    // (the paint tests DS:A29E at seg7:6EDC); a human's flag cannot be set here, the
+    // check at 68C5 would have left the loop.
+    risiko_.shownLight = risiko_.light;
+    risiko_.shownButton = risiko_.pending;
     ++risiko_.ticks;                                            // seg7:69B3
     return true;
 }
 
 bool Game::risikoPress() {
-    // seg7:6C0D: the key only sets DS:A29E, and nothing while a flag is set; no repaint.
-    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_) || risiko_.pending) return false;
+    // seg7:6C0D / 6C71 when the window procedure gets the key or click: it only sets
+    // DS:A29E, and nothing while a flag is set; no repaint. A computer presses inside
+    // risikoTick (SendMessage, seg7:6957); a human's input on a computer's turn is
+    // dropped by seg1:00D2 before it reaches the window, so the command is refused.
+    if (phase_ != Phase::Risiko || computerControls() || risiko_.pending) return false;
     risiko_.pending = 1;
     return true;
 }
 
 bool Game::risikoStop() {
     // seg7:6C0D: DS:A0EE, noticed like a press (seg7:68D7).
-    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_) || risiko_.pending) return false;
+    if (phase_ != Phase::Risiko || computerControls() || risiko_.pending) return false;
     risiko_.pending = 2;
     return true;
 }
@@ -78,19 +91,23 @@ void Game::scoreRisikoPress() {
     ++risikoPresses_;
     risikoPressLight_ = light;
     risikoPressButton_ = 1;
+    // seg7:69B9 repaints with CHANCE pressed; the blink (6A76-6ABB) ends on the same image,
+    // which stays through the next level's first wait (6874 clears the flags unpainted).
+    risiko_.shownLight = light;
+    risiko_.shownButton = 1;
     sound(2, light ? 24 : 23); // seg7:6A46: 0x18 while lit, 0x17 in the dark
     // seg7:6ABE: seg2:7F14(light * steps / (light - 1)); a dark light gives 0.
     risiko_.steps = light ? light * risiko_.steps / (light - 1) : 0;
     if (!light) {
         messages_.push_back("Risiko: im Dunkeln gedrueckt - alle Felder verloren (Text 41002)");
-        notice(41002, {playerArg(current_)}); // seg7:6AE3
+        risikoNotice(41002); // seg7:6AE3
         finishRisiko();
         return;
     }
     messages_.push_back("Risiko: " + std::to_string(risiko_.steps) + " Felder");
     if (risiko_.level >= 4) {                                   // seg7:6B3D: level 5 reached
         messages_.push_back("Risiko: alles gewonnen, viermal so viel (Text 41003)");
-        notice(41003, {playerArg(current_)}); // seg7:6B52
+        risikoNotice(41003); // seg7:6B52
         finishRisiko();
         return;
     }
@@ -103,8 +120,17 @@ void Game::stopRisiko() {
     risikoPressLight_ = risiko_.light; // seg7:69B9 repaints with STOP pressed and this light
     risikoPressButton_ = 2;
     messages_.push_back("Risiko: aufgehoert mit " + std::to_string(risiko_.steps) + " Feldern (Text 41001)");
-    notice(41001, {playerArg(current_)}); // seg7:69DE
+    risikoNotice(41001); // seg7:69DE
     finishRisiko();
+}
+
+void Game::risikoNotice(int text) {
+    // seg6:51EA runs inside the Risiko loop, before nextPlayer (seg7:6BC2 -> seg2:06FC):
+    // DS:94E2 is still the driver, so the message window waits for his key (seg6:0FB4 asks
+    // seg2:5C02 about him), seg1:00D2 passes his input and his portrait and hand stay.
+    Notice n{text, {playerArg(current_)}};
+    n.candidate = n.started = current_;
+    pushNotice(std::move(n));
 }
 
 void Game::finishRisiko() {

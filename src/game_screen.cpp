@@ -869,7 +869,7 @@ void GameScreen::draw() {
     }
     // seg7:674D: the window follows the one-reel spin (seg2:6426).
     if ((game_.phase() == Game::Phase::Risiko && slot_.stopped(slotNow)) || risiko_.blinking(now))
-        risiko_.draw(game_.risiko().light, now);
+        risiko_.draw(game_.risiko().shownLight, game_.risiko().shownButton, now); // the last repaint
     else if (const Notice* n = messages_.open() ? messages_.front() : nullptr; n && n->text >= 41001 && n->text <= 41003)
         risiko_.drawResult(now); // seg7:69DE / 6AE3 / 6B52: the window stays behind its result text
     overview_.draw(game_, dragoVehicle_.placed() ? SDL_Point{dragoVehicle_.x(), dragoVehicle_.y()}

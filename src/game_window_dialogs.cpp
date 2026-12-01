@@ -54,22 +54,41 @@ void GameWindow::updateInvest() {
     if (SDL_GetTicks() - invest.openedAt() > wait) finishInvest(invest.timeout());
 }
 
+// seg7:6A76-6ABB: no message pump during the CHANCE blink (held_input.hpp). The next pump
+// dispatches its keys and clicks in order: for a further level to the Risiko window
+// (focus seg7:6832), whose seg7:6C0D / 6C71 set a flag noticed after the first wait
+// (68C5) with the level's light; after a dark press or the win to the message window with
+// 41002 / 41003, which takes the focus (seg6:5362) before its modal loop. Every pump
+// filters them first (seg1:00D2). Recomp: display keys and the quit question stay live.
+bool GameWindow::queueRisikoInput(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
+        return risikoInput_.offer(event);
+    default: return false;
+    }
+}
+
+void GameWindow::releaseRisikoInput() {
+    for (const SDL_Event& event : risikoInput_.release()) handleEvent(event);
+}
+
 bool GameWindow::handleGameDialog(const SDL_Event& event) {
     const bool click = event.type == SDL_MOUSEBUTTONDOWN;
     SaveView& saveDialog = screen_.saveDialog();
     // Risiko (seg7:6BF0): WM_KEYDOWN (seg7:6C0D) presses CHANCE with Return, Space or C
     // and STOP with Escape, Backspace or S; other keys do nothing. WM_LBUTTONDOWN
-    // (seg7:6C71) uses the two button areas. Computers press inside the tick.
+    // (seg7:6C71) uses the two button areas. Computers press inside the tick. 6C0D reads
+    // only wParam, so auto-repeated keys press too (and are ignored while a flag is set).
     if (play_.game().phase() == Game::Phase::Risiko && !play_.game().isComputer(play_.game().currentPlayer())
         && !screen_.messages().open() && !menu_.isOpen() && !saveDialog.isOpen()) {
         int button = 0;
         if (click && event.button.button == SDL_BUTTON_LEFT)
             button = screen_.risiko().buttonAt(event.button.x, event.button.y);
-        else if (event.type == SDL_KEYDOWN && !event.key.repeat)
+        else if (event.type == SDL_KEYDOWN)
             button = RisikoView::keyButton(event.key.keysym.sym);
-        if (screen_.risiko().blinking(SDL_GetTicks())) button = 0; // seg7:6C0D: a press is pending
         // The key only sets the flag (no repaint); the loop notices it when its running
-        // wait ends (seg7:68C5) and draws the pressed button then (game_window_frame.cpp).
+        // wait ends (seg7:68C5) and draws the pressed button then (Game::RisikoState
+        // shownButton). Input of the blink arrives here only after it (queueRisikoInput).
         if (button && (button == 1 ? play_.game().risikoPress() : play_.game().risikoStop())) report();
         if (button || event.type == SDL_KEYDOWN || click) return true;
     }

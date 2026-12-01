@@ -63,7 +63,9 @@ void GameWindow::updateFrame(int frame) {
     if (play_.game().risikoPressSerial() != risikoPressSeen_) {
         risikoPressSeen_ = play_.game().risikoPressSerial();
         // Every press, a computer's too (seg7:6957 sends VK_RETURN, the only key seg7:6927
-        // uses), goes through the window's input: the button and its light.
+        // uses), goes through the window's input: the button and its light, kept for the
+        // result text (drawResult); during a level the window draws Game::RisikoState's
+        // last repaint.
         const int light = play_.game().risikoPressLight();
         screen_.risiko().press(play_.game().risikoPressButton(), light);
         if (play_.game().risikoPressButton() == 1) {
@@ -80,7 +82,8 @@ void GameWindow::updateFrame(int frame) {
     int noticeEnd = noticeLimit(stopSequences());
     for (const SoundCue& c : pendingSounds_)
         if (c.pauseMs > 0) { noticeEnd = std::min(noticeEnd, c.afterNotice); break; }
-    if (!screen_.title() && !moving_ && !screen_.risiko().blinking(SDL_GetTicks()))
+    risikoInput_.hold(screen_.risiko().blinking(SDL_GetTicks())); // releaseRisikoInput after the notices
+    if (!screen_.title() && !moving_ && !risikoInput_.held())
         for (Notice& n : play_.game().takeNoticesBefore(noticeEnd)) {
             noticesTaken_ = std::max(noticesTaken_, n.seq + 1);
             if (const auto cue = musicForNotice(n.text); !cue.empty()) music_.interrupt(cue);
