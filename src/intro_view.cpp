@@ -87,7 +87,10 @@ bool IntroView::start(SoundPlayer* sound, SubtitleView* subtitles, bool subtitle
     SDL_SetSurfacePalette(scene_.get(), palette_);
     sync_ = loadVoiceSync(root_, language_);
     script_ = IntroScript(&sync_);
-    if (sound_) script_.setVoiceDevice([this] { return sound_->voiceDevice(kVoiceChannel); });
+    if (sound_) {
+        script_.setVoiceDevice([this] { return sound_->voiceDevice(kVoiceChannel); });
+        script_.setVoiceStart([this](const std::string& name) { sound_->playVoice(kVoiceChannel, voiceFile(name)); });
+    }
     rand_ = &random; // seg5:0029 seeds rand() with the time before the intro (seg5:0188)
     effect_ = Effect::None;
     active_ = true;
@@ -125,11 +128,14 @@ bool IntroView::handle(const SDL_Event& event) {
 }
 
 
+fs::path IntroView::voiceFile(const std::string& name) const {
+    return findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "intro" / (name + ".wav"));
+}
+
 void IntroView::apply(const IntroEvent& e, Uint32 now) {
     switch (e.kind) {
     case IntroEvent::Voice: {
-        const fs::path wav = findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "intro" / (e.name + ".wav"));
-        if (sound_) sound_->playVoice(kVoiceChannel, wav);
+        // The voice itself was started inside the pass (IntroScript::setVoiceStart).
         if (subtitles_ && effect_ == Effect::None)
             subtitles_->voice(e.name + ".wav", window(), now, [this]() -> VoiceDevice {
                 return sound_ ? sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};

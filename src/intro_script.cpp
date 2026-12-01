@@ -124,6 +124,7 @@ std::vector<IntroEvent> IntroScript::start() {
 }
 
 void IntroScript::play(const char* name, uint32_t nowMs, std::vector<IntroEvent>& events) {
+    if (start_) start_(name); // seg1:3E64: playing before seg1:3F46 is asked in this pass
     events.push_back({IntroEvent::Voice, name, 0, 0});
     voice_ = sync_ ? findVoiceSync(*sync_, std::string(name) + ".wav") : nullptr;
     voiceStart_ = nowMs;

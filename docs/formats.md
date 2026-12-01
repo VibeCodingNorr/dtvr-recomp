@@ -5281,7 +5281,14 @@ a recomp element and now reads the pad itself:
   position — the subtitles, the talking, cue and playing tests of the intro
   (`IntroScript`), the announcement (`StageView`), BILANZ (`BalanceView`) and SIEG
   (`VictoryView`); without a device or with Voice off they keep the TimerCount path
-  (tests/voice_sync_test.cpp).
+  (tests/voice_sync_test.cpp). The voice starts in the same pass that asks for it:
+  the intro's state 2 → 3 loads and starts it (seg7:0815 seg1:3579, 081D seg1:37EA) and
+  the same pass asks the talking (082A seg1:4071) and playing tests (084B seg1:3E64);
+  `IntroScript::setVoiceStart` starts it inside the pass (tests/intro_script_test.cpp),
+  the announcement, BILANZ and SIEG call `SoundPlayer::playVoice` before their next
+  test as well. *Assumption:* the mixed share stands for waveOutGetPosition; it runs
+  ahead of the audible sound by the SDL buffer (≤ 25 ms measured), well inside one
+  20 ms-pass granularity of the scenes.
 
 ### Sights (round 87)
 

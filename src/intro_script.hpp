@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,10 @@ public:
     // seg1:3F46's device path for the intro's voices (round voice-position); empty:
     // the TimerCount path (milliseconds since the voice started).
     void setVoiceDevice(VoiceDeviceQuery device) { device_ = std::move(device); }
+    // seg1:3E64 starts the voice inside the pass that asks for it (seg7:0746 ff.), before
+    // the same pass asks seg1:3F46 whether it plays (seg7:084B): with a device the script
+    // starts it through this callback at once; the Voice event remains for the subtitles.
+    void setVoiceStart(std::function<void(const std::string&)> start) { start_ = std::move(start); }
     // The records with their current frames (what WM_PAINT seg7:2380 draws).
     std::vector<PaintRecord> records() const;
 
@@ -81,6 +86,7 @@ private:
     const VoiceSyncRecord* voice_ = nullptr;
     uint32_t voiceStart_ = 0;
     VoiceDeviceQuery device_;
+    std::function<void(const std::string&)> start_;
     std::array<Record, kRecords> records_{};
     int state_ = 0, passes_ = 0;
     bool doorClosed_ = false; // DS:12AC

@@ -48,6 +48,7 @@ private:
     SpriteLookup borderSprites_;
     enum class Effect { None, FadeOut, FadeIn, Wipe };
     void apply(const IntroEvent& e, Uint32 now);
+    std::filesystem::path voiceFile(const std::string& name) const; // butt/<c>/voice/intro/<name>.wav
     void compose(); // the window image (and the wipe cells so far) to the texture
     bool loadBackdrop(const std::filesystem::path& file);
     void showPalette(const SDL_Palette* palette);
