@@ -112,6 +112,7 @@ void GameScreen::loadDriverSprites() {
     dragoVehicle_.reset(); // a started or loaded game places Dr. Drago anew (seg2:9C97)
     dragoTrailFeed_.clear();
     panelPainted_ = false;
+    panelDistance_.reset();
     balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
     for (int p = 0; p < kPlayerSlots; ++p) {
@@ -301,6 +302,8 @@ void GameScreen::advanceVehicles(Uint32 now) {
                 for (int16_t n : board_.fields[size_t(from)].next) linked |= n == field;
             if (!linked || (at.x != target.x && at.y != target.y)) {
                 at = target;
+                // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361).
+                panelDistance_.placed(p, field, p == game_.currentPlayer() && game_.flightReturnPending());
                 air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
                 airSet_[size_t(p)] = true;
                 if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
@@ -338,6 +341,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
             const bool moved = at.x != before.x || at.y != before.y;
             if (moved && at.x == target.x && at.y == target.y) {
                 labelField_ = field; // seg2:20CF
+                panelDistance_.reached(p, field); // seg2:1DDE, repainted at seg2:20E8
                 queueDragoTrail(p, field, t + 1); // seg2:20C7: the stop on the next pass
             }
             // Plane (seg2:1EB5 / 2866): the cell next in the driving direction decides
@@ -385,6 +389,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
                     || (turnPlayer() != centredTurn_ && !focus_.active))) {
         if (game_.turnSerial() != seenTurn_) {
             viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
+            panelDistance_.repaintAll(); // seg2:0462: seg5:607B(-1) at the turn start
             // seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the
             // stop path on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it.
             const int p = turnPlayer();

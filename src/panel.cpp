@@ -44,8 +44,26 @@ ScreenRect panelSlot(const ScreenLayout& layout, int slot) {
     return {left, top, right - left, bottom - top};
 }
 
+void PanelDistance::reached(int player, int field) {
+    if (player < 0 || player >= kPlayerSlots) return;
+    shown_[size_t(player)] = actual_[size_t(player)] = field;
+}
+
+void PanelDistance::placed(int player, int field, bool held) {
+    if (player < 0 || player >= kPlayerSlots) return;
+    actual_[size_t(player)] = field;
+    if (!held || shown_[size_t(player)] < 0) shown_[size_t(player)] = field;
+}
+
+void PanelDistance::repaintAll() { shown_ = actual_; }
+
+int PanelDistance::field(int player, int live) const {
+    if (player < 0 || player >= kPlayerSlots || shown_[size_t(player)] < 0) return live;
+    return shown_[size_t(player)];
+}
+
 PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
-                      const std::map<int, std::string>& texts, int labelField, int player) {
+                      const std::map<int, std::string>& texts, int labelField, int player, int distanceField) {
     auto text = [&](int id) { auto it = texts.find(id); return it == texts.end() ? std::string() : it->second; };
     auto townName = [&](int field) {
         if (field < 0 || size_t(field) >= board.fields.size()) return std::string();
@@ -59,7 +77,7 @@ PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<To
     info.monthLine = text(301 + game.calendar().month % 12) + " (" + std::to_string(game.calendar().year + 1) + ")";
     info.money = formatMoney(game.cash(p));
     info.destination = townName(game.destination());
-    const int field = game.playerField(p);
+    const int field = distanceField >= 0 ? distanceField : game.playerField(p); // +0x3E
     const auto dist = game.distanceTable(); // DS:22 (seg5:6AB2)
     int d = field >= 0 && size_t(field) < dist.size() ? dist[size_t(field)] : 99;
     if (d > 99) d = 99; // 0xFFFF: 99
