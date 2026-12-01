@@ -81,7 +81,11 @@ bool Game::playCard(int handSlot, int target) {
     if (type < 0) return false;
     const std::string who = playerName(current_);
     const std::string card = cardTypes()[size_t(type)].name;
-    if (!openCardWindow()) return false; // playing a card opens the card window first
+    // Playing a card before the spin opens the card window first: seg4:0930 asks seg2:0B08
+    // (blocked cards: text 1020 + random(2), the window stays shut). The town dialog's
+    // Karte opens it directly (seg1:54C1 -> seg3:0887(1)) without that test, and the card
+    // dispatch seg3:0E11 has none either: a blocked player still plays property cards there.
+    if (!inTown && !openCardWindow()) return false;
     const CardKind kind = cardKind(type);
     if ((cardTypes()[size_t(type)].category & (inTown ? 1 : 2)) != cardTypes()[size_t(type)].category) {
         messages_.push_back("Karte " + card + (inTown ? ": nur vor dem Drehen" : ": nur im Stadtdialog"));

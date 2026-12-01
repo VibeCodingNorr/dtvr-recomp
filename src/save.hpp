@@ -14,7 +14,7 @@ constexpr int kSaveFormat = 9;     // layout (1: no Risiko record, 2: no demo re
                                    // 4: no extensions record, 5: no worth records, 6: no flow records,
                                    // 7: no edition record, i.e. a German save; 8: no colorcycle
                                    // record, i.e. Colorcycle on)
-constexpr int kRulesRevision = 61; // rule reconstruction round the state belongs to (26: draws of the
+constexpr int kRulesRevision = 62; // rule reconstruction round the state belongs to (26: draws of the
                                    // blocked card window and the investment offer; 27: draws at the
                                    // stage end, seg2:12D8 / 136F / 1231 and seg7:3B4E; 28: the
                                    // year balance's draws, seg8:88DF / 8C49 / 8C57; 29: one more
@@ -90,7 +90,10 @@ constexpr int kRulesRevision = 61; // rule reconstruction round the state belong
                                    // posted after the flight, seg3:3361 -> seg2:0BC3;
                                    // 61: the computer's card shop plan ends at an entry
                                    // seg3:4266 cannot list: nothing listed, or a purchase
-                                   // seg3:420D finds only at index 0, seg3:42C5 / 42F3)
+                                   // seg3:420D finds only at index 0, seg3:42C5 / 42F3;
+                                   // 62: blocked cards only before the spin, seg2:0B08
+                                   // from seg4:0934; the town dialog's card window and
+                                   // its property cards have no such test, seg1:54C1)
 
 // FNV-1a over the board and town records, so a save is only loaded with the data
 // it was written for.
