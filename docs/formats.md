@@ -419,6 +419,15 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   pressed; until then an arrow can still turn back. The rebuild did this at once;
   now `Game::setArrivalConfirm` (game window) leaves it to `Game::pressReturn`.
   Computers and the terminal mode arrive at once (an unchanged two-computer log).
+  *Traced (gap sweep 2026-12-01, item 4):* a computer's state 6 (seg5:6DE0) compares
+  +0x3C with its route entry; when equal it sets state 7 (seg5:6E08) and posts 0x7EF /
+  Return to the main window (seg5:6E12–6E1F). +0x3C is written only when the vehicle is
+  cell-aligned (seg2:1D6B → 2C0F, the write at seg2:1DC0), so that first Return passes
+  seg2:0BC3's alignment test at once. State 7 (seg5:6F27–6F46) posts Return again every
+  50 passes (DS:53FA, about 1 s) only for a Return that was refused (not aligned, a menu
+  open, DS:A778 mismatch). The rebuild's arrival in the step that reaches the field
+  differs by that one pass and by the rare retry; the game window waits for the drawn
+  vehicle and the 620 ms pause of seg2:0D1E (`returnEffects`). No code change.
   Return while the vehicle is still between cells does nothing (seg2:2C0F).
 - **seg2:0BC3 in full** (round "enter-key"): the only call is seg4:01EA (VK_RETURN
   in the WM_KEYDOWN switch seg4:0259–02C3, reached only while DS:96A0 ≠ 0). Keys
