@@ -266,6 +266,7 @@ int GameWindow::run() {
     for (int frame = 1; running_; ++frame) {
         const Uint32 frameStart = SDL_GetTicks();
         updateFrame(frame);
+        releaseRisikoInput(); // the next pump after the CHANCE blink, behind its result's messages
         SDL_Event event;
         while (SDL_PollEvent(&event))
             if (!swallowLogoSkip(event) && !handleStatementEvent(event)) handleEvent(event); // STAT first: it is modal

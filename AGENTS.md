@@ -110,7 +110,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/ai.{hpp,cpp}`: computer strategy tables, route planning and town plan (no SDL);
   `src/ai_cards.cpp` card choice, targets, card worth and card field; `src/game_ai.cpp`
   runs computer turns.
-- `src/game_risiko.cpp`: the Risiko card as a timed game phase.
+- `src/game_risiko.cpp`: the Risiko card as a timed game phase; `src/held_input.hpp` (no SDL)
+  holds the input of its CHANCE blink (no message pump) for the next pump.
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the
   edition record of format 8 (no SDL).
 - `src/edition.{hpp,cpp}` (no SDL): edition profiles by the SHA-256 of rally.exe or the
@@ -168,7 +169,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/film_view.{hpp,cpp}`: the FLIC window; `src/sight_view.{hpp,cpp}`: the Tourism sights window; `src/voice_sync.{hpp,cpp}` (no SDL): sync.dat subtitle timing; `src/subtitle_view.{hpp,cpp}`: the SUBTITLE window; `src/intro_script.{hpp,cpp}` (no SDL): the start intro state machine; `src/ambient.{hpp,cpp}` (no SDL): the ambient map animations; `src/intro_view.{hpp,cpp}`: the INTRO window; `src/logo_view.{hpp,cpp}`: the Blue Byte logo (PICT) while loading; `src/vehicle_air.{hpp,cpp}` (no SDL): the plane transformation on sea routes; `src/vehicle_anim.{hpp,cpp}` (no SDL): the vehicles' frame animation; `src/drago_vehicle.{hpp,cpp}` (no SDL): Dr. Drago's own vehicle following his holder;
   `src/scene.{hpp,cpp}` and `src/scene_record.hpp`: their animation records.
 - `src/game_cards.cpp`: playing hand cards and the investment offer; `src/play_view.{hpp,cpp}`:
-  SDL keys, title and map marks of the play mode.
+  SDL keys, title and map marks of the play mode; `src/risiko_ticker.hpp` (no SDL) the timing
+  of the Risiko light loop both modes run.
 - `src/rules.{hpp,cpp}`: MS C rand, slot machine, tile properties (europe.pit),
   step counter, field distances and routes as in rally.exe (no SDL).
 - `src/board.{hpp,cpp}`: europe.inf, europe.str field graph and lists, town records,

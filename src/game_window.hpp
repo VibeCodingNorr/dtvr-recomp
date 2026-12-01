@@ -14,6 +14,7 @@
 #include "controller.hpp"
 #include "display_control.hpp"
 #include "game_screen.hpp"
+#include "held_input.hpp"
 #include "logo_view.hpp"
 #include "music_player.hpp"
 #include "osk_view.hpp"
@@ -129,6 +130,11 @@ private:
     void mainWindowReturn(); // seg4:01EA -> seg2:0BC3 (keyboard, pad, MCTRL)
     // game_window_dialogs.cpp: true when a game dialog took the event
     bool handleGameDialog(const SDL_Event& event);
+    // The CHANCE blink (seg7:6A76-6ABB) waits with seg6:0CDF and repaints only, without a
+    // message pump: keys and clicks stay queued (queueRisikoInput) and reach the windows
+    // in their order at the next pump, after the blink (releaseRisikoInput).
+    bool queueRisikoInput(const SDL_Event& event);
+    void releaseRisikoInput();
     // The investment offer (seg8:6FBF): opening for a loaded pending offer and the
     // computer's timeout (seg6:0FB4) each frame; finishInvest applies an answer.
     void updateInvest();
@@ -208,6 +214,7 @@ private:
     int eventMusicNotice_ = -1; // the notice whose closing ends the event music, -1 none
     StopMusic stopMusic_;       // seg1:275E after the finish's reward / the announcement
     std::vector<FilmCue> pendingFilms_;
+    HeldInput<SDL_Event> risikoInput_; // held while the blink ran when updateFrame took the notices
     int finishSeen_, balanceSeen_, announceSeen_, risikoPressSeen_; // serials already shown
     bool victoryShown_ = false;
     bool balanceShown_ = false; // a year balance's show was started for Game::Phase::Balance
