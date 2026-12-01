@@ -32,6 +32,10 @@ public:
     // There is no cancel: the window's procedure (dispatch seg2:598E) has no key or
     // right-button case and passes the buttons' WM_COMMAND 0xFFFF to DefWindowProc.
     SbButtonGroup::Input handle(const SDL_Event& event);
+    // SetFocus on a player's button (seg2:5564, the computer's target): the red frame
+    // moves, no sound (WM_SETFOCUS seg1:1111).
+    void focusPlayer(int slot) { buttons_.setFocus(slot); }
+    int focusedPlayer() const { return buttons_.focus(); }
     void draw();
 
 private:

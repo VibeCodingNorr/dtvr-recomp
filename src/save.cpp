@@ -471,6 +471,8 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     // 0EC6 -> seg5:6BF2 -> 6CE8: DS:8CDC / 8CDE / 4E5C / 4E5E / 8D2A = 0).
     g.steerSaved_ = 0;
     g.aiTurn_ = false;
+    g.aiCard_ = Game::ComputerCard{};
+    g.aiCarry_.clear();
     g.aiSteerless_ = false;
     g.aiRoute_.clear();
     g.aiRoutePlanned_ = false;

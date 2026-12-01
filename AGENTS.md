@@ -127,7 +127,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order, with
   `src/input_filter.{hpp,cpp}` (no SDL) the message filter seg1:00D2 of a computer's turn) and
-  `src/game_window_dialogs.cpp` (game dialogs);
+  `src/game_window_dialogs.cpp` (game dialogs) and `src/game_window_computer.cpp` (the computer's presses in the windows);
   `src/slot_view.{hpp,cpp}`: the slot machine over the map with `src/slot_records.{hpp,cpp}` (no SDL) its animation records; `src/message_view.{hpp,cpp}`: the
   message window (texts from `Game::takeNotices`); `src/menu_view.{hpp,cpp}`: the menu window
   (menu resources of the language file); `src/card_view.{hpp,cpp}`: the card window and `src/card_window_choice.{hpp,cpp}` (no SDL) its play path;
@@ -161,7 +161,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   cycle and season land as written, and `src/dac_texture.{hpp,cpp}`: pictures holding those
   indices, converted again when they change; `src/route_arrows.{hpp,cpp}` (no SDL): the route arrows
   beside the resting vehicle; `src/announce_light.{hpp,cpp}` (no SDL): the light of the destination
-  announcement; `src/announce_show.{hpp,cpp}` (no SDL): its loop pass by pass (show master, voices); `src/stop_order.{hpp,cpp}` (no SDL):
+  announcement; `src/announce_show.{hpp,cpp}` (no SDL): its loop pass by pass (show master, voices); `src/computer_replay.{hpp,cpp}` (no SDL): the waits of the computer driving the windows (seg6:0F60 / 0EDE) and its step cursor; `src/stop_order.{hpp,cpp}` (no SDL):
   the order of the windows at a stop (finish, message, town dialog, announcement); `src/event_scenes.{hpp,cpp}`
   (no SDL): event animation table and timing; `src/mouse_control_view.{hpp,cpp}`: the MCTRL
   mouse steering cross; `src/controller.{hpp,cpp}`: game controllers as the original joystick with `src/pad_input.{hpp,cpp}` (no SDL calls) its key logic and the recomp pad layer, `src/pad_map.{hpp,cpp}` (no SDL) the pad button remapping ([Gamepad]) and `src/game_window_pad.cpp` its context in the game window; `src/flc.{hpp,cpp}` (no SDL): FLC film decoder;

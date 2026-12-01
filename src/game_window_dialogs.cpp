@@ -103,6 +103,15 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
         }
         return true;
     }
+    if (screen_.selectPlayer().isOpen() && targetChoice_.active()) {
+        // The computer's SELPLAYER after a takeover (seg1:00D2 no longer filters): a chosen
+        // button destroys the window (seg2:56B9), but seg2:556C's wait goes on and then sets
+        // DS:94BC to the computer's target (seg2:5574), so the card keeps that target.
+        const SbButtonGroup::Input input = screen_.selectPlayer().handle(event);
+        if (input.sound >= 0) sound_.play(2, input.sound);
+        if (input.id >= 0) screen_.selectPlayer().close();
+        return true;
+    }
     if (screen_.selectPlayer().isOpen()) { // SELPLAYER (seg2:5386)
         const SbButtonGroup::Input input = screen_.selectPlayer().handle(event);
         if (input.sound >= 0) sound_.play(2, input.sound);
