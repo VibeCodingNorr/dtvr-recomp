@@ -24,6 +24,12 @@ PublicState::PublicState(const Game& g, int viewer)
         for (size_t s = 0; s < ownHand_.size(); ++s) ownTypes_[s] = g.cardTypeOfSlot(ownHand_[s]);
     }
     if (viewer_ >= 0 && viewer_ == Authority::actingSlot(g)) question_ = g.obstacleQuestion();
+    // Investments (Professor / football club, seg8:6FBF) are not shown in rally.exe: only
+    // the investor's own stay in his state.
+    std::array<Obstacle, ObstacleTable::kSlots> slots = obstacles_.slots();
+    for (Obstacle& o : slots)
+        if ((o.type == kProfessorInvestment || o.type == kFootballInvestment) && o.player != viewer_) o = Obstacle{};
+    obstacles_.restore(slots);
 }
 
 std::string PublicState::playerName(int player) const {
@@ -43,7 +49,13 @@ int PublicState::cardTypeOfSlot(int deckSlot) const {
 std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, int actingSlot) {
     std::vector<Notice> out;
     for (const Notice& n : notices)
-        if (n.buttons != 4 || viewer == actingSlot) out.push_back(n);
+        if (viewer == actingSlot) out.push_back(n);
+        else if (n.buttons != 4) { // the question stays the acting player's
+            out.push_back(n);
+            // A card picture shows a card of the acting player's hand: the Weihnachten gift
+            // (seg3:126F, game_drago.cpp) and the question's clearing card (game.cpp step).
+            out.back().cardPicture = -1;
+        }
     return out;
 }
 

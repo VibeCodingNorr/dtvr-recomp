@@ -493,7 +493,11 @@ public:
     bool sellProperty(int entry);
     const Hand& hand(int player) const { return hands_[size_t(player)]; }
     int cardTypeOfSlot(int deckSlot) const { return deck_.typeOfSlot(deckSlot); }
-    std::vector<CardOffer> shopOffers() const { return cardShopOffers(deck_); }
+    std::vector<CardOffer> shopOffers() const { // see TableState: positions as list indices
+        std::vector<CardOffer> offers = cardShopOffers(deck_);
+        for (size_t i = 0; i < offers.size(); ++i) offers[i].position = int(i);
+        return offers;
+    }
     const Deck& deck() const { return deck_; }
     std::string cardName(int deckSlot) const;
     // Town dialog subset: buy a free entry of the town the player stopped in

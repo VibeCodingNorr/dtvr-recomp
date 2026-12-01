@@ -162,6 +162,40 @@ int main() {
         const std::vector<Notice> other = noticesFor(all, 0, 1);
         CHECK(other.size() == 2 && other[0].text == 4011 && other[1].text == 5500);
         CHECK(noticesFor(all, -1, 1).size() == 2);
+        // The Weihnachten gift's card picture (seg3:126F) only for the acting player.
+        all[0].cardPicture = 12;
+        CHECK(noticesFor(all, 1, 1)[0].cardPicture == 12);
+        CHECK(noticesFor(all, 0, 1)[0].cardPicture == -1 && noticesFor(all, -1, 1)[0].cardPicture == -1);
+    }
+    // The shop's offer: list indices, not deck positions (which would tell the next card).
+    {
+        Game a(board, towns, slots, 20, 9);
+        const std::vector<CardOffer> real = cardShopOffers(a.deck());
+        const std::vector<CardOffer> shown = PublicState(a, 0).shopOffers();
+        CHECK(!real.empty() && shown.size() == real.size());
+        bool anyDeckPosition = false;
+        for (size_t i = 0; i < shown.size() && i < real.size(); ++i) {
+            CHECK(shown[i].position == int(i) && shown[i].type == real[i].type);
+            anyDeckPosition = anyDeckPosition || real[i].position != int(i);
+        }
+        CHECK(anyDeckPosition); // the test would see a leak
+        CHECK(view(a, 0) == view(PublicState(a, 0), 0));
+    }
+    // Investments (seg8:6FBF) only in their investor's state.
+    {
+        const std::array<uint8_t, kPlayerSlots> two{1, 1, 0, 0, 0, 0, 0, 0};
+        Game a(board, towns, two, 20, 4);
+        a.setRandomEvents(false);
+        a.triggerEvent(EventKind::Professor);
+        const int investor = a.currentPlayer();
+        CHECK(a.invest(2000));
+        auto investments = [](const PublicState& s) {
+            int n = 0;
+            for (const Obstacle& o : s.obstacles().slots()) n += o.type == kProfessorInvestment;
+            return n;
+        };
+        CHECK(investments(PublicState(a, investor)) == 1);
+        CHECK(investments(PublicState(a, (investor + 1) % 2)) == 0 && investments(PublicState(a, -1)) == 0);
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

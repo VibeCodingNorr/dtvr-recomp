@@ -328,13 +328,17 @@ accessors, plus `cardTypeOfSlot` and `shopOffers` in place of the deck), so the 
 window passes its Game as before and nothing changes locally.
 
 `PublicState` (`src/public_state.hpp`, no SDL) is the other: built by the host for a viewer
-slot (-1 a spectator). It has no random generator, no deck order but the card shop's
-offer, no event countdown, Dr. Drago's countdown reads 0, no computer plans; the viewer's
-own hand with its card types, every other hand only as its count (user decision
-2026-12-01: hands hidden, played cards and card films public as in hotseat). The obstacle
-question (seg2:24A6, text 600 with the card picture) is in the acting player's state only,
-and `noticesFor` filters the messages per recipient the same way (the Yes / No question
-for the acting player, every other message for all). `tests/public_state_test.cpp`
+slot (-1 a spectator). It has no random generator, no deck order (the card shop's offer by
+type, its `position` the index in the offer list, since the first deck position of a type
+would tell the next card drawn; the Game answers the same way), no event countdown,
+Dr. Drago's countdown reads 0, no computer plans, no other player's investments (rally.exe
+does not show them); the viewer's own hand with its card types, every other hand only as
+its count (user decision 2026-12-01: hands hidden, played cards and card films public as
+in hotseat). The obstacle question (seg2:24A6, text 600 with the card picture) is in the
+acting player's state only, and `noticesFor` filters the messages per recipient the same
+way: the Yes / No question for the acting player, every other message for all, a card
+picture (the Weihnachten gift, seg3:126F; the question's clearing card) only for the acting
+player. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
 compares, during a played game and for every viewer, the views' results (STAT, the town
 and statistics rows, the panel, the card window's choices) from a PublicState with those
 from the Game, checks the hidden hands and countdowns, and that another generator state

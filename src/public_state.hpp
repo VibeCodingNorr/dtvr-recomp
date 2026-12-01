@@ -2,7 +2,8 @@
 // What one viewer may know of a game (no SDL; docs/architecture.md "Stand A5").
 //
 // Built by the host from its Game for a viewer slot (-1: a spectator without a slot).
-// Left out: the random generator, the deck order (only the card shop's offer is shown),
+// Left out: the random generator, the deck order (only the card shop's offer by type,
+// TableState::shopOffers), other players' investments (rally.exe does not show them),
 // the event countdown, Dr. Drago's countdown, the computers' plans and every hand but the
 // viewer's own (other players' hands as their counts; user decision 2026-12-01: hands
 // hidden, played cards and card films public as in hotseat). The obstacle question
@@ -86,7 +87,9 @@ private:
 };
 
 // The notices a viewer gets (the event filter): the obstacle question (buttons Yes / No,
-// seg6:51EA mode 4) only for the acting player, every other message for all.
+// seg6:51EA mode 4) only for the acting player, every other message for all, but a card
+// picture (a card of the acting player's hand) only for him. The viewer log
+// Game::messages (with card names) never leaves the host: no message carries it.
 std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, int actingSlot);
 
 } // namespace dtvr

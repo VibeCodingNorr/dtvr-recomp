@@ -54,7 +54,9 @@ public:
     virtual const Hand& hand(int player) const = 0;
     // The card type of a deck slot (-1 unknown); a PublicState knows its viewer's cards.
     virtual int cardTypeOfSlot(int deckSlot) const = 0;
-    // The card shop's offer (seg3:4437 ff.), the only part of the deck order that is shown.
+    // The card shop's offer (seg3:4437 ff.): the first card of each type left in the deck,
+    // by type. CardOffer::position is the offer's index in this list, not its deck position,
+    // which would tell the next card drawn (the deck order is never shown).
     virtual std::vector<CardOffer> shopOffers() const = 0;
 };
 
