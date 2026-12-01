@@ -65,7 +65,42 @@ static std::vector<uint8_t> menuFile() {
     return d;
 }
 
+// The synthetic file with a named type "PALETTE", resource "PAL" (seg5:2C6B) of 0x340
+// bytes at 0x400: triple i = (i, 255 - i, i / 2).
+static std::vector<uint8_t> paletteFile(size_t length = 0x340) {
+    auto d = file();
+    d.resize(0x800, 0);
+    const size_t t = 0x80;
+    put16(d, t + 22, 0x40);        // named type: string at table + 0x40
+    put16(d, t + 24, 1);
+    put16(d, t + 30, 0x400 >> 4);
+    put16(d, t + 32, unsigned(length >> 4));
+    put16(d, t + 36, 0x48);        // named id: string at table + 0x48
+    put16(d, t + 42, 0);
+    d[t + 0x40] = 7;
+    for (int i = 0; i < 7; ++i) d[t + 0x41 + i] = uint8_t("PALETTE"[i]);
+    d[t + 0x48] = 3;
+    for (int i = 0; i < 3; ++i) d[t + 0x49 + i] = uint8_t("pal"[i]);
+    for (int i = 0; i < 256; ++i) {
+        d[0x400 + 3 * size_t(i)] = uint8_t(i);
+        d[0x400 + 3 * size_t(i) + 1] = uint8_t(255 - i);
+        d[0x400 + 3 * size_t(i) + 2] = uint8_t(i / 2);
+    }
+    return d;
+}
+
 int main() {
+    {
+        const auto pal = readNePalette(paletteFile());
+        CHECK(pal.size() == 256 && pal[16].r == 16 && pal[16].g == 239 && pal[16].b == 8 && pal[255].g == 0);
+        CHECK(readNePalette(file()).empty());              // no PALETTE resource
+        CHECK(readNePalette(paletteFile(0x200)).empty());  // shorter than 256 triples
+        auto bad = paletteFile();
+        put16(bad, 0x80 + 22, 0x7F0);                      // type name beyond the file
+        bool threw = false;
+        try { readNePalette(bad); } catch (const std::runtime_error&) { threw = true; }
+        CHECK(threw);
+    }
     auto texts = readNeStrings(file());
     CHECK(texts.size() == 2 && texts.count(120) && texts.count(127));
     CHECK(ansiToUtf8(texts[120]) == "Hel\xc3\x9ft" && texts[127] == "Z!");

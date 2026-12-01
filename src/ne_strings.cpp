@@ -43,6 +43,13 @@ std::string upperAscii(std::string s) {
     return s;
 }
 
+// A resource type or id that is a name (bit 15 clear): Pascal string at table + offset.
+std::string resourceName(const std::vector<uint8_t>& data, size_t table, uint16_t offset) {
+    const size_t at = table + offset;
+    if (at >= data.size() || at + 1 + data[at] > data.size()) throw std::runtime_error("Ressourcenname ausserhalb");
+    return std::string(data.begin() + long(at + 1), data.begin() + long(at + 1 + data[at]));
+}
+
 } // namespace
 
 std::vector<NeMenuItem> readNeMenu(const std::vector<uint8_t>& data, const std::string& name) {
@@ -51,11 +58,7 @@ std::vector<NeMenuItem> readNeMenu(const std::vector<uint8_t>& data, const std::
     bool found = false;
     forEachResource(data, [&](uint16_t type, uint16_t id, size_t table, size_t start, size_t size) {
         if (found || type != kRtMenu || (id & 0x8000)) return;
-        const size_t at = table + id;
-        if (at >= data.size() || at + 1 + data[at] > data.size()) throw std::runtime_error("Ressourcenname ausserhalb");
-        if (upperAscii(std::string(data.begin() + long(at + 1), data.begin() + long(at + 1 + data[at])))
-            != upperAscii(name))
-            return;
+        if (upperAscii(resourceName(data, table, id)) != upperAscii(name)) return;
         found = true;
         const size_t end = start + size;
         size_t pos = start + 4; // MENUITEMTEMPLATEHEADER: version, offset
@@ -100,6 +103,20 @@ std::vector<NeMenuItem> readNeMenu(const std::vector<uint8_t>& data, const std::
         }
     });
     return items;
+}
+
+std::vector<NeRgb> readNePalette(const std::vector<uint8_t>& data) {
+    std::vector<NeRgb> palette;
+    forEachResource(data, [&](uint16_t type, uint16_t id, size_t table, size_t start, size_t size) {
+        if (!palette.empty() || (type & 0x8000) || (id & 0x8000) || size < 3 * 256) return;
+        // FindResource(DS:1420 "PAL", DS:1418 "PALETTE") at seg5:2C6B, names without case.
+        if (upperAscii(resourceName(data, table, type)) != "PALETTE" || upperAscii(resourceName(data, table, id)) != "PAL")
+            return;
+        palette.resize(256);
+        for (size_t i = 0; i < 256; ++i) // seg5:2CC8-2D18: triple i to PALETTEENTRY i
+            palette[i] = {data[start + 3 * i], data[start + 3 * i + 1], data[start + 3 * i + 2]};
+    });
+    return palette;
 }
 
 std::map<int, std::string> readNeStrings(const std::vector<uint8_t>& data) {

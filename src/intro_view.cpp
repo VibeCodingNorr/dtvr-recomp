@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "intro_view.hpp"
 
+#include "ne_strings.hpp"
 #include "palette_fade.hpp"
 #include "sbs.hpp"
 
@@ -67,6 +68,21 @@ bool IntroView::start(SoundPlayer* sound, SubtitleView* subtitles, bool subtitle
     if (palette_) SDL_FreePalette(palette_);
     palette_ = SDL_AllocPalette(256);
     SDL_SetPaletteColors(palette_, club->format->palette->colors, 0, club->format->palette->ncolors);
+    // WM_PAINT realizes the game palette DS:A130 (seg7:2366 / 2379), built from the language
+    // file's `PAL` (seg5:2C33) and still unchanged by the DAC (the intro runs before the
+    // cycle and the map, seg5:0188): it differs from club.bmp's table in 18 entries, of which
+    // the intro's SBS frames use 16 and 17 (fate, leute1, leute2, bild, ...).
+    if (const auto lib = findCaseInsensitive(root_, languageLibraryPath(language_)); !lib.empty()) {
+        try {
+            const std::vector<NeRgb> pal = readNePalette(readFile(lib));
+            for (size_t i = 0; i < pal.size(); ++i) {
+                const SDL_Color c{pal[i].r, pal[i].g, pal[i].b, 255};
+                SDL_SetPaletteColors(palette_, &c, int(i), 1);
+            }
+        } catch (const std::runtime_error&) {
+            // a malformed language file: club.bmp's table stays
+        }
+    }
     if (!loadBackdrop(findCaseInsensitive(root_, butt / "club.bmp"))) return false;
     frames_.clear();
     files_.clear();

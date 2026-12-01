@@ -116,7 +116,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   edition record of format 8 (no SDL).
 - `src/edition.{hpp,cpp}` (no SDL): edition profiles by the SHA-256 of rally.exe or the
   installation manifest, required files and known demo builds.
-- `src/ne_strings.{hpp,cpp}`: RT_STRING and RT_MENU reader for the language file and Windows-1252 conversion.
+- `src/ne_strings.{hpp,cpp}`: RT_STRING, RT_MENU and `PAL` palette reader for the language file and Windows-1252 conversion.
 - `src/layout.{hpp,cpp}`: original window geometry; `src/panel.{hpp,cpp}`: player info panel
   contents (both no SDL).
 - `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;

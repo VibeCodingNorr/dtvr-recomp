@@ -4771,8 +4771,16 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   clubfoto.bmp has a pixel of these (German installation, all 480 × 360 pixels). So
   club.bmp always shows its file's colours, as the rebuild does (it also plays the
   intro only before the first title, `GameWindow`); the earlier note that a replay from
-  the title would take the last season colours was wrong. *Not checked:* the intro's
-  SBS frames against those 18 entries (they are converted with club.bmp's table). *Two more callers of seg5:3C56* (round
+  the title would take the last season colours was wrong. The intro's SBS frames
+  (`butt/sbs/intro`, copied raw into the DIB) do use two of them: index 16 (`PAL`
+  (0x00, 0x07, 0x67), club.bmp (0x00, 0x00, 0x67)) in fate 182, fate_hut 114, leute1
+  2530 and leute2 1924 pixels, index 17 (`PAL` (0x00, 0x00, 0x63), club.bmp (0x00,
+  0x00, 0x5F)) in bild 30, fate 164, fate_hut 74, leute1 493, leute2 377 and paar2 1
+  (all frames); the other files hold none. *Round intro-palette:* `IntroView` now
+  builds its palette from `PAL` (`readNePalette`, src/ne_strings.cpp: FindResource
+  "PAL" / "PALETTE" at seg5:2C6B, triple i → entry i at 2CC8–2D18;
+  tests/ne_strings_test.cpp), keeping club.bmp's table only when the language file
+  has none; the fades start from the same entries. *Two more callers of seg5:3C56* (round
   scene-palette-2): PLAYER (CreateWindow class DS:1DD4 at seg1:03CB → DS:A7B4; 0 at
   seg1:03E4, 1 at 0467) and TITEL (class DS:17EF at seg8:0413 → DS:17DC; 0 at seg8:0426,
   1 at 047C) stop the cycle too. In the rebuild the map is not drawn behind the title or
