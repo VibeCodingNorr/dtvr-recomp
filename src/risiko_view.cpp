@@ -21,6 +21,7 @@ void RisikoView::load() {
     Surface palette = loadBmp(findCaseInsensitive(root_, fs::path("butt") / "ziel.bmp"));
     const SDL_Palette* pal = palette && palette->format->palette ? palette->format->palette : nullptr;
     loadSbsTextures(renderer_, findCaseInsensitive(root_, fs::path("sbs") / "risiko.sbs"), pal, frames_); // DS:54C2
+    if (pal && pal->ncolors > 0) blank_ = pal->colors[0];
 }
 
 SDL_Rect RisikoView::frame() const {
@@ -45,6 +46,13 @@ void RisikoView::draw(int light, Uint32 now, int pressed) {
     const SDL_Rect window{wx, wy, kWindowW, kWindowH};
     drawWindowBorder(renderer_, borderSprites_, window, BorderSize::Thin); // seg6:1A68 (seg7:7138)
     const SDL_Rect f = frame(); // fills the client area: 0xF6 x 0x9E minus the border
+    if (light == kUnpaintedLight && !blinking(now)) {
+        // seg7:6DAF with DS:9CA0 = 0: the DIB filled with index 0 (703B-709C) and blitted (70CB),
+        // no frame and no buttons.
+        SDL_SetRenderDrawColor(renderer_, blank_.r, blank_.g, blank_.b, 255);
+        SDL_RenderFillRect(renderer_, &f);
+        return;
+    }
     if (blinking(now)) // seg7:6A85: the first step adds 100 (normal frame), the next takes it away
         light = (now - blinkStart_) / kBlinkStepMs % 2 == 0 ? 1 : blinkLight_;
     const char* name = light == 0 ? "R-LIGHT0" : light == 2 ? "R-LIGHT2" : light == 3 ? "R-LIGHT3"

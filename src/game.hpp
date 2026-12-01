@@ -306,7 +306,8 @@ public:
         int level = 0; int light = 0; int ticks = 0; int steps = 0;
         int pending = 0;        // 1 CHANCE (DS:A29E), 2 STOP (DS:A0EE), not yet noticed
         bool firstWait = false; // seg7:6888: (400 - 75 L) / 10 pauses, then 6984's
-        int shownLight = 0;     // DS:9C92 at the last repaint
+        static constexpr int kUnpainted = -1; // the creation paint: no frame (DS:9CA0 = 0)
+        int shownLight = 0;     // DS:9C92 at the last repaint, or kUnpainted
         int shownButton = 0;    // 1 CHANCE / 2 STOP pressed at the last repaint
     };
     const RisikoState& risiko() const { return risiko_; }
