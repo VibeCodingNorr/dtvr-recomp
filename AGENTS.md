@@ -33,9 +33,13 @@ and remappable pad buttons, window / fullscreen scaling, widescreen, text
 smoothing, animation tempo, measured per-set music levels with separate music,
 effects and speech sliders, and the "Beenden" label of the town dialog's fourth
 header item (user decision 2026-11-30). The viewer modes (`--tiles`, `--sprites`,
-`--world`) remain debugging aids. Open: remaining presentation and timing details
-of single windows compared with rally.exe, the gaps listed in the README status
-table and docs/formats.md, multiplayer (after the port) and any translation of
+`--world`) remain debugging aids. Every picture, sprite and film is drawn with the
+game palette `PAL` of the language file, as rally.exe does. The final audit of
+2026-12-01 found no rule or window of the 1997 German build left unrebuilt (README
+status table); open are only points that need screenshots of rally.exe (the year
+balance's GDI colours and pens, the statistics header), the US English `PAL` (not
+checked), the rest marked in docs/formats.md, multiplayer (after the port) and any
+translation of
 original instructions.
 
 ## Source-only distribution and user input
@@ -303,17 +307,15 @@ where to look, never evidence. Ideas for recomp rule changes (inflation on price
 changed yields, Dr. Drago's strength …) wait until the port is complete, like
 multiplayer.
 
-Next: finish the game window as in the original (agreed with the user: it must
-look like rally.exe; `--game`, src/game_screen.cpp): compare each window, message
-and its input and timing with rally.exe and close the remaining deviations, with
-all art and text loaded from the installation. Merged since the window-gap list of
-2026-11-29: the pause unit of seg6:0F60 and the computer's Return pause (seg2:0D2D),
-the season wipe, the announcement's mode 3, a computer at a barrier, Dr. Drago's trail,
-Steuerlos (DS:10), the input filter seg1:00D2, the Tschüss / Flugzeug balloon and the
-computers operating the original windows (ONFIELD, card window, SELPLAYER, town dialog,
-card shop, forced sale; PRs #96–#98). The remaining gaps are ranked in the newest gap
-sweep of the private analysis directory and marked in docs/formats.md (*Open*, *Not
-modelled*, *Assumption*). Keep `kSaveFormat` /
+Next: the port of the game window is complete as far as the code shows (final audit
+2026-12-01, private analysis directory; README status table): every window, message,
+input and timing traced in rally.exe is rebuilt, including the last-field reversal
+(seg2:1E61), the computers operating the original windows and the game palette `PAL`.
+What remains needs screenshots of rally.exe or the user's decision: the screenshot
+points above, the music lane, the AppImage release, then multiplayer and the recomp
+rule ideas (both after the port, user decisions). A soak test of complete computer
+games under ASan / UBSan (2026-12-01, with ComputerExtraCards, Colorcycle off and a
+loaded save) found nothing. Keep `kSaveFormat` /
 `kRulesRevision` in src/save.hpp current when the state changes. The viewer is a
 debugging aid only; put effort into the simulation and the game window. The port
 remains a manual reconstruction; a static translator is not in use.
