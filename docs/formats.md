@@ -481,8 +481,8 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   the move start (7EDC / 7F2B) and Flugzeug (seg3:3356 = 0); 9D40 only by seg2:7F14 and
   seg3:335C. After a completed move both are equal, so the next player's Return before
   his spin runs his start field's action again (money, a card, the town dialog …). The
-  rebuild never arrives outside the Move phase. *User decision needed* before
-  reproducing it: it is an original quirk that hands out field rewards again.
+  rebuild never arrives outside the Move phase. *User decision (2026-12-01):* this
+  traced original bug, which hands out field rewards again, is not reproduced.
 - **Turn end after the field** (round 113): every field handler returns to
   seg2:1618, which calls the forced sale check seg1:4E39 and nextPlayer seg2:06FC
   directly. The handler's message, card dialog, town dialog or card shop runs
