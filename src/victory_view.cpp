@@ -98,7 +98,7 @@ void VictoryView::update(Uint32 now) {
 
 void VictoryView::draw(Uint32) {
     if (!active_) return;
-    SDL_Texture* texture = canvas_.texture(renderer_);
+    SDL_Texture* texture = canvas_.texture(renderer_, dac_);
     const SDL_Rect window{(canvasWidth_ - kWindowW) / 2, (canvasHeight_ - kWindowH) / 2 - lift_, kWindowW, kWindowH};
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderFillRect(renderer_, &window);

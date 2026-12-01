@@ -2,7 +2,9 @@
 // The DAC writes of rally.exe (water cycle 0x90..0x99 seg5:3BB9, season land
 // 0x33..0x38 seg5:3CB6) recolour every picture holding those indices.
 #include "dac_texture.hpp"
+#include "record_canvas.hpp"
 
+#include <array>
 #include <cstdio>
 
 using namespace dtvr;
@@ -76,6 +78,32 @@ int main() {
         s = shown(r, target.get(), water3.get(none), 1);
         CHECK(s.r == 0x93 && s.g == 0x93 && s.b == 0x93);
         SDL_DestroyRenderer(r);
+    }
+    { // ZIEL / SIEG (round scene-palette): the scene's window image shows the DAC's last
+      // entries for 0x33..0x38 and 0x90..0x99 (the cycle stands still, seg5:3C56(0)).
+        Surface bmp(SDL_CreateRGBSurfaceWithFormat(0, 4, 1, 8, SDL_PIXELFORMAT_INDEX8), SDL_FreeSurface);
+        CHECK(bmp != nullptr);
+        if (bmp) {
+            SDL_Color file[256];
+            for (int i = 0; i < 256; ++i) file[i] = SDL_Color{Uint8(i), Uint8(i), Uint8(i), 255};
+            SDL_SetPaletteColors(bmp->format->palette, file, 0, 256);
+            RecordCanvas canvas(4, 1, 0);
+            CHECK(canvas.setBackdrop(bmp.get()));
+            DacColours dac;
+            auto plain = canvas.shownPalette(&dac); // nothing written yet: the file's colours
+            CHECK(plain.size() == 256 && plain[0x93].r == 0x93 && plain[0x35].r == 0x35);
+            std::array<DacColours::Rgb, DacColours::kWaterCount> water{};
+            water[3] = DacColours::Rgb{0, 0, 200};
+            dac.setWater(water);
+            std::array<DacColours::Rgb, DacColours::kGroundCount> ground{};
+            ground[2] = DacColours::Rgb{250, 250, 250}; // a snowy entry 0x35
+            dac.setGround(ground);
+            const auto shown = canvas.shownPalette(&dac);
+            CHECK(shown[0x93].b == 200 && shown[0x93].r == 0);
+            CHECK(shown[0x35].r == 250);
+            CHECK(shown[0x8F].r == 0x8F && shown[0x9A].r == 0x9A && shown[0x39].r == 0x39); // others stay
+            CHECK(canvas.shownPalette(nullptr)[0x93].r == 0x93);
+        }
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

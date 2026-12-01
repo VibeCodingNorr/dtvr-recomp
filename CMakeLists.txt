@@ -149,7 +149,7 @@ add_executable(flight-view-test tests/flight_view_test.cpp
 target_compile_options(flight-view-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(flight-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME flight-view COMMAND flight-view-test)
-add_executable(dac-colours-test tests/dac_colours_test.cpp src/dac_texture.cpp)
+add_executable(dac-colours-test tests/dac_colours_test.cpp src/dac_texture.cpp src/record_canvas.cpp src/sdl_assets.cpp)
 target_compile_options(dac-colours-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(dac-colours-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME dac-colours COMMAND dac-colours-test)

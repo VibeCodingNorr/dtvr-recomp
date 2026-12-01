@@ -27,6 +27,8 @@ class VictoryView {
 public:
     // B1-B8 of assorted.sbs for the 8-pixel border of seg6:1A68 (round 112).
     void setSprites(SpriteLookup sprites) { borderSprites_ = std::move(sprites); }
+    // The DAC entries the scene's pixels show (record_canvas.hpp: the cycle stands still).
+    void setDac(const DacColours* dac) { dac_ = dac; }
     VictoryView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const int& canvasWidth, const int& canvasHeight);
     // `ranking` lists slots best first (seg1:8EE1); false when the pictures are missing.
     // SIEG.WAV starts at `now` (seg7:7BC0, just before the loop).
@@ -52,6 +54,7 @@ private:
     const int& canvasWidth_; // the shared layout's size (live widescreen switch)
     const int& canvasHeight_;
     int lift_ = 0;
+    const DacColours* dac_ = nullptr;
     RecordCanvas canvas_{0x1E0, 0x168, VictoryScene::kRecords};
     std::unique_ptr<VictoryScene> scene_;
     std::vector<VoiceSyncRecord> sync_;
