@@ -2826,8 +2826,12 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   where seg3:4266 stops (rules revision 61; before, it bought the first offer and went
   on). `tests/computer_shop_test.cpp` checks keys and waits against a model of the shop,
   seg3:420D's index rule and the save state turn by turn against the immediate path.
-  *Recomp deviation:* when a human who took over chose another card before the Return,
-  the Return acts on that card and the planned entry is dropped.
+  A sale that empties the hand makes the shop **post** WM_KEYDOWN VK_BACK to itself
+  (seg3:4A1B–4A35); seg1:00D2 drops it on a computer's turn, so the Verkaufen mode stays
+  open and the next purchase leaves it with the executor's VK_BACK. The rebuild now queues
+  that Backspace as an event (computerTurnFilter drops it likewise; a human's shop returns
+  to the header as before). *Recomp deviation:* when a human who took over chose another
+  card before the Return, the Return acts on that card and the planned entry is dropped.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is

@@ -34,10 +34,11 @@ public:
         int sound = -1; // seg1:2C9B sound number for this event (2 Plopp02, 7 Zaehler2)
     };
     Action handle(const SDL_Event& event, const Game& game);
-    // After a successful sale (seg3:49E0 ff.): the list is rebuilt, a selection past
-    // its end moves to the last card (0xFF when empty), and with an empty hand the
-    // view posts Backspace to itself, i.e. returns silently to the header.
-    void afterSale(const Game& game);
+    // After a successful sale (seg3:49E0 ff.): the list is rebuilt and a selection past
+    // its end moves to the last card (0xFF when empty). Returns true when the hand is
+    // empty: the shop then posts WM_KEYDOWN VK_BACK to itself (seg3:4A1B-4A35), which the
+    // caller queues as an event, so that seg1:00D2 drops it on a computer's turn.
+    bool afterSale(const Game& game);
     void draw(const Game& game);
     // seg3:4266 (the computer's plan) reads and sets these without arrow keys:
     bool modeOpen() const { return mode_ != 0; }                        // DS:9C82

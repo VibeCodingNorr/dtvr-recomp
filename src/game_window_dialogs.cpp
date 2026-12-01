@@ -150,7 +150,10 @@ bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
 
 void GameWindow::cardShopDone(bool sale, bool done) {
     sound_.play(2, done ? 2 : 7); // seg3:4782 / 4850: Plopp02 or Zaehler2
-    if (done && sale) screen_.cardShop().afterSale(play_.game());
+    if (done && sale && screen_.cardShop().afterSale(play_.game())) { // the posted VK_BACK
+        SDL_Event back = keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
+        SDL_PushEvent(&back);
+    }
     if (done) report();
 }
 

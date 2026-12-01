@@ -82,13 +82,10 @@ CardShopView::Action CardShopView::enter(const Game& game) {
     return a;
 }
 
-void CardShopView::afterSale(const Game& game) {
+bool CardShopView::afterSale(const Game& game) {
     const int count = int(items(game).size());
-    if (selected_ >= count) selected_ = count - 1; // seg3:49EB
-    if (game.handCount(game.currentPlayer()) == 0) { // seg3:4A1B: Backspace (seg3:46D6)
-        mode_ = 0;
-        selected_ = -1;
-    }
+    if (selected_ >= count) selected_ = count - 1;   // seg3:49EB
+    return game.handCount(game.currentPlayer()) == 0; // seg3:4A1B: Backspace (seg3:46D6)
 }
 
 CardShopView::Action CardShopView::handle(const SDL_Event& event, const Game& game) {
