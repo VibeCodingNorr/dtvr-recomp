@@ -1865,9 +1865,30 @@ choose it (round 98, "Card choice" above); with the recomp extension
   pressed and the light it met. So the window stays behind its result text: rebuilt
   with `RisikoView::drawResult` while the message window shows 41001–41003 (the
   pressed STOP was shown 150 ms before and the window vanished at once).
-  **Not modelled:** a STOP is noticed only when the current wait of the light loop
-  ends (seg7:6984–69B6 → 68C5), at most (475 − 75L) / 10 units of seg6:0CDF; the
-  rebuild shows the text at once.
+  *Round risiko-stop-late (the loop traced):* per level seg7:685D–687A sets the light
+  DS:9C92 = L and clears DS:A0EE / DS:A29E; then the first wait, (400 − 75L) / 10 calls
+  of seg6:0CDF(10), each followed by the pump seg6:03F7 until it is empty (seg7:6888–68B4);
+  then the tick counter = rand() % 2 (seg7:68B7). The loop proper (seg7:68C5) first checks
+  the window DS:A7C0 and both flags and leaves to seg7:69B9 when one is set; otherwise it
+  toggles the light (lit → 0 with sound 0x15 on channel 0, dark → L with 0x16 on channel
+  1, seg7:68E0–6911), lets a computer press (seg7:6914–695C: when the counter exceeds 7,
+  rand() % 100 < 25 or the light lit, SendMessage WM_KEYDOWN VK_RETURN, counter = 0),
+  repaints (6961–6974), waits (475 − 75L) / 10 units the same way (seg7:6979–69B0),
+  increments the counter (69B3) and checks again. The window's WM_KEYDOWN / LBUTTONDOWN
+  (seg7:6C0D / 6C71) only set a flag, without a repaint, and nothing while one is set.
+  So every press — STOP, CHANCE and the computer's — takes effect only when the running
+  wait ends: the pressed button appears (seg7:69B9) and STOP's text 41001, or CHANCE's
+  sound and blink, follow then, with the light of that moment, which is the light the
+  press met (no toggle between). No random draw lies between a human's press and its
+  notice (the computer's draw at 692F happens before its own SendMessage). Rebuilt:
+  `Game::risikoPress` / `risikoStop` set `RisikoState::pending`, the next `risikoTick`
+  (the end of the wait) scores or stops instead of toggling (`scoreRisikoPress`,
+  `stopRisiko`); `risikoTickMs` gives the first wait with `firstWait`; the window draws the
+  pressed button from `risikoPressButton` / `risikoPressLight` when it is noticed
+  (src/game_risiko.cpp, game_window_frame.cpp). Corrects the rebuild's press at once,
+  its first wait of (475 − 75L) / 10 and the missing toggle sounds 0x15 / 0x16. The rand() % 2 of seg7:68B7 is still drawn at the
+  level start (nothing draws in between). The pause unit is taken as 10 ms (see seg6:0CDF).
+  `pending` / `firstWait` are not saved (no save inside the window); save format unchanged.
   *Round 64 (texts and sounds):* a press plays sound 0x17 on channel 2 in the
   dark and 0x18 while lit (seg7:6A46); stop shows text 41001 (seg7:69DE), a press
   in the dark 41002 (seg7:6AE3) and the win after level 4 text 41003 (seg7:6B52),
@@ -2012,7 +2033,20 @@ Round 20 (player setup and the end of computer games):
   button 2 and takes over; View (Backspace) does not. The asked player DS:94E2 is
   `Game::escapePlayer` (during STAT the sheet's player) or, while a message of a player
   change is shown, its `Notice::candidate` (seg2:074E), as for the message window's own
-  timeout. Approximations: the rebuild's computer arrives at once, so its arrival phase
+  timeout.
+  *Computer arrival (round risiko-stop-late, docs only):* state 6 (seg5:6DE0) compares
+  the player's +0x3C with the route entry DS:8CE2[DS:9D40] and, when equal, sets state 7
+  (seg5:6E08 → 71B3(7)) and posts 0x7EF / 0x0D to the main window (seg5:6E12–6E1F).
+  +0x3C is written only when the vehicle is on the cell grid (seg2:1D6B → 2C0F, the write
+  at seg2:1DC0), so this Return normally passes seg2:0BC3 at the next pump pass. State 7
+  (seg5:6F27–6F46) re-posts it whenever its counter DS:53FA reaches 50 (it is reset only
+  after posting, so the first re-post can come earlier), which matters only when
+  seg2:0BC3 refused the Return (seg2:0CD6 re-entry DS:1A2A, seg2:0D38 DS:9592 = −1,
+  seg2:0D41–0D4E DS:9D40 vs DS:A778). The rebuild arrives in the step that reaches the
+  field (game.cpp), the window waiting for the drawn vehicle and the Return's pause
+  (`returnEffects`): about one pump pass earlier than rally.exe, no re-post. No visible
+  difference beyond that pass, so no code change.
+  Approximations: the rebuild's computer arrives at once, so its arrival phase
   counts as after the Return (DS:10 restored, `Game::steerlessTakesWheel` /
   `returnEffects`); a takeover after the computer has arrived ends the turn as a human's
   arrival does (the computer's town purchases do not run); the takeover itself acts on

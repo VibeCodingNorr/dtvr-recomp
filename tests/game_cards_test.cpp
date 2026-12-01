@@ -504,12 +504,24 @@ int main() {
         CHECK(g->playCard(slot) && g->phase() == Game::Phase::Risiko);
         const int steps = g->risiko().steps;
         CHECK(steps >= 1 && steps <= 6 && g->risiko().level == 2 && g->risiko().light == 2);
-        CHECK(g->risikoTickMs() == 320);
-        CHECK(g->risikoPress() && g->risiko().steps == 2 * steps && g->risiko().level == 3);
+        CHECK(g->risikoTickMs() == 250); // the level's first pause (400 - 150) / 10 (seg7:6888)
+        // The key only sets DS:A29E (seg7:6C0D): nothing is scored before the wait ends.
+        CHECK(g->risikoPress() && g->risiko().pending == 1 && g->risiko().steps == steps);
+        CHECK(!g->risikoStop() && !g->risikoPress()); // ignored while a flag is set
+        CHECK(g->risikoTick() && g->risiko().steps == 2 * steps && g->risiko().level == 3); // seg7:68C5
+        CHECK(g->risikoPressButton() == 1 && g->risikoPressLight() == 2);
+        CHECK(g->risikoTickMs() == 170); // level 3's first pause (400 - 225) / 10 = 17
+        g->takeSounds();
         CHECK(g->risikoTick() && g->risiko().light == 0);
+        CHECK(g->risikoTickMs() == 250); // then (475 - 225) / 10 (seg7:6984)
+        { // seg7:6906: going dark plays 0x15 on channel 0 (going lit 0x16 on channel 1, 68EF)
+            const auto s = g->takeSounds();
+            CHECK(s.size() == 1 && s[0].channel == 0 && s[0].sound == 21);
+        }
         g->takeNotices();
         g->takeSounds();
-        CHECK(g->risikoPress() && g->phase() == Game::Phase::Roll && g->currentPlayer() == 1); // lost
+        CHECK(g->risikoPress() && g->phase() == Game::Phase::Risiko);
+        CHECK(g->risikoTick() && g->phase() == Game::Phase::Roll && g->currentPlayer() == 1); // lost
         bool dark = false, darkSound = false; // text 41002, sound 0x17 on channel 2 (seg7:6A4F)
         for (const Notice& n : g->takeNotices()) dark |= n.text == 41002;
         for (const SoundCue& c : g->takeSounds()) darkSound |= c.channel == 2 && c.sound == 23;
@@ -518,18 +530,36 @@ int main() {
     if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
         CHECK(g->playCard(slot));
         const int steps = g->risiko().steps;
-        CHECK(g->risikoPress() && g->risikoTick() && g->risikoTick());          // level 3, lit again
-        CHECK(g->risiko().light == 3 && g->risikoPress() && g->risiko().steps == 3 * steps);
-        CHECK(g->risikoStop() && g->phase() == Game::Phase::Move && g->allowance() == 3 * steps);
+        CHECK(g->risikoPress() && g->risikoTick() && g->risikoTick() && g->risikoTick()); // level 3, lit again
+        CHECK(g->risiko().light == 3 && g->risikoPress() && g->risikoTick() && g->risiko().steps == 3 * steps);
+        g->takeNotices();
+        // STOP is noticed only when the running wait ends (seg7:6984-69B6 -> 68C5): no
+        // text before, then 41001 with the light unchanged (no toggle, seg7:69B9).
+        const int light = g->risiko().light;
+        CHECK(g->risikoStop() && g->phase() == Game::Phase::Risiko && g->takeNotices().empty());
+        CHECK(g->risikoTick() && g->phase() == Game::Phase::Move && g->allowance() == 3 * steps);
+        CHECK(g->risikoPressButton() == 2 && g->risikoPressLight() == light);
         const auto notices = g->takeNotices();
         CHECK(!notices.empty() && notices.back().text == 41001);
     } else CHECK(false);
     if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
         CHECK(g->playCard(slot));
         CHECK(g->setComputer(0, true) && !g->risikoPress());                   // only the computer presses
-        int ticks = 0;
-        while (g->phase() == Game::Phase::Risiko && ticks < 1000) { g->risikoTick(); ++ticks; }
-        CHECK(g->phase() != Game::Phase::Risiko && ticks > 8);
+        int ticks = 0, noticed = 0;
+        while (g->phase() == Game::Phase::Risiko && ticks < 1000) {
+            const bool pending = g->risiko().pending == 1;
+            const Game::RisikoState before = g->risiko();
+            const int serial = g->risikoPressSerial();
+            g->risikoTick();
+            ++ticks;
+            // seg7:6957 only sets DS:A29E; the next tick scores with the light the press met.
+            CHECK(pending == (g->risikoPressSerial() != serial));
+            if (pending) {
+                ++noticed;
+                CHECK(g->risikoPressLight() == before.light && g->risikoPressButton() == 1);
+            }
+        }
+        CHECK(g->phase() != Game::Phase::Risiko && ticks > 8 && noticed > 0);
     } else CHECK(false);
 
     // The slot machine presentation sees the reels of every spin (lastReels, spinSerial).

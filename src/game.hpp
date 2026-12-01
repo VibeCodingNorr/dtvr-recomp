@@ -281,13 +281,24 @@ public:
     // blinks at levels 2..4. Pressing while lit multiplies the steps by L/(L-1),
     // pressing while dark loses them all, stopping keeps them. The presentation
     // calls risikoTick every risikoTickMs(); computers press inside the tick.
-    struct RisikoState { int level = 0; int light = 0; int ticks = 0; int steps = 0; };
+    // risikoPress / risikoStop only set DS:A29E / DS:A0EE (seg7:6C0D, `pending`); the
+    // loop notices the flag when its running wait ends (seg7:68C5), i.e. in the next
+    // risikoTick, which then scores instead of toggling the light. `firstWait`: the
+    // level's first pause (seg7:6888) is still running. Neither is saved (no save is
+    // reachable inside the Risiko window).
+    struct RisikoState {
+        int level = 0; int light = 0; int ticks = 0; int steps = 0;
+        int pending = 0;        // 1 CHANCE (DS:A29E), 2 STOP (DS:A0EE), not yet noticed
+        bool firstWait = false; // seg7:6888: (400 - 75 L) / 10 pauses, then 6984's
+    };
     const RisikoState& risiko() const { return risiko_; }
     bool risikoTick();
     bool risikoPress();
-    // Every CHANCE press (human or computer) with the light it met (presentation).
+    // Every noticed CHANCE or STOP (human or computer) with the light it met (presentation):
+    // the button (1 CHANCE, 2 STOP) and DS:9C92 when seg7:68C5 saw the flag.
     int risikoPressSerial() const { return risikoPresses_; }
     int risikoPressLight() const { return risikoPressLight_; }
+    int risikoPressButton() const { return risikoPressButton_; }
     bool risikoStop();
     int risikoTickMs() const;
     // Computer players (game_ai.cpp). Slots 0..humans-1 start as humans (status 1);
@@ -643,6 +654,8 @@ private:
     // bit is cleared and the computer drives from its route plan (state 5, DS:8D2A = 1).
     bool steerlessTakesWheel();
     void startRisikoLevel(int level);
+    void scoreRisikoPress(); // seg7:69B9 ff. once a CHANCE is noticed
+    void stopRisiko();       // seg7:69D1 ff. once a STOP is noticed
     void finishRisiko();
     // game_events.cpp
     void eventTick(int player);  // seg8:1624 after every player change (player = new DS:94E2)
@@ -742,7 +755,7 @@ private:
     int changeCandidate_ = -1, startedPlayer_ = -1;
     std::vector<SoundCue> sounds_;
     std::vector<FilmCue> films_;
-    int risikoPresses_ = 0, risikoPressLight_ = 0; // not saved: presentation only
+    int risikoPresses_ = 0, risikoPressLight_ = 0, risikoPressButton_ = 0; // not saved: presentation only
     std::array<std::string, kPlayerSlots> names_; // presentation only, not saved
     std::array<int, 8> lastDirection_{2, 2, 2, 2, 2, 2, 2, 2}; // vehicle facing (frame byte +2)
     std::array<int, 8> jumps_{};   // positionJumps (presentation only, not saved)

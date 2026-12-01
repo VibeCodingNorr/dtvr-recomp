@@ -57,14 +57,19 @@ void GameWindow::updateFrame(int frame) {
     if (!screen_.carrying() && play_.game().flightReturnPending() && play_.game().pressReturn(true)) report();
     // The original handles a field when the vehicle has reached it (the arrival
     // runs after the drive), so its message waits for the drawn car like its sounds.
-    // seg7:6A79: a CHANCE press blinks for 2.4 s before its result and the next level.
+    // seg7:69B9: once the loop has noticed a flag at the end of its wait it repaints with
+    // the button pressed and the light it met; a CHANCE then blinks for 2.4 s before its
+    // result and the next level (seg7:6A79), a STOP shows text 41001 (seg7:69DE).
     if (play_.game().risikoPressSerial() != risikoPressSeen_) {
         risikoPressSeen_ = play_.game().risikoPressSerial();
-        // Every CHANCE press, a computer's too (seg7:6957 sends VK_RETURN, the only key
-        // seg7:6927 uses), goes through the window's input: the button and its light.
-        screen_.risiko().press(1, play_.game().risikoPressLight());
-        screen_.risiko().blink(play_.game().risikoPressLight(), SDL_GetTicks());
-        play_.holdRisiko(SDL_GetTicks() + RisikoView::kBlinkMs);
+        // Every press, a computer's too (seg7:6957 sends VK_RETURN, the only key seg7:6927
+        // uses), goes through the window's input: the button and its light.
+        const int light = play_.game().risikoPressLight();
+        screen_.risiko().press(play_.game().risikoPressButton(), light);
+        if (play_.game().risikoPressButton() == 1) {
+            screen_.risiko().blink(light, SDL_GetTicks());
+            play_.holdRisiko(SDL_GetTicks() + RisikoView::kBlinkMs);
+        }
     }
     // The original plays a field's sounds when the vehicle is on it: cues wait while the
     // drawn car still drives there.

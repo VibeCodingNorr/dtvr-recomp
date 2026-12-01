@@ -68,10 +68,9 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
         else if (event.type == SDL_KEYDOWN && !event.key.repeat)
             button = RisikoView::keyButton(event.key.keysym.sym);
         if (screen_.risiko().blinking(SDL_GetTicks())) button = 0; // seg7:6C0D: a press is pending
-        if (button) {
-            screen_.risiko().press(button, play_.game().risiko().light);
-            if (button == 1 ? play_.game().risikoPress() : play_.game().risikoStop()) report();
-        }
+        // The key only sets the flag (no repaint); the loop notices it when its running
+        // wait ends (seg7:68C5) and draws the pressed button then (game_window_frame.cpp).
+        if (button && (button == 1 ? play_.game().risikoPress() : play_.game().risikoStop())) report();
         if (button || event.type == SDL_KEYDOWN || click) return true;
     }
     if (screen_.invest().isOpen() && !screen_.messages().open()) { // seg8:7098

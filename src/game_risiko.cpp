@@ -16,44 +16,68 @@ void Game::startRisiko() {
 }
 
 void Game::startRisikoLevel(int level) {
-    // seg7:686E: the light starts lit with the level; the tick counter starts at
-    // rand() % 2 (seg10:1DDE is rand()) after the first pause.
+    // seg7:686E: the light starts lit with the level and the flags DS:A0EE / DS:A29E are
+    // cleared (seg7:6874); the first pause follows (seg7:6888), then the tick counter
+    // starts at rand() % 2 (seg7:68B7, seg10:1DDE is rand()). No other draw lies between,
+    // so the rebuild draws it at the level start.
     risiko_.level = level;
     risiko_.light = level;
+    risiko_.pending = 0;
+    risiko_.firstWait = true;
     risiko_.ticks = rng_.rand() % 2;
 }
 
 int Game::risikoTickMs() const {
     // seg7:6984: (475 - 75 * level) / 10 pauses of seg6:0CDF(10); the first pause of
     // a level is (400 - 75 * level) / 10 (seg7:6888). One pause unit is taken as 10 ms.
-    return phase_ == Phase::Risiko ? (475 - 75 * risiko_.level) / 10 * 10 : 0;
+    if (phase_ != Phase::Risiko) return 0;
+    return ((risiko_.firstWait ? 400 : 475) - 75 * risiko_.level) / 10 * 10;
 }
 
 bool Game::risikoTick() {
     messages_.clear();
     if (phase_ != Phase::Risiko) return false;
-    risiko_.light = risiko_.light ? 0 : risiko_.level;          // seg7:68E0
-    bool press = false;
+    risiko_.firstWait = false;
+    // seg7:68C5: after each wait the loop checks the window and the flags first; a set
+    // flag leaves it (seg7:69B9) with the light unchanged and without a draw.
+    if (risiko_.pending == 1) { scoreRisikoPress(); return true; }
+    if (risiko_.pending == 2) { stopRisiko(); return true; }
+    // seg7:68E0: dark -> lit with sound 0x16 on channel 1 (seg7:68EF), lit -> dark with
+    // 0x15 on channel 0 (seg7:6906).
+    risiko_.light = risiko_.light ? 0 : risiko_.level;
+    sound(risiko_.light ? 1 : 0, risiko_.light ? 22 : 21);
     if (computerControls() && risiko_.ticks > 7) {              // seg7:6927
-        press = rng_.rand() % 100 < 25 || risiko_.light != 0;   // seg7:692F: a guess in the dark sometimes
-        if (press) risiko_.ticks = 0;
+        // seg7:692F: a guess in the dark sometimes; SendMessage VK_RETURN (seg7:6957)
+        // only sets DS:A29E, which the next check sees (seg7:68CE).
+        if (rng_.rand() % 100 < 25 || risiko_.light != 0) {
+            risiko_.pending = 1;
+            risiko_.ticks = 0;                                  // seg7:695C
+        }
     }
-    ++risiko_.ticks;
-    if (press) {
-        const bool acting = aiActing_;
-        aiActing_ = true;
-        risikoPress();
-        aiActing_ = acting;
-    }
+    ++risiko_.ticks;                                            // seg7:69B3
     return true;
 }
 
 bool Game::risikoPress() {
-    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_)) return false;
-    messages_.clear();
+    // seg7:6C0D: the key only sets DS:A29E, and nothing while a flag is set; no repaint.
+    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_) || risiko_.pending) return false;
+    risiko_.pending = 1;
+    return true;
+}
+
+bool Game::risikoStop() {
+    // seg7:6C0D: DS:A0EE, noticed like a press (seg7:68D7).
+    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_) || risiko_.pending) return false;
+    risiko_.pending = 2;
+    return true;
+}
+
+void Game::scoreRisikoPress() {
     const int light = risiko_.light;
+    risiko_.pending = 0;
     ++risikoPresses_;
     risikoPressLight_ = light;
+    risikoPressButton_ = 1;
     sound(2, light ? 24 : 23); // seg7:6A46: 0x18 while lit, 0x17 in the dark
     // seg7:6ABE: seg2:7F14(light * steps / (light - 1)); a dark light gives 0.
     risiko_.steps = light ? light * risiko_.steps / (light - 1) : 0;
@@ -61,26 +85,26 @@ bool Game::risikoPress() {
         messages_.push_back("Risiko: im Dunkeln gedrueckt - alle Felder verloren (Text 41002)");
         notice(41002, {playerArg(current_)}); // seg7:6AE3
         finishRisiko();
-        return true;
+        return;
     }
     messages_.push_back("Risiko: " + std::to_string(risiko_.steps) + " Felder");
     if (risiko_.level >= 4) {                                   // seg7:6B3D: level 5 reached
         messages_.push_back("Risiko: alles gewonnen, viermal so viel (Text 41003)");
         notice(41003, {playerArg(current_)}); // seg7:6B52
         finishRisiko();
-        return true;
+        return;
     }
     startRisikoLevel(risiko_.level + 1);
-    return true;
 }
 
-bool Game::risikoStop() {
-    if (phase_ != Phase::Risiko || (computerControls() && !aiActing_)) return false;
-    messages_.clear();
+void Game::stopRisiko() {
+    risiko_.pending = 0;
+    ++risikoPresses_;
+    risikoPressLight_ = risiko_.light; // seg7:69B9 repaints with STOP pressed and this light
+    risikoPressButton_ = 2;
     messages_.push_back("Risiko: aufgehoert mit " + std::to_string(risiko_.steps) + " Feldern (Text 41001)");
     notice(41001, {playerArg(current_)}); // seg7:69DE
     finishRisiko();
-    return true;
 }
 
 void Game::finishRisiko() {
