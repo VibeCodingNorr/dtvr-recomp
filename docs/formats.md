@@ -2785,7 +2785,7 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   announcement, forced sale, player change). `tests/computer_town_test.cpp` checks the
   keys and waits against a model of the dialog and compares the save state turn by turn
   with the immediate path. Messages of the replay wait (the modal message loop runs
-  inside SendMessage); the Escape menu holds it. *Recomp choices (not traced further):*
+  inside SendMessage); the Escape menu holds it. *Recomp deviations (not traced further):*
   when no card window opens (cards blocked: text 1020 instead) or the card does not
   play, rally.exe would wait at seg1:4ADC for DS:3FC6; the rebuild drops that entry and
   goes on. When a human who took over moved the selection, the Return acts on the row
