@@ -1894,6 +1894,11 @@ choose it (round 98, "Card choice" above); with the recomp extension
   its first wait of (475 − 75L) / 10 and the missing toggle sounds 0x15 / 0x16. The rand() % 2 of seg7:68B7 is still drawn at the
   level start (nothing draws in between). The pause unit is taken as 10 ms (see seg6:0CDF).
   `pending` / `firstWait` are not saved (no save inside the window); save format unchanged.
+  *Tester finding (2):* `PlayView::update` (also the game window's loop) set the next
+  wait before `risikoTick`, while `firstWait` was still set, so the wait after each level's
+  first toggle was the first pause again ((400 − 75L) / 10 instead of seg7:6984's
+  (475 − 75L) / 10). `RisikoTicker` (src/risiko_ticker.hpp, no SDL) now reads the next wait
+  after the tick; `tests/game_cards_test.cpp` checks the sequence 25, 32, 32 | 17, 25 units.
   *Round risiko-stop-late, tester findings:* (1) the blink seg7:6A76–6ABB waits with
   seg6:0CDF (a busy TimerCount loop, seg6:0D25) and repaints with InvalidateRect /
   UpdateWindow only; nothing calls PeekMessage, so keys and clicks of those 2.4 s stay

@@ -31,7 +31,7 @@ bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
     game_->adoptNotices(fresh);
     cardTarget_ = pendingNails_ = -1;
     offerCursor_ = 0;
-    nextTick_ = 0;
+    ticker_.reset();
     return true;
 }
 
@@ -157,12 +157,9 @@ bool PlayView::update(Uint32 now, bool stepwise) {
     if (stepwise && (g.computerTurnRunning() || computerDue)) return g.computerAdvance();
     // A Steuerlos drive (seg2:0A2F) starts after the human's own spin, in the Move phase.
     if (computerDue || g.computerTurnRunning()) return g.runComputerTurn();
-    if (g.phase() != Game::Phase::Risiko) { nextTick_ = 0; return false; }
-    if (int(now - risikoHold_) < 0) { nextTick_ = 0; return false; }
-    if (!nextTick_) nextTick_ = now + Uint32(g.risikoTickMs());
-    if (now < nextTick_) return false;
-    nextTick_ = now + Uint32(g.risikoTickMs());
-    return g.risikoTick();
+    if (g.phase() != Game::Phase::Risiko) { ticker_.reset(); return false; }
+    if (int(now - risikoHold_) < 0) { ticker_.reset(); return false; }
+    return ticker_.update(g, now); // risiko_ticker.hpp: the next wait is read after the tick
 }
 
 void PlayView::draw(SDL_Renderer* renderer, float x, float y, float zoom) const {

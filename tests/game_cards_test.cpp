@@ -3,11 +3,13 @@
 #include "card_window_choice.hpp"
 #include "estates.hpp"
 #include "game.hpp"
+#include "risiko_ticker.hpp"
 #include "rules.hpp"
 #include "worldmap.hpp"
 
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 using namespace dtvr;
 
@@ -559,6 +561,27 @@ int main() {
         CHECK(g->risikoPressButton() == 2 && g->risikoPressLight() == light);
         const auto notices = g->takeNotices();
         CHECK(!notices.empty() && notices.back().text == 41001);
+    } else CHECK(false);
+    if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
+        // The views' loop (RisikoTicker, PlayView::update and the game window): the level's
+        // first pause (seg7:6888), then (475 - 75 * level) / 10 for every later wait
+        // (seg7:6984-69B0), also right after the first toggle; a scored press starts the next
+        // level with its first pause again.
+        CHECK(g->playCard(slot));
+        RisikoTicker ticker;
+        std::vector<uint32_t> at;
+        for (uint32_t now = 0; now <= 1400 && g->phase() == Game::Phase::Risiko; now += 5) {
+            if (now == 600) CHECK(g->risiko().light == 2 && g->risikoPress()); // lit since 570
+            if (ticker.update(*g, now)) at.push_back(now);
+        }
+        CHECK(at.size() == 5 && g->risiko().level == 3);
+        if (at.size() == 5) {
+            CHECK(at[0] == 250);        // (400 - 150) / 10 = 25 units
+            CHECK(at[1] == 250 + 320);  // (475 - 150) / 10 = 32, not the first pause again
+            CHECK(at[2] == 570 + 320);  // the press is scored: level 3
+            CHECK(at[3] == 890 + 170);  // (400 - 225) / 10 = 17
+            CHECK(at[4] == 1060 + 250); // (475 - 225) / 10 = 25
+        }
     } else CHECK(false);
     if (auto g = gameWithCard(board, towns, 2, 0, 26, slot)) {
         CHECK(g->playCard(slot));
