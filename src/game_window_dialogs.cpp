@@ -237,7 +237,7 @@ bool GameWindow::handleCardWindow(const SDL_Event& event) {
 void GameWindow::openEstateCards() {
     Game& g = play_.game();
     sound_.play(2, 2); // seg1:54B2
-    if (g.openCardWindow() && cards_.open(g, 1)) {
+    if (cards_.open(g, 1)) { // seg1:54C1 -> seg3:0887(1): no seg2:0B08 (blocked cards) here
         cardWindowState_ = turnState();
         cardsFromEstates_ = true;
     }

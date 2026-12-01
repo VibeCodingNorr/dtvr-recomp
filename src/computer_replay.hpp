@@ -32,6 +32,19 @@ struct ReplayTiming {
     int tempo = 1;
 };
 
+// Recomp: whether the game window's replay clock stands still. The recomp Escape menu
+// stops every replay wait (rally.exe has no such menu). A message window that opens while
+// an executor of the town dialog, the card shop or the forced sale runs (seg1:49D4,
+// seg3:4266, seg1:50D1) would run modally inside the SendMessage of the key that caused
+// it, so the executor's next wait starts only after it has closed: the clock stands while
+// it is open. (None of their keys shows a message in rally.exe: the purchase seg1:7DC5,
+// the forced sale seg1:8327, the shop's seg3:47F1 / 4912, the property cards seg3:134D-
+// 14AC and the helpers they call contain no seg6:51EA; this keeps the order should one
+// appear.)
+inline bool replayClockStands(bool recompMenuOpen, bool messageOpen, bool executorRunning) {
+    return recompMenuOpen || (messageOpen && executorRunning);
+}
+
 // The game passes of one wait.
 int replayPasses(const ReplayWait& wait, const ReplayTiming& timing);
 // The same in milliseconds (passes x 20 ms, divided by the tempo hook).

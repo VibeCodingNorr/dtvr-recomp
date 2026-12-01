@@ -5,11 +5,13 @@
 #include "game.hpp"
 #include "risiko_ticker.hpp"
 #include "rules.hpp"
+#include "save.hpp"
 #include "worldmap.hpp"
 
 #include <cstdio>
 #include <memory>
 #include <vector>
+#include <sstream>
 
 using namespace dtvr;
 
@@ -56,6 +58,23 @@ static std::unique_ptr<Game> gameWithCard(const Board& b, const std::vector<Town
             if (g->deck().typeOfSlot(g->hand(player)[size_t(s)]) == type) { slot = s; return g; }
     }
     return nullptr;
+}
+
+// Sets the flags of player 0 through the save, as the game would have them.
+static bool setFlags0(Game& g, int flags) {
+    std::istringstream in(SaveCodec::encode(g));
+    std::string out, line;
+    while (std::getline(in, line)) {
+        if (line.rfind("player 0 ", 0) == 0) {
+            std::istringstream p(line.substr(9));
+            int status = 0, old = 0, field = 0;
+            p >> status >> old >> field;
+            line = "player 0 " + std::to_string(status) + ' ' + std::to_string(flags) + ' ' + std::to_string(field);
+        }
+        out += line + "\n";
+    }
+    std::string error;
+    return SaveCodec::decode(g, out, error);
 }
 
 int main() {
@@ -344,6 +363,20 @@ int main() {
         CHECK(g->playCard(slot) && g->currentPlayer() == 1);
     } else CHECK(false);
 
+    // Blocked cards (Blockieren, bit 0x08): only seg2:0B08 tests the bit, called from the
+    // turn menu's Karte einsetzen (seg4:0934). The town dialog's Karte opens the card window
+    // directly (seg1:54C1 -> seg3:0887(1)) and the dispatch seg3:0E11 does not test it: a
+    // property card still plays there, without text 1020 and without its random draw.
+    if (auto g = gameWithCard(board, towns, 2, 0, 2, slot)) {
+        CHECK(setFlags0(*g, kFlagCardsBlocked));
+        driveRight(*g);
+        CHECK(g->phase() == Game::Phase::Arrived && g->townAt(g->playerField(0)) >= 2);
+        g->takeNotices();
+        const uint32_t before = g->sessionRandom().state();
+        CHECK(g->playCard(slot) && g->propertyMode() == 3);
+        CHECK(g->takeNotices().empty() && g->sessionRandom().state() == before);
+        CHECK(!g->openCardWindow()); // the turn menu's path still refuses (text 1020)
+    } else CHECK(false);
     // Kaufen (2): only from the town dialog; buys for 75 %, one mode at a time,
     // reset when the turn ends.
     if (auto g = gameWithCard(board, towns, 2, 0, 2, slot)) {

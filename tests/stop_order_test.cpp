@@ -251,6 +251,28 @@ int main() {
             CHECK(g.turnSerial() == turn || g.currentPlayer() == 1);
         }
         CHECK(stops > 0);
+        // A computer at the destination (seg2:1438 ff.): the announcement (seg7:372F) and
+        // Dr. Drago's placement come while it is still the current player, before nextPlayer.
+        int announced = 0;
+        for (uint16_t seed = 1; seed <= 12 && announced < 3; ++seed) {
+            Game g(b, towns, std::array<uint8_t, kPlayerSlots>{2, 2, 0, 0, 0, 0, 0, 0}, 50, seed);
+            g.setRandomEvents(false);
+            for (int turn = 0; turn < 60 && g.phase() != Game::Phase::GameOver; ++turn) {
+                const int serial = g.turnSerial();
+                const int player = g.currentPlayer();
+                for (int guard = 0; guard < 2000 && g.turnSerial() == serial; ++guard) {
+                    const int before = g.announceSerial();
+                    if (g.hasNotices()) { g.takeNotices(); continue; } // the window shows them first
+                    if (!g.computerAdvance() && !g.computerTurnRunning()) g.runComputerTurn();
+                    if (g.announceSerial() != before) {
+                        ++announced;
+                        CHECK(g.turnSerial() == serial && g.currentPlayer() == player);
+                        CHECK(g.phase() == Game::Phase::Arrived && g.computerTurnRunning());
+                    }
+                }
+            }
+        }
+        CHECK(announced > 0);
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
