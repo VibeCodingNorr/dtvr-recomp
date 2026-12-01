@@ -21,7 +21,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 3; // 2: the lobby messages (B3), 3: Pending (B4)
+constexpr uint16_t kProtocolVersion = 4; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues (B4b)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -38,6 +38,8 @@ enum class MessageType : uint8_t {
     JoinResult = 9,
     Lobby = 10,
     Pending = 11,
+    Mirror = 12,
+    Cues = 13,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -93,10 +95,24 @@ struct PendingMessage {
     uint64_t pending = 0;
     ClockKind kind = ClockKind::FinishSpin;
 };
+// The recipient's mirror of the host's game (SnapshotCodec::encodeFor): what its game
+// window shows. The text is checked when the client applies it (SnapshotCodec::decode).
+struct MirrorMessage {
+    uint64_t revision = 0;
+    std::string text; // printable ASCII lines
+};
+// The sounds, card films and music cues the host's game made since the last message
+// (public, like the card films of the hotseat game: user decision 2026-12-01).
+struct CuesMessage {
+    std::vector<SoundCue> sounds;
+    std::vector<FilmCue> films; // `sound` from filmSound(film) when decoded
+    std::vector<std::string> music;
+};
+constexpr size_t kMaxCues = 256;
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
-                             LobbyMessage, PendingMessage>;
+                             LobbyMessage, PendingMessage, MirrorMessage, CuesMessage>;
 
 class ProtocolCodec {
 public:

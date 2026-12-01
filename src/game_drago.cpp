@@ -186,7 +186,7 @@ void Game::playHauAb() {
         ++dragoHandOvers_; // the map drives him along the route to the target
         dragoHandOverNotice_ = nextNotice_; // seg2:B55E waits before nextPlayer (seg3:3F39)
         drago_.holder = target;
-        music_.push_back("f3"); // seg2:B53B (Hau ab), no new random draw
+        musicCue("f3"); // seg2:B53B (Hau ab), no new random draw
         messages_.push_back("Dr. Drago muss zu Spieler " + std::to_string(target + 1));
     } else {
         messages_.push_back("Hau ab: Dr. Drago ist nicht bei Spieler " + std::to_string(current_ + 1));

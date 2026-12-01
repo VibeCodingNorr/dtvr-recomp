@@ -471,6 +471,27 @@ PublicState). At the end each client's state is byte-identical to the host's Pub
 for its slot at the same revision. A fourth game loses a client: the game pauses until
 the host hands the slot over, and finishes. It runs clean under TSan.
 
+### Stand B4b1 (2026-12-01): the client's mirror and the cues
+
+The client's game window reads a `Game` everywhere (the game screen, the dialogs, the
+computers' replays), not a TableState. So the host sends each client, besides its
+PublicState, a mirror of its game (`Mirror`, protocol version 4): the snapshot of a copy
+with everything the slot may not know replaced (`SnapshotCodec::encodeFor`) — the
+generator reset, the deck reduced to one card of each type left (the shop's offer) at
+shuffled positions with the rest taken (neither the next card nor the deck's content, and
+with it the other hands, can be read), other hands as placeholders of their size, no
+undo text, no viewer log, no countdowns, the obstacle question only for the acting
+player and only the slot's own investments. `PublicState(mirror, slot)` equals
+`PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
+cues its window has not taken yet, and gets the host's messages (`Notices`) and the
+sounds, card films and music cues (`Cues`, public like the card films of the hotseat
+game) into the mirror's queues with their sequence numbers (`Game::setCueTaps` collects
+them on the host as the game makes them). The client never simulates: its mirror only
+changes by the host's snapshots. `tests/net_session_test.cpp` checks after complete games
+that each mirror shows the slot's PublicState, the own hand, placeholders for the others,
+a deck of the offer's size and another generator, and that messages and sounds arrived;
+`tests/protocol_test.cpp` covers Pending, Mirror and Cues.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

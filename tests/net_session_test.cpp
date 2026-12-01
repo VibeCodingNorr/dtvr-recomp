@@ -108,6 +108,8 @@ struct Player { // a network player: his transport, session and his last unanswe
     int slot = -1;
     uint64_t waiting = 0;
     std::minstd_rand r;
+    std::unique_ptr<Game> mirror; // what his window shows (stage B4b)
+    int notices = 0, sounds = 0;
 };
 
 // Plays a game; `dropAt`: the iteration at which the second client leaves (-1 never).
@@ -154,8 +156,11 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         }
     }
     for (const auto& [peer, slot] : seats) CHECK(au.assignRemote(slot, peer));
-    for (size_t k = 0; k < 2; ++k)
+    for (size_t k = 0; k < 2; ++k) {
         players[k].session = std::make_unique<NetClientSession>(*players[k].net, seats[k].first, seats[k].second, board, towns);
+        players[k].mirror = std::make_unique<Game>(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 1, 1);
+        players[k].session->setMirror(players[k].mirror.get());
+    }
     NetHostSession host(*hostNet, au, clock, g, board, towns, seats);
     std::minstd_rand hostR(seed);
     bool paused = false, handed = false;
@@ -196,7 +201,10 @@ void playGame(uint16_t seed, int dropAt, int stages) {
             if (!p.session) continue;
             p.session->update();
             for (const PendingMessage& pm : p.session->takePending()) p.session->presentationDone(pm.pending);
-            p.session->takeNotices();
+            p.notices += int(p.mirror->takeNotices().size()); // the window's part
+            p.sounds += int(p.mirror->takeSounds().size());
+            p.mirror->takeFilms();
+            p.mirror->takeMusic();
             const PublicState* s = p.session->state();
             if (!s || (p.waiting && !p.session->result(p.waiting))) continue;
             if (s->currentPlayer() != p.slot && s->phase() != GamePhase::Statement) continue;
@@ -220,6 +228,16 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         if (!p.session) continue;
         CHECK(p.session->state() && p.session->revision() == au.revision());
         if (p.session->state()) CHECK(stateBytes(*p.session->state()) == stateBytes(PublicState(g, p.slot)));
+        // The mirror shows what the slot may see and nothing more.
+        CHECK(p.session->mirrorRevision() == au.revision());
+        CHECK(stateBytes(PublicState(*p.mirror, p.slot)) == stateBytes(PublicState(g, p.slot)));
+        CHECK(p.mirror->hand(p.slot) == g.hand(p.slot));
+        for (int q = 0; q < kPlayerSlots; ++q)
+            if (q != p.slot)
+                for (uint8_t c : p.mirror->hand(q)) CHECK(c == Deck::kTaken || c == 0);
+        CHECK(p.mirror->deck().remaining() == int(g.shopOffers().size()));
+        CHECK(p.mirror->sessionRandom().state() != g.sessionRandom().state() || g.sessionRandom().state() == 1);
+        CHECK(p.notices > 0 && p.sounds > 0);
     }
 }
 

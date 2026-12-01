@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "net_session.hpp"
 
+#include <algorithm>
+
 namespace dtvr {
 
 NetHostSession::NetHostSession(NetTransport& net, Authority& authority, HostClock& clock, Game& game,
@@ -9,9 +11,15 @@ NetHostSession::NetHostSession(NetTransport& net, Authority& authority, HostCloc
     : net_(net), authority_(authority), clock_(clock), game_(game), board_(board), towns_(towns),
       seats_(std::move(seats)) {
     game_.setNoticeTap([this](const Notice& n) { collected_.push_back(n); });
+    game_.setCueTaps([this](const SoundCue& s) { cues_.sounds.push_back(s); },
+                     [this](const FilmCue& f) { cues_.films.push_back(f); },
+                     [this](const std::string& m) { cues_.music.push_back(m); });
 }
 
-NetHostSession::~NetHostSession() { game_.setNoticeTap({}); }
+NetHostSession::~NetHostSession() {
+    game_.setNoticeTap({});
+    game_.setCueTaps({}, {}, {});
+}
 
 int NetHostSession::slotOf(int peer) const {
     for (const auto& [p, slot] : seats_)
@@ -72,7 +80,8 @@ void NetHostSession::announcePending() {
 }
 
 void NetHostSession::publish() {
-    if (published_ == authority_.revision() && collected_.empty()) return;
+    const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
+    if (published_ == authority_.revision() && collected_.empty() && !cues) return;
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);
     for (const auto& [peer, slot] : seats_) {
@@ -81,14 +90,27 @@ void NetHostSession::publish() {
         s.revision = authority_.revision();
         s.state.emplace(game_, slot);
         send(peer, s);
+        send(peer, MirrorMessage{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)});
         std::vector<Notice> mine = noticesFor(collected_, slot, acting);
         while (!mine.empty()) { // in frames of at most kMaxNotices
             const size_t n = std::min(mine.size(), kMaxNotices);
             send(peer, NoticesMessage{std::vector<Notice>(mine.begin(), mine.begin() + long(n))});
             mine.erase(mine.begin(), mine.begin() + long(n));
         }
+        if (cues) { // in parts of at most kMaxCues each
+            CuesMessage part;
+            for (size_t i = 0; i < cues_.sounds.size(); i += kMaxCues) {
+                part.sounds.assign(cues_.sounds.begin() + long(i), cues_.sounds.begin() + long(std::min(cues_.sounds.size(), i + kMaxCues)));
+                send(peer, part);
+            }
+            part.sounds.clear();
+            part.films.assign(cues_.films.begin(), cues_.films.begin() + long(std::min(cues_.films.size(), kMaxCues)));
+            part.music.assign(cues_.music.begin(), cues_.music.begin() + long(std::min(cues_.music.size(), kMaxCues)));
+            if (!part.films.empty() || !part.music.empty()) send(peer, part);
+        }
     }
     collected_.clear();
+    cues_ = CuesMessage{};
 }
 
 bool NetHostSession::giveToComputer(int slot) {
@@ -133,8 +155,26 @@ void NetClientSession::update() {
             revision_ = s->revision;
             state_.reset();
             state_.emplace(std::move(*s->state));
+        } else if (auto* mm = std::get_if<MirrorMessage>(&m)) {
+            std::string why;
+            if (mirror_ && !SnapshotCodec::applyMirror(*mirror_, mm->text, why)) {
+                lost_ = true; // a mirror the client cannot take: the host is not to be followed
+                reason_ = why;
+                net_.disconnect(0);
+            } else {
+                mirrorRevision_ = mm->revision;
+            }
         } else if (auto* n = std::get_if<NoticesMessage>(&m)) {
-            for (Notice& x : n->notices) notices_.push_back(std::move(x));
+            for (Notice& x : n->notices) {
+                if (mirror_) SnapshotCodec::injectNotice(*mirror_, std::move(x));
+                else notices_.push_back(std::move(x));
+            }
+        } else if (auto* c = std::get_if<CuesMessage>(&m)) {
+            if (mirror_) {
+                for (const SoundCue& s : c->sounds) SnapshotCodec::injectSound(*mirror_, s);
+                for (const FilmCue& f : c->films) SnapshotCodec::injectFilm(*mirror_, f);
+                for (const std::string& x : c->music) SnapshotCodec::injectMusic(*mirror_, x);
+            }
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());

@@ -11,6 +11,7 @@
 #include "host_clock.hpp"
 #include "net_transport.hpp"
 #include "protocol.hpp"
+#include "snapshot.hpp"
 
 #include <map>
 #include <memory>
@@ -54,6 +55,8 @@ private:
     const std::vector<Town>& towns_;
     std::vector<std::pair<int, int>> seats_;
     std::vector<Notice> collected_;
+    CuesMessage cues_; // sounds, films and music cues since the last publish
+    uint32_t shuffle_ = 0x9E3779B9u; // the mirrors' deck positions (not the game's generator)
     std::set<uint64_t> announced_;
     std::set<int> lost_;
     uint64_t published_ = ~0ull;
@@ -64,6 +67,10 @@ private:
 class NetClientSession {
 public:
     NetClientSession(NetTransport& net, int peer, int slot, const Board& board, const std::vector<Town>& towns);
+    // The game the client's window shows (stage B4b): it takes the host's Mirror messages
+    // and gets the messages and cues in its queues; without one they are kept here.
+    void setMirror(Game* mirror) { mirror_ = mirror; }
+    uint64_t mirrorRevision() const { return mirrorRevision_; }
 
     void update();
     bool lost() const { return lost_; }
@@ -89,6 +96,8 @@ private:
     std::map<uint64_t, CommandResult> results_;
     std::vector<Notice> notices_;
     std::vector<PendingMessage> pending_;
+    Game* mirror_ = nullptr;
+    uint64_t mirrorRevision_ = 0;
     bool lost_ = false;
     std::string reason_;
 };

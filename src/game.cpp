@@ -478,7 +478,7 @@ void Game::returnEffects() {
         steerSaved_ = 0;
     }
     if (computerControls() && !demoEnd_)
-        sounds_.push_back({-1, 0, 0, nextNotice_, passWaitPasses(1000) * 20});
+        soundCue({-1, 0, 0, nextNotice_, passWaitPasses(1000) * 20});
 }
 
 void Game::arrive() {
@@ -874,7 +874,7 @@ void Game::beginTurn(int player) {
     aiRoutePlanned_ = false;
     compactHand(hands_[size_t(player)]); // seg2:0473 -> seg2:3CF1
     if (dragoTurnStart(drago_, player, calendar_.year, rng_)) { // seg2:049F -> seg2:B3A4
-        music_.push_back("f" + std::to_string(drago_.form + 1)); // seg2:B3F6/B429/B442
+        musicCue("f" + std::to_string(drago_.form + 1)); // seg2:B3F6/B429/B442
         // seg2:9804 -> 454E: the search for his start field draws random(3) (seg2:459C);
         // the form always differs, so it is always drawn.
         dragoStartSide_ = rng_.random(3);
