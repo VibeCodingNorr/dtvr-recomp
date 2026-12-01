@@ -52,6 +52,15 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     if (SDL_RenderSetLogicalSize(renderer.get(), layout.width, layout.height) != 0
         || SDL_RenderSetIntegerScale(renderer.get(), displaySettings.integerScale && layout.extra() == 0 ? SDL_TRUE : SDL_FALSE) != 0)
         throw std::runtime_error(SDL_GetError());
+    std::vector<uint8_t> language;    // the language file; also holds the texts and menu resources
+    if (const fs::path file = findCaseInsensitive(root, languageLibraryPath(languageLetter)); !file.empty()) language = readFile(file);
+    // seg5:006E -> 2C33: the game palette DS:A130 from `PAL`, before the logo (seg5:0151) and
+    // every other picture (sdl_assets.hpp, setGamePalette).
+    if (!language.empty()) {
+        std::vector<SDL_Color> colours;
+        for (const NeRgb& c : readNePalette(language)) colours.push_back(SDL_Color{c.r, c.g, c.b, 255});
+        setGamePalette(std::move(colours));
+    }
     BusyCursor busyCursor; // seg5:001B: the busy cursor until seg5:0207 (GameWindow::start)
     // seg5:0151 -> seg6:0A4D("BB.bmp", 0): the Blue Byte logo over the canvas while the
     // rest loads (language file, art, sounds, the intro's files).
@@ -60,8 +69,6 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     ControllerInput controller; // joystick 1 of the original (seg2:8A30), any SDL game controller
     controller.setMap(displaySettings.pad); // the Steuerung page's remapping (updatePad keeps it current)
     std::map<int, std::string> texts; // language file (texts in UTF-8)
-    std::vector<uint8_t> language;    // also holds the menu resources
-    if (const fs::path file = findCaseInsensitive(root, languageLibraryPath(languageLetter)); !file.empty()) language = readFile(file);
     if (!language.empty())
         for (const auto& [id, raw] : readNeStrings(language)) texts.emplace(id, ansiToUtf8(raw));
     // seg5:1BCF: LoadString(language library, 10) is the main window's title in CreateWindow

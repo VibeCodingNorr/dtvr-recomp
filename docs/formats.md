@@ -4694,7 +4694,75 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Rebuilt** in `src/flc.cpp` (decoder for chunks 4, 7, 11, 12, 13, 15, 16; tested
   with a synthetic film and malformed data; all four original films decode),
   `src/film_view.cpp` and `Game::takeFilms`; films queue, play modally and swallow
-  input. The films are read at run time from the installation, not converted.
+  input. Round pal-palette: rally.exe skips the films' colour chunks (seg7:5699 / 56B3),
+  so `FilmView` draws them with the game palette ("The game palette"). The films are read at run time from the installation, not converted.
+
+### The game palette (round pal-palette)
+
+- **One palette for every picture.** seg5:2C33 (called at seg5:006E, before the logo
+  seg5:0151 and the intro seg5:0188) finds the resource `PAL` of type `PALETTE` (DS:1420 /
+  1418, FindResource seg5:2C6B) in the language file and copies its 256 RGB triples
+  (from offset 0) into a LOGPALETTE (seg5:2CC8–2D18, peFlags 1 = PC_RESERVED, entries 0
+  and 255 with flags 0 at 2D36 / 2D2E), the palettes DS:A130 and DS:9CD2 (CreatePalette
+  2E08 / 2E26), and into the colour table DS:A2D4 of the BITMAPINFO header DS:A2AC
+  (biSize 0x28, 1 plane, 8 bits, 256 colours used and important, seg5:2D3A–2DEF) with
+  which the WinG DIBs are made. The 140 SelectPalette calls select DS:A130 or DS:9CD2
+  or put back the palette they replaced, apart from seg5:2B00–2C32, which realizes an
+  all-black palette (flags 4, PC_NOCOLLAPSE, the third CreatePalette at 2BC6) on the
+  desktop DC once to clear the system palette; every picture is drawn by copying its raw pixels into a
+  WinG DIB (seg2:913A, seg6:0938) blitted with WinGBitBlt / WinGStretchBlt; GDI BitBlt
+  occurs only three times (seg1:1AC6 / 1B76, seg6:303A, DDB copies), and there is no
+  StretchDIBits / SetDIBitsToDevice. The only colour table writes are
+  WinGSetDIBColorTable for the cycled 0x90–0x99 (seg1:1822, seg2:6C70 / 7356, seg6:4495)
+  and the fades of seg5 (SetPaletteEntries). So no BMP's own colour table reaches the
+  screen: every pixel shows `PAL` (or the DAC writes of 0x33–0x38 / 0x90–0x99 above).
+- **Films:** the FLIC decoder's chunk switch (seg7:5725, table 5737) skips COLOR_256 (4,
+  → 5699) and COLOR_64 (11, → 56B3) and decodes only DELTA_FLC (5926), LC (5B85), BLACK
+  (5CE3), BYTE_RUN (5D65) and COPY (5E76); the FLIC window realizes DS:A130 (seg7:603E /
+  6509 / 65C3). The films' own palettes are not used.
+- **Entries 0 and 255 / static colours:** seg5:2EC8(hwnd, active), called on activation
+  (seg4:0CFE / 0D39), switches an 8-bit display (DS:A128 = 8) with SYSPAL_STATIC to
+  SYSPAL_NOSTATIC (SetSystemPaletteUse 2, seg5:2F43; system colours saved at 2F24 and set
+  to black / white, 2F57) and realizes DS:A130 again; deactivated it restores
+  SYSPAL_STATIC (2F8C). With NOSTATIC Windows keeps only entry 0 black and 255 white,
+  which are exactly `PAL` 0 (0, 0, 0) and 255 (0xFF, 0xFF, 0xFF): all 256 entries show as
+  in `PAL` while the game is active. (The display depth DS:A128 and other depths are not
+  traced further.)
+- **Where `PAL` differs** from the pictures' tables (German installation): the 568
+  8-bit BMPs carry three variants of the 18 entries below (477 files the common one, 90
+  another, 1 SBB part), the films' colour chunks the common one; `PAL` differs in all
+  three. The common variant against `PAL` (RGB hex):
+
+  | Entry | `PAL` | Files | Entry | `PAL` | Files |
+  | --- | --- | --- | --- | --- | --- |
+  | 16 | 000767 | 000067 | 155 | 07134B | 070F4B |
+  | 17 | 000063 | 00005F | 156 | 070F53 | 070F4B |
+  | 118 | D7C37F | CFC77B | 157 | 0B134B | 07134B |
+  | 145 | 00075F | 00005F | 158 | 071347 | 07134B |
+  | 146 | 000F63 | 00075F | 159 | 071B4B | 07174F |
+  | 147 | 071763 | 000F63 | 161 | 071753 | 07174F |
+  | 148 | 000067 | 071763 | 162 | 070B4B | 070F4B |
+  | 152 | 001363 | 000F63 | 208 | 37371F | 33331F |
+  | 153 | 00005B | 00005F | 254 | 637BF3 | 617AF2 |
+
+- **Pictures with pixels in these entries** (all pixels, all frames):
+
+  | Kind | Files with such pixels | Examples (entry: pixels) |
+  | --- | --- | --- |
+  | BMPs | 391 of 568 8-bit files: `bmp/<n>` (49 / 48 / 47), `butt/d` (46), `butt/views` (39), `butt/<n>` (32 / 30 / 28), 64 of the 72 SBB map parts (16 in each of `map/0–3`) | `butt/sieg.bmp` 16: 9, 17: 374, 254: 249; `fuss.bmp`, `prof.bmp`; `club_map.bmp`, `bil_leer.bmp` 17: 5 |
+  | Logo | `butt/<n>/bb.bmp` | 16, 17, 254 (see "Loading logo") |
+  | SBS | 48 of the sets: `<n>_assort`, `buy`, `f_bike` / `f_blimp` / `f_car`, `i` / `j` / `u`, `nessie` (146–148: 4835), `raub`, `regen`, `risiko` (17: 372, 254: 282), `slot` / `slot0`, `butt/d/bcards`, the intro's `bild`, `fate`, `fate_hut`, `leute1`, `leute2`, `paar2`, BILANZ's `bilanz`, SIEG's `hutman`, `i_winner`, `kapelle` (17: 10036), `konfetti`, `many-l` / `-r`, `u_winner`, ZIEL's `ballon`, `car_usa`, `duo`, `ezielcar`, `floete`, `frau`, `genie`, `happy`, `izielcar`, `jazz`, `jzielcar`, `lampe`, `paar`, `pauke`, `tuba`, `uzielcar`, `winken` | `f_blimp` 16: 1186 |
+  | Films | `karte1` (254: 740335), `karte2` (16: 27473, 17: 133899), `karte4`; `karte3` none | |
+  | `club.bmp`, `clubfoto.bmp` | none | |
+
+- **Rebuilt:** `readNePalette` (src/ne_strings.cpp, tests/ne_strings_test.cpp) reads
+  `PAL`; the game window installs it once before the logo (`setGamePalette`,
+  src/sdl_assets.hpp, src/game_window.cpp), and `loadBmp` gives every 8-bit picture these
+  256 colours, so every window, sprite set (their textures take a picture's palette),
+  the map tiles, the logo and the intro follow it; `FilmView` draws the frames with it
+  instead of the films' colour chunks (tests/game_palette_test.cpp). Without a `PAL`
+  resource (or in the viewer and tests) the files' tables stay. The DAC overlays
+  (0x33–0x38, 0x90–0x99) are unchanged on top of it.
 
 ### Colour cycling (round 82)
 
@@ -4767,7 +4835,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   writer. The intro's WM_PAINT selects and realizes the game palette DS:A130 (seg7:2366 /
   2379; created from `PAL` at seg5:006E → 2C33, before the intro), so the DAC holds
   `PAL`. `PAL` and club.bmp's colour table differ in the same 18 entries as bb.bmp's
-  (16, 17, 118, 145–148, 152, 153, 155–159, 161, 162, 208, 254), and neither club.bmp nor
+  (16, 17, 118, 145–148, 152, 153, 155–159, 161, 162, 208, 254; "The game palette"),
+  and neither club.bmp nor
   clubfoto.bmp has a pixel of these (German installation, all 480 × 360 pixels). So
   club.bmp always shows its file's colours, as the rebuild does (it also plays the
   intro only before the first title, `GameWindow`); the earlier note that a replay from
@@ -4780,7 +4849,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   builds its palette from `PAL` (`readNePalette`, src/ne_strings.cpp: FindResource
   "PAL" / "PALETTE" at seg5:2C6B, triple i → entry i at 2CC8–2D18;
   tests/ne_strings_test.cpp), keeping club.bmp's table only when the language file
-  has none; the fades start from the same entries. *Two more callers of seg5:3C56* (round
+  has none; the fades start from the same entries. Since round pal-palette this comes
+  from the central game palette ("The game palette"). *Two more callers of seg5:3C56* (round
   scene-palette-2): PLAYER (CreateWindow class DS:1DD4 at seg1:03CB → DS:A7B4; 0 at
   seg1:03E4, 1 at 0467) and TITEL (class DS:17EF at seg8:0413 → DS:17DC; 0 at seg8:0426,
   1 at 047C) stop the cycle too. In the rebuild the map is not drawn behind the title or
@@ -5108,6 +5178,8 @@ a recomp element and now reads the pad itself:
   the row padding bytes of the 175-wide `butt/6` file are 162, not pixels), by at
   most 7, 4 and 2 per channel (e.g. 254: (0x61, 0x7A, 0xF2) in the bitmap, (0x63,
   0x7B, 0xF3) in `PAL`); `bk.bmp` differs from `PAL` in the same 18 entries.
+- **Round pal-palette:** the logo's pixels in 16, 17 and 254 now show `PAL`'s colours
+  (the game palette is installed before the logo, "The game palette").
 - **Rebuilt** in `src/logo_view.cpp` (tested in `tests/logo_view_test.cpp`):
   runGameWindow presents bk.bmp with the centred logo right after the renderer exists,
   then loads the language file, the art, the audio and (in start) the intro's files;
