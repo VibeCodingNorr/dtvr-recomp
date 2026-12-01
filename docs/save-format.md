@@ -178,7 +178,10 @@ runs behind the logo, the intro and the title (it was written while the intro
 played until round autosave-startup, which made a fresh, never-played game the newest
 save and "Spiel fortsetzen" loaded it instead of the user's own), none from a
 menu-only start or the demo, and none for the first turn of a started or loaded
-game; then one at each player change to a human.
+game; then one at each player change to a human. No autosave is written when the game
+is quit (rally.exe writes none either): by user decision the state of the last turn
+start is enough, so quitting in the middle of a turn continues from that turn's start
+(or from a slot saved later, see "Continue").
 
 Save directories (round E3, `saveDirectory` in src/save_slots.cpp), below
 `$XDG_DATA_HOME/dtvr-recomp` (default `~/.local/share/dtvr-recomp`):
