@@ -75,6 +75,7 @@ struct SDL_PointLike { int x = -1, y = -1; }; // a map cell, without SDL
 
 class Game {
     friend class SaveCodec; // src/save.cpp reads and restores the complete state
+    friend class SnapshotCodec; // src/snapshot.cpp: the host's exact copy of every phase
 public:
     // Balance (round 144): the year balance's show is running inside the player change;
     // Statement (round R1): the monthly statement STAT is open. Neither is saved (rally.exe's

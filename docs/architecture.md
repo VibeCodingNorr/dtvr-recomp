@@ -287,6 +287,37 @@ from it. The window proposes each clock step where it called it before; `advance
   proposed only when due and counts. A waiting computer stage per frame therefore no
   longer moves the revision.
 
+### Stand A4 (2026-12-01): snapshot and log
+
+`SnapshotCodec` (`src/snapshot.hpp`, no SDL) is the host's exact copy of a game in every
+phase, separate from a save: the save's records with the generator restored (not the
+loader's path, `Game::resumeLoaded`, which draws again like rally.exe) plus every field a
+save leaves out — the Balance and Statement phases with the suspended player change and
+the show's entries, a pending spin and its undo text, the obstacle question, a stop at a
+barrier, the last field's decision and Flugzeug's Return, a computer's turn between
+stages and its card, town, shop and sale plans, the TimeOut timer, the Risiko window's
+flags, the stop's follow-ups, the flow switches, the session rules, the driver names and
+the presentation counters. Left out: the presentation queues (notices, sounds, films,
+music, the viewer log), which the host hands out as they are produced, and the barrier
+links (built from the installation's map). Values are bounded when read; a refused
+snapshot leaves the game unchanged. Saves are unchanged, so `kSaveFormat` and
+`kRulesRevision` stay.
+
+`Authority::snapshot` / `restore` add the session, revision, clock event count and slot
+table; restoring starts with empty duplicate-id windows and log. With `setLogging(true)`
+the authority keeps a log of what changed the game: accepted commands (as applied, a
+remote sender's view values replaced), clock steps that changed it and session rule
+changes, each with its revision; `Authority::replay` makes an entry's call.
+`tests/snapshot_test.cpp` plays four games (a hotseat with a computer, a computer game;
+slot window, Return arrival, STAT and year balance windows on; about 13,700 log entries;
+phases Roll, Move, Arrived, Balance and Statement reached): a snapshot round trip after
+every logged step, the log replayed from the first snapshot with the state hash
+(FNV-1a of the snapshot) after every host step, 134 snapshots restored at sampled
+revisions and played on to the same final hash, and every refused command (about 2,500,
+including random kinds and arguments) leaving hash and revision unchanged. Multiplayer
+saves (delivery step 4) can store this snapshot with the log; their file format is not
+defined yet.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

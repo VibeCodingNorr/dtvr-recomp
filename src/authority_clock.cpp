@@ -69,8 +69,11 @@ ClockEvent Authority::clock(const ClockStep& step) {
     e.id = ++clockEvents_;
     e.revision = unchanged ? revision_ : ++revision_;
     e.changed = !unchanged;
+    if (e.changed) record(LogEntry{LogEntry::Type::Clock, Command{}, step, RuleKind::MapCanvas, 0, revision_});
     return e;
 }
+
+int Authority::invokeClock(Game& game, const ClockStep& step) { return clockCall(game, step); }
 
 void Authority::readRules() {
     rules_.mapCanvas = game_.mapCanvas();
@@ -80,35 +83,34 @@ void Authority::readRules() {
     rules_.colorcycle = game_.colorcycle();
 }
 
-bool Authority::setMapCanvas(int width) {
-    if (!game_.setMapCanvas(width)) return false;
-    if (rules_.mapCanvas != width) ++revision_;
-    rules_.mapCanvas = width;
+bool Authority::applyRule(Game& g, RuleKind kind, int value) {
+    switch (kind) {
+    case RuleKind::MapCanvas: return g.setMapCanvas(value);
+    case RuleKind::TimeLimit: g.setTimeLimit(value != 0); return true;
+    case RuleKind::ComputerExtraCards: g.setComputerExtraCards(value != 0); return true;
+    case RuleKind::RandomEvents: g.setRandomEvents(value != 0); return true;
+    case RuleKind::Colorcycle: g.setColorcycle(value != 0); return true; // also seg5:186A(DS:A100, 0)
+    }
+    return false;
+}
+
+bool Authority::setRule(RuleKind kind, int value) {
+    int old = 0;
+    switch (kind) {
+    case RuleKind::MapCanvas: old = rules_.mapCanvas; break;
+    case RuleKind::TimeLimit: old = rules_.timeLimit; break;
+    case RuleKind::ComputerExtraCards: old = rules_.computerExtraCards; break;
+    case RuleKind::RandomEvents: old = rules_.randomEvents; break;
+    case RuleKind::Colorcycle: old = rules_.colorcycle; break;
+    }
+    if (!applyRule(game_, kind, value)) return false;
+    readRules();
+    // Colorcycle is an event even unchanged: seg5:186A runs again at OPTION's close.
+    if (old != value || kind == RuleKind::Colorcycle) {
+        ++revision_;
+        record(LogEntry{LogEntry::Type::Rule, Command{}, ClockStep{}, kind, value, revision_});
+    }
     return true;
-}
-
-void Authority::setTimeLimit(bool on) {
-    game_.setTimeLimit(on);
-    if (rules_.timeLimit != on) ++revision_;
-    rules_.timeLimit = on;
-}
-
-void Authority::setComputerExtraCards(bool on) {
-    game_.setComputerExtraCards(on);
-    if (rules_.computerExtraCards != on) ++revision_;
-    rules_.computerExtraCards = on;
-}
-
-void Authority::setRandomEvents(bool on) {
-    game_.setRandomEvents(on);
-    if (rules_.randomEvents != on) ++revision_;
-    rules_.randomEvents = on;
-}
-
-void Authority::setColorcycle(bool on) {
-    game_.setColorcycle(on); // also seg5:186A(DS:A100, 0): DS:A100 anew (game_events.cpp)
-    ++revision_;
-    rules_.colorcycle = on;
 }
 
 } // namespace dtvr

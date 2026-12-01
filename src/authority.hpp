@@ -21,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <utility>
+#include <vector>
 
 namespace dtvr {
 
@@ -57,6 +58,20 @@ struct CommandResult {
     // return false (a stop at a barrier, the blocked cards' text, a forced sale opening).
     bool ruleResult = false;
     bool duplicate = false; // repeated id: the fields above are the first answer's
+};
+
+// A session rule input (Authority::setRule).
+enum class RuleKind : uint8_t { MapCanvas, TimeLimit, ComputerExtraCards, RandomEvents, Colorcycle };
+
+// One entry of the authority's log (stage A4): what changed the game, in order. Replaying
+// the entries on the snapshot taken before them gives the same game.
+struct LogEntry {
+    enum class Type : uint8_t { Command, Clock, Rule } type = Type::Command;
+    Command command;        // Command: as applied (a remote sender's view values replaced)
+    ClockStep step;         // Clock: a step that changed the game
+    RuleKind rule = RuleKind::MapCanvas; // Rule
+    int value = 0;
+    uint64_t revision = 0;  // the revision it produced
 };
 
 // A host event of the clock (stage A3a).
@@ -104,11 +119,25 @@ public:
     // Session rules (authority_clock.cpp). Each setter makes the Game setter's call; a
     // changed record raises the revision. setColorcycle always does (seg5:186A runs again).
     const SessionRules& rules() const { return rules_; }
-    bool setMapCanvas(int width);
-    void setTimeLimit(bool on);
-    void setComputerExtraCards(bool on);
-    void setRandomEvents(bool on);
-    void setColorcycle(bool on);
+    bool setRule(RuleKind kind, int value);
+    bool setMapCanvas(int width) { return setRule(RuleKind::MapCanvas, width); }
+    void setTimeLimit(bool on) { setRule(RuleKind::TimeLimit, on); }
+    void setComputerExtraCards(bool on) { setRule(RuleKind::ComputerExtraCards, on); }
+    void setRandomEvents(bool on) { setRule(RuleKind::RandomEvents, on); }
+    void setColorcycle(bool on) { setRule(RuleKind::Colorcycle, on); }
+
+    // The log of accepted commands, changing clock steps and rule changes (stage A4,
+    // authority_log.cpp). Off by default; a host that keeps a session record turns it on.
+    void setLogging(bool on) { logging_ = on; }
+    const std::vector<LogEntry>& log() const { return log_; }
+    void clearLog() { log_.clear(); }
+    // An entry's Game call, without checks (the replay of a log).
+    static bool replay(Game& game, const LogEntry& entry);
+    // The authority's state: session, revision, clock events, slot table and the game's
+    // snapshot (src/snapshot.hpp). restore() takes it back on a game built on the same
+    // board; the duplicate-id windows and the log start empty.
+    std::string snapshot() const;
+    bool restore(const std::string& text, std::string& error);
     // The record from the game (after a new game or a load, which carry their own values).
     void readRules();
 
@@ -140,6 +169,8 @@ public:
     // The Game call of a command, without any check: the window's call. Used by submit and
     // by the clock's ComputerCall (a window's call for a computer, LocalInput).
     static bool invoke(Game& game, const Command& command);
+    static int invokeClock(Game& game, const ClockStep& step);
+    static bool applyRule(Game& game, RuleKind kind, int value);
 
     // Ids per client increase; the answers of the last kRememberedIds are kept for repeats.
     static constexpr size_t kRememberedIds = 64;
@@ -152,6 +183,9 @@ private:
     Rejection senderCheck(const Command& command) const;
     void afterAccepted(const Command& command);
     void remember(ClientLog& log, uint64_t id, const CommandResult& result);
+    void record(const LogEntry& entry) {
+        if (logging_) log_.push_back(entry);
+    }
 
     Game& game_;
     uint32_t session_;
@@ -159,6 +193,8 @@ private:
     uint64_t clockEvents_ = 0;
     SessionRules rules_;
     std::function<bool()> reelsDrawn_, aligned_;
+    bool logging_ = false;
+    std::vector<LogEntry> log_;
     std::array<SlotControl, kPlayerSlots> controls_{};
     std::map<int, ClientLog> clients_;
 };

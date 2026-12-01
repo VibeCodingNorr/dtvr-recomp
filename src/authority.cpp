@@ -257,6 +257,7 @@ CommandResult Authority::submit(const Command& sent) {
             r.ruleResult = result;
             r.revision = ++revision_;
             afterAccepted(command);
+            record(LogEntry{LogEntry::Type::Command, command, ClockStep{}, RuleKind::MapCanvas, 0, revision_});
         }
     } else if (why == Rejection::WrongPhase && clearsLog(command.kind)) {
         game_.clearMessages();
