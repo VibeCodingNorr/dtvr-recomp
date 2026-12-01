@@ -188,6 +188,7 @@ int main() {
             if (!g.playCard(nails, 2) || g.obstacles().count() != 1 || g.phase() != Game::Phase::Move) continue;
             if (g.allowance() != 2) continue;
             CHECK(g.step(Direction::Left) && g.step(Direction::Left) && g.playerField(0) == 1);
+            g.settleLastField(); // the window: the vehicle reached its last field and stopped
             g.takeSounds();
             MsRandom expected = g.sessionRandom();
             const int taken = g.stepsTaken();

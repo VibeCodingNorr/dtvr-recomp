@@ -15,8 +15,9 @@
 
 namespace dtvr {
 
-// Frame index (0-based) drawn `passes` idle passes after the animation was set.
-int vehicleFrame(uint32_t passes, int frames = 4, int delay = 4);
+// Frame index (0-based) drawn `passes` idle passes after the animation was set, from
+// frame 0 with the countdown +0x1E at `countdown` (0 after seg2:2B30).
+int vehicleFrame(uint32_t passes, int frames = 4, int delay = 4, int countdown = 0);
 
 // seg2:16C1 enters the vehicles into the sprite list starting with the slot before the
 // current player DS:94E2 (seg2:1A0F: slot - 1, below 0 back to 7) and walks down eight
@@ -31,14 +32,25 @@ public:
     static int key(int mode, int facing) { return mode * 8 + facing; }
     // seg2:2B30: a different animation starts at frame 0 with the countdown 0.
     void select(int animation, uint32_t pass) {
-        if (animation != key_) { key_ = animation; start_ = pass; }
+        if (animation != key_) { key_ = animation; start_ = pass; base_ = 0; countdown_ = 0; }
     }
-    int frame(uint32_t pass) const { return vehicleFrame(pass - start_); }
+    // The Master-Rallye start (seg2:5E4D-5E7D): seg2:5067 writes the animation +0x20
+    // directly (seg2:515B / 519C, no seg2:2B30: the frame +0x2C runs on), then +0x1E =
+    // animation word 0 - slot (4 - slot), a frame phase per vehicle.
+    void rephase(int animation, uint32_t pass, int countdown) {
+        base_ = key_ < 0 ? 0 : frame(pass);
+        key_ = animation;
+        start_ = pass;
+        countdown_ = countdown;
+    }
+    int frame(uint32_t pass) const { return (base_ + vehicleFrame(pass - start_, 4, 4, countdown_)) % 4; }
     int key() const { return key_; } // -1 before the first select
 
 private:
     int key_ = -1;
     uint32_t start_ = 0;
+    int base_ = 0;      // frame +0x2C when the countdown was set
+    int countdown_ = 0; // countdown +0x1E then
 };
 
 } // namespace dtvr

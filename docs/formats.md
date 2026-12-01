@@ -414,9 +414,18 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   draws while it stands on the road (the timing-bound ambient draws are kept apart,
   `src/ambient.hpp`). Computers (`computerAdvance`) drive through the same step and
   return at once. Tested in `tests/honk_test.cpp` and `tests/held_key_test.cpp`.
-  *Known difference:* a human who reverses
-  exactly when reaching the last field passes it in rally.exe (Plopp01 and a check)
-  where the field-by-field model stops (Carb01). View points (DS:9592 = −1) never
+  **Reversing on the last field** (round last-field-reverse, rules revision 63): the drive
+  decides at the pass that aligns the moving vehicle (DS:9AD0 ≠ 0) on the field cell:
+  with the held direction DS:A77A linked (seg2:1E53) it probes seg2:3620(d, 0) (1E61);
+  on the last field only the reversing direction passes (the counter's back step), and
+  then 3620(d, 1) counts it (1EA3) and the vehicle drives on with Plopp01 (1F75), the horn
+  check (1F81) and seg2:B290 (1F92 / 1FA0); every other key or none stops it there with
+  Carb01 (207C) and no check. With the game window `Game::step` leaves the last field
+  pending (`lastFieldPending`) until the drawn vehicle has reached it; the frame then
+  sends the held arrow (a reverse passes, `Game::step`) or settles the stop
+  (`settleLastField`: Carb01; also before Return, `pressReturn`). Computers and the
+  terminal mode decide at once as before (their move never reverses there).
+  Tested in `tests/honk_test.cpp`. Before, the field model always stopped. View points (DS:9592 = −1) never
   match because every rebuilt driver stands on a field.
 
 ### Turn and field actions (round 5)
@@ -682,7 +691,10 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   Rebuilt in `Game::arrive` / `Game::startMasterRallye` (`src/game.cpp`,
   `src/game_drago.cpp`) with `lastStageDestination`, `masterStartFields` and
   `startFacing` (`src/rules.cpp`); tested in `tests/master_rallye_test.cpp`. The
-  +0x1E frame phase is not modelled (the map's frame animation restarts per vehicle).
+  frame phase (round last-field-reverse): seg2:5067 writes the animation +0x20 directly
+  (seg2:515B / 519C, without seg2:2B30, so the frame +0x2C runs on), then +0x1E = 4 −
+  slot; `VehicleAnimation::rephase` (src/vehicle_anim.hpp) at the screen's first pass
+  after `Game::masterStartSerial` changes (tests/vehicle_anim_test.cpp).
 - The opening capital was not found; money is only changed through seg2:59E6
   (add) and seg2:5A47 (subtract).
 - **Rule consequence**: as reversing only undoes steps, a player in a dead end

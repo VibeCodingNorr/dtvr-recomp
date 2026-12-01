@@ -377,6 +377,7 @@ private:
     std::array<int, kPlayerSlots> shownJumps_{};    // Game::positionJumps already shown
     std::array<VehicleAir, kPlayerSlots> air_{};    // plane state +0x2D / height +0x2E
     std::array<VehicleAnimation, kPlayerSlots> anim_{}; // animation +0x20 and its frame +0x2C
+    int masterStartsShown_ = 0; // Game::masterStartSerial when the frame phases were set
     std::array<bool, kPlayerSlots> airSet_{};
     std::array<bool, kPlayerSlots> stepPending_{};  // a step began, its first tick is still due
     // seg2:482C / 4A7B: the route arrows of the current vehicle, set when it comes to

@@ -10,8 +10,8 @@ static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
 
 // Direct simulation of the original loop: draw, then count down / advance.
-static int simulate(int passes) {
-    int frame = 0, countdown = 0, drawn = 0;
+static int simulate(int passes, int countdown = 0, int frame = 0) {
+    int drawn = 0;
     for (int p = 0; p <= passes; ++p) {
         drawn = frame;
         const int old = countdown--;
@@ -35,6 +35,21 @@ int main() {
     CHECK(a.frame(110) == vehicleFrame(10));
     a.select(VehicleAnimation::key(1, 3), 108);
     CHECK(a.frame(108) == 0 && a.frame(110) == 1);
+
+    // Countdown +0x1E set to 4 - slot at the Master-Rallye start (seg2:5E7D): the
+    // frame phase differs per vehicle; negative values advance on the next pass.
+    for (int slot = 0; slot < 8; ++slot)
+        for (int n = 0; n < 100; ++n) CHECK(vehicleFrame(uint32_t(n), 4, 4, 4 - slot) == simulate(n, 4 - slot));
+    VehicleAnimation m;
+    m.select(VehicleAnimation::key(2, 1), 0);
+    const int before = m.frame(9); // frame +0x2C when seg2:5067 writes +0x20 directly
+    m.rephase(VehicleAnimation::key(2, 4), 9, 4 - 6);
+    CHECK(m.key() == VehicleAnimation::key(2, 4) && m.frame(9) == before);
+    for (int n = 0; n < 40; ++n) CHECK(m.frame(9 + uint32_t(n)) == simulate(n, -2, before));
+    m.select(VehicleAnimation::key(2, 4), 30); // the same animation: the phase runs on
+    CHECK(m.frame(30) == simulate(21, -2, before));
+    m.select(VehicleAnimation::key(1, 4), 31); // a step (seg2:2B30): frame and countdown 0
+    CHECK(m.frame(31) == 0 && m.frame(33) == 1);
 
     // seg2:16C1: from the slot before the current player downwards, the current one last.
     const std::array<int, 8> order = vehicleDrawOrder(2);
