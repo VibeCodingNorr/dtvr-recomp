@@ -346,9 +346,9 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   counter seg2:3620 then judges it with the previous move's state: refused when DS:9D40
   = DS:A778 (36C1–36D7), but accepted when it reverses that move's last recorded step
   (table DS:19E4, 3692–36BE) — the new player's vehicle would drive one field back
-  before his spin. Not rebuilt: a quirk of stale state of the same kind as the Return
-  before the spin, which the user chose not to reproduce (2026-12-01); the rebuild ends a
-  held arrow with its key-up in any window and drives only in the Move phase.
+  before his spin. *User decision (2026-12-01):* this traced original quirk of stale
+  state is not reproduced, like the Return before the spin; the rebuild ends a held
+  arrow with its key-up in any window and drives only in the Move phase.
 - **Obstacles**: the check of seg2:2404 runs on the road after the step was
   counted (seg2:1EA3 at the departure, seg2:21D0 ff. in front of a 0x20 cell); a
   refusal stops the vehicle there (seg2:2246) and only the reversing direction
