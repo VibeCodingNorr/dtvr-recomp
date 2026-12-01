@@ -470,10 +470,19 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   seg2:0D2D waits seg6:0F60(1000), 31 passes ≈ 620 ms, before its field (seg2:0D38;
   none once a demo ends); `Game::returnEffects` puts a pause cue into the sound order
   (`SoundCue::pauseMs`), and the game window holds later sounds, notices and the
-  computer's next command for it (tests/audio_cues_test.cpp). *Open:* whether
-  Return in the Roll phase with no menu open (RIGHTBTN Zurück) would re-run the
-  start field, as DS:9D40 = DS:A778 usually still holds there (9D40 is reset only
-  by seg2:7F14, seg3:335C); the rebuild never arrives outside the Move phase.
+  computer's next command for it (tests/audio_cues_test.cpp). *Traced (round
+  roll-return-trace):* Return in the Roll phase with no menu open (after RIGHTBTN
+  Zurück) re-runs the start field in rally.exe. seg2:0D38–0D6F take the field action
+  when DS:9592 ≠ −1 (the field under the current vehicle, set by the drive's first pass
+  of the turn), DS:9D40 = DS:A778 or DS:A778 = 0xFFFF (0D41–0D53), the vehicle is
+  aligned (seg2:2C0F, 0D5B) and no menu is open (DS:9EDE = 0, 0D6A). Nothing resets
+  DS:A778 or DS:9D40 at a player change: A778 is written only at the spin's start
+  (seg2:6446 = 0), a shut-in (630F = 0), the shortening (627E), the movement cards and
+  the move start (7EDC / 7F2B) and Flugzeug (seg3:3356 = 0); 9D40 only by seg2:7F14 and
+  seg3:335C. After a completed move both are equal, so the next player's Return before
+  his spin runs his start field's action again (money, a card, the town dialog …). The
+  rebuild never arrives outside the Move phase. *User decision needed* before
+  reproducing it: it is an original quirk that hands out field rewards again.
 - **Turn end after the field** (round 113): every field handler returns to
   seg2:1618, which calls the forced sale check seg1:4E39 and nextPlayer seg2:06FC
   directly. The handler's message, card dialog, town dialog or card shop runs
