@@ -567,7 +567,7 @@ bool Game::followUpStep() {
         return true; // the announcement window runs before Dr. Drago is placed
     case FollowUp::StagePlace:
         followUp_ = FollowUp::None;
-        if (remaining_ != 0) placeDragoForStage(stageReached_); // seg2:1495-1535, DS:22 not yet rebuilt
+        if (remaining_ != 0) placeDragoForStage(stageReached_); // seg2:1495-1535 with the old DS:22 (round R3b)
         else startMasterRallye();                               // seg2:1462 / 1467 / 146D
         // seg2:9C97 places him at once (9BAE, 4CEB, B477, 9CF9 -> 4C7D / 3260 -> seg6:26B6,
         // no message pump seg6:03F7 and no wait; the waits at seg2:B454 / B55E belong to the

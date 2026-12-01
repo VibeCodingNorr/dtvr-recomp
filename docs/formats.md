@@ -576,6 +576,13 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   sleeper's turn start, whose draws (seg8:8277 / 82DA) use the game generator in
   rally.exe (presentation timing, not reproduced, as at the Tschüss redraw seg2:05A8 →
   seg8:7F7D; `src/ambient.hpp`).
+  *Gap sweep 2026-12-02, item 5 (documented, no code):* the form-change drive itself is
+  rebuilt (see "Form change drive", round 141; messages wait for it, seg2:B454); what is
+  left is its place inside a sleeper's turn start, which rally.exe waits for there while
+  the rebuild's window plays it after the change, and the ambient restart there. Both are presentation timing: the
+  ambient draws come from the game generator at a time-dependent rate in rally.exe and
+  from the recomp's own generator here (src/ambient.hpp), so the rule draws keep their
+  order; not reproducible by design.
 - **Start**: seg2:0000 takes the first kind-6 field whose town name equals DS:1A00
   `LONDON` (`_fstricmp`, seg10:22CA folds A–Z) as origin DS:A10B and destination
   DS:A10D.
@@ -649,7 +656,9 @@ destinations, player change with month, year and inflation, stages and game
 end. Simplification: movement is field to field instead of pixel driving.
 Not yet rebuilt: event cards (yellow), card fields (violet), town dialog and
 property economy, sit-out flags set by cards, opening capital, computer
-players. A scripted run on the original data (3 players, 2 stages) finished
+players. *(Superseded: all rebuilt in later rounds — event cards round 7, card fields
+round 15, town dialog round 30, the economy with the starting cash of 30,000 from
+seg2:033A, computer players round 16; see their sections.)* A scripted run on the original data (3 players, 2 stages) finished
 after 82 turns at month 27 with inflation 1.092.
 
 ### Event cards (round 7)
@@ -689,11 +698,15 @@ after 82 turns at month 27 with inflation 1.092.
 Rebuilt: deck, shuffle, draw, hands, starting cards, yellow field and playing
 movement cards before the spin (src/cards.cpp, src/game.cpp). Assumed, not yet
 traced: when a card may be played, and the order of random calls at game
-start (shuffle, deal, destination).
+start (shuffle, deal, destination). *(Superseded: traced later — category 2 cards
+before the spin through the turn menu (seg4:0930 / 0951), category 1 in the town
+dialog (seg1:54C1); the new-game order countdown, setup, season tiles, shuffle
+seg3:01AD, deal seg3:0286, first destination seg7:372F(2), see "Player setup".)*
 
 Open: the effects of the other 30 cards (money, property, blocking, sit-out
 flags), card categories and values, the card field (kind 5) dialog, discarding,
-computer players.
+computer players. *(Superseded: rebuilt in rounds 9–19 and 30; README status: 37 of
+41 card types playable plus four passive cards, Nebel unused in rally.exe.)*
 
 ### Properties and money (round 8)
 
@@ -826,7 +839,9 @@ Rebuilt: selling at full value from the town, credit charge and clearing at the
 year end, target resolution, Fiskus, Konto, Schulden, Zero, Zucker, Schlafen
 and Blockieren. Open: the remaining 23 card types, Steuerlos (needs the
 computer player), the year-end window's random calls, what happens with a
-negative balance.
+negative balance. *(Superseded: the card types in rounds 13–19, Steuerlos with the
+computer player (round 14, DS:10 in round steuerlos-ds10), the year balance's draws in
+round 28 / "Year balance", the forced sale of a negative balance in round 105.)*
 
 ### Dr. Drago and further cards (round 10)
 
@@ -1273,7 +1288,9 @@ Rebuilt: trigger, countdown, season-change skip, table selection, the East
 robbers; the other events are chosen and announced. Open: the effects of rain,
 storm, snow, rockfall, flood, earthquake, drought, Nessie, volcano and the
 professor (road obstacles in DS:5E, property damage, the passive cards Versicherung
-and Nessie), Nebel (text 5180, not in the tables).
+and Nessie), Nebel (text 5180, not in the tables). *(Superseded: the obstacles and
+the damage in round 12, the professor in round 13, the animations and their sounds in
+the event scene rounds (133–135); Nebel is unused in rally.exe.)*
 
 ### Road obstacles and property damage (round 12)
 
@@ -1356,7 +1373,8 @@ cards, rockfall cells, the six damage events and the protection cards. In the
 field graph an obstacle blocks the link that contains its cell. Simplifications:
 cards are used automatically (the original asks humans); random events can be
 switched off as a variant. Open: Nebel (the professor, the Nägel direction and
-the types 0x400/0x800 follow in round 13).
+the types 0x400/0x800 follow in round 13). *(Superseded: the investments and Nägel in
+round 13; Nebel is unused in rally.exe, see "Risiko, Nebel and the player setup".)*
 
 ### Professor, football club and further cards (round 13)
 
@@ -1476,7 +1494,8 @@ moved player carries him (compare with DS:9CFC at seg2:058C, call seg2:9C97 at 0
 the saved facing and Dr. Drago's countdown (not seg8:B021 / B06A); the viewer invests
 half the cash rounded to 1,000 with I and flies to the current destination with
 Flugzeug. Open: property cards 1–8 (town dialog modes), Steuerlos, Tschüss,
-Risiko, card fields, Nebel, computer players.
+Risiko, card fields, Nebel, computer players. *(Superseded: rebuilt in rounds 14–19
+and 30; Nebel is unused in rally.exe.)*
 
 ### Property cards, Tschüss, Steuerlos and Risiko (round 14)
 
@@ -1639,6 +1658,7 @@ the largest canvas of seg5:1227; the game window passes its original canvas, the
 widescreen extension does not widen it). Like the resolution in rally.exe it is not
 saved: a loaded game uses the current window's canvas.
 Open: Steuerlos (computer players), Risiko (mini-game), card fields, Nebel.
+*(Superseded: rebuilt in rounds 15–19; Nebel is unused in rally.exe.)*
 
 ### Card fields and the deck return (round 15)
 
@@ -3306,9 +3326,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (seg8:41E6 ff.) and the damage. No shaking. *Corrected (round 133):* seg8:3E52
   first starts the MIDI cue `e5` (seg1:2A30, DS:6AC6), and seg8:4049 / 4064 plays the
   WAV `<DS:7A>\snd\E5` (the file `butt/snd/e5`, no extension) on WaveMix channel 7
-  when the loop starts; after the message seg8:427F calls seg1:275E. Not yet rebuilt:
-  the event WAVs (seg1:2D40 calls of seg8: 1D2F, 2102, 260A, 3336, 351B, 35F1, 3964,
-  4064, 4553, 4E6F, 5664, 5C75).
+  when the loop starts; after the message seg8:427F calls seg1:275E. The other event
+  WAVs (seg1:2D40 calls of seg8: 1D2F, 2102, 260A, 3336, 351B, 35F1, 3964, 4064, 4553,
+  4E6F, 5664, 5C75) were rebuilt in round 135 (table below).
 - **Event sounds** (round 135): every animated event plays a WAV with seg1:2D40(7,
   `wsprintf(<base>\snd\<name>)`, loops) on WaveMix channel 7 — the files are
   `butt/snd/<name>` without an extension (base DS:7A; Nessie's DS:82 holds the same
