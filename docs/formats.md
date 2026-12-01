@@ -60,7 +60,11 @@ offset in the instruction is the real target.
   `.str` 028F, `%d_assort.sbs` 029D, `slot0.sbs` 02AE, `europe.inf` 02BB) and
   loads each whole file via seg6:027F. `europe.map` → far pointer DS:A058.
   `europe.inf` words 0 and 1 (700 and 115 in this copy) go to DS:9CFA and DS:9C80
-  and size later allocations (700 × 2 bytes; 115 × 0x6F bytes). Meaning open.
+  and size later allocations (700 × 2 bytes; 115 × 0x6F bytes). *Round data-meanings:*
+  seg5:1743–1790 allocates fields × 2 bytes at DS:1E — the visited marks of the
+  depth-first search seg2:454E / 45C1 (cleared at seg2:4586, the start marked 0xFFFF at
+  4597 and every visited field at 4693) that picks Dr. Drago's start field at a form
+  change — and towns × 0x6F bytes at DS:5A, the town state (see "Town state").
 - **europe.map** (262,144 bytes): `getMapCell(x, y, layer)` at seg6:26B6 returns
   0 when x or y > 255, otherwise the uint16 at `((layer·256 + y)·256 + x)·2`.
   So the file is 2 layers × 256 rows × 256 columns. `setMapCell` seg6:273B keeps
@@ -171,12 +175,19 @@ offset in the instruction is the real target.
   `uint16 n`, `uint16 values[n]`. 119 lists end exactly at EOF; 131 field
   offsets hit list starts, 4 (kind 5) equal the file size (empty). Only kinds 4,
   5 and 6 have offsets. Names include places off the map (`New York`,
-  `Reykjavik`); the meaning of the values (0–2700) is open.
+  `Reykjavik`); the meaning of the values (0–2700) is open. *Round data-meanings:* no
+  game code reads them: the only read of a field's `offset` (+0x0C) is the debug dump
+  seg6:2378 (seg6:2331, format DS:16DE); the lists are not needed for the game.
 - **Towns** `europe_%c.tow` (DS:027E, letter from DS:A0F0) → DS:4E. Records of
   0x176 bytes (seg6:241B): uint16 x (+0), uint16 y (+2), uint16 at +4 (0 in all
   records), name at +6 (looked up with `lstrcmp` at seg5:5E51), then ten
   0x22-byte entries from +0x22: name (24 bytes), uint32 at +0x18 (heavily used,
   e.g. 100,000 for London's first entry), three uint16 at +0x1C/+0x1E/+0x20.
+  *Round data-meanings:* +0x1C is the rate (income and yield), +0x1E the category
+  (1 Industrie … 6 Sonstige, texts 361–367; 3 Agrar is not sellable, seg1:43C3); the
+  entry indexing `imul 0x22` on DS:4E reads +0x3A / +0x3E / +0x40 (value, rate,
+  category) but never +0x42, i.e. the entries' +0x20, and nothing reads the record's
+  +4: both unused by rally.exe.
   The file holds 120 records; the game uses the first 115 (DS:9C80). Text is in
   OEM code page 850 (`0x94` = ö; the game imports `KEYBOARD.OEMTOANSI`).
 - Every one of the 115 towns lies on a field: 46 of kind 6, 69 of kind 4. Every
@@ -189,10 +200,16 @@ offset in the instruction is the real target.
   holds for all 700 fields. These are the coloured markers on the roads.
 - `flagset` bit 14 (0x4000) is set on exactly the 176 fields whose layer-1 map
   cell has bit 12 (0x1000). Other `flagset` bits (0–4) and the game meaning of
-  the marker colours are open.
+  the marker colours are open. *Round data-meanings:* every read of `flagset` (+0x0E:
+  seg1:A19F, seg2:44AB / 4815, seg3:2E2E, seg5:1F24 / 5D68 / 8BD0) tests it against
+  DS:A10F, which is 0x4000 (the East closed, seg4:0E0B) or 0 (seg2:99B0, seg8:6C46;
+  saved and restored at seg2:9B70 / 9B8C); bits 0–4 are never tested (the debug dump
+  seg6:2331 prints them). The marker colour is the field's kind (tile 15 + kind).
 - `europe.ind`, `.edt`, `.eit`, `.oit`, `.c88`, `.cvc` and `.001` are not named
   anywhere in `rally.exe` (no format string or literal); they may be editor
-  files. `europe.car` (→ DS:4A) is loaded but not yet analysed.
+  files. `europe.car` (→ DS:4A) is loaded but not yet analysed. *Round data-meanings:*
+  DS:4A is written by the loader (seg5:1581) and freed at the end (seg5:2504–2528);
+  nothing else reads it, so the file is unused by the game.
 
 ### Movement (round 4)
 
@@ -207,7 +224,7 @@ Confirmed from code unless marked otherwise.
   cells, 0x02 on roads (6,014 cells), 0x04 on sea routes (always together with
   0x02), 0x08 on water including rivers and lakes (29,939), 0x10 on the 40
   cells with tile 0x33 (info points shown with `[Setup] Views`), 0x20 on 15
-  road cells (meaning open). Every graph link starts on a road cell and every
+  road cells (the border barriers, see "Cells with pit bit 0x20" and "Barriers"). Every graph link starts on a road cell and every
   cell between linked fields has 0x02.
 - **Players**: records of 0x522 bytes at DS:56, current player index DS:94E2.
   +0x16/+0x18 = pixel position (cell = value >> 4), +0x3C/+0x3E = field index
@@ -492,8 +509,9 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   aligned (seg2:2C0F, 0D5B) and no menu is open (DS:9EDE = 0, 0D6A). Nothing resets
   DS:A778 or DS:9D40 at a player change: A778 is written only at the spin's start
   (seg2:6446 = 0), a shut-in (630F = 0), the shortening (627E), the movement cards and
-  the move start (7EDC / 7F2B) and Flugzeug (seg3:3356 = 0); 9D40 only by seg2:7F14 and
-  seg3:335C. After a completed move both are equal, so the next player's Return before
+  the move start (7EDC / 7EF8 / 7F2B) and Flugzeug (seg3:3356 = 0); 9D40 by the step
+  counter seg2:3620 (367C / 36EF up, 36B1 down for a step back), seg2:7F14 (7F2E = 0)
+  and seg3:335C. After a completed move both are equal, so the next player's Return before
   his spin runs his start field's action again (money, a card, the town dialog …). The
   rebuild never arrives outside the Move phase. *User decision (2026-12-01):* this
   traced original bug, which hands out field rewards again, is not reproduced.
@@ -3005,9 +3023,10 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   seg1:4ADC for DS:3FC6; the rebuild drops that entry and goes on. (Blocked cards no
   longer keep the window shut in a town, see "Turn start" under the card texts; so this
   needs an empty hand or a card the window disables.) When a human who took over moved the selection, the Return acts on the row
-  reached and the planned entry is dropped. *Open decision:* the extension's plans
-  (ComputerExtraCards: Verkaufen in debt, Kredit; `AiTownPlan::extension`) have no
-  original sequence and stay immediate without the dialog.
+  reached and the planned entry is dropped. *User decision (2026-12-01):* the
+  extension's plans (ComputerExtraCards: Verkaufen in debt, Kredit;
+  `AiTownPlan::extension`) have no original sequence and stay immediate without the
+  dialog, like the computers' other extension cards.
 - **Card shop for a computer** (round computer-card-shop): seg2:15AE calls seg3:4437 at
   every card field stop without a seg2:5C02 test. After ShowWindow / UpdateWindow /
   SetFocus (seg3:45A3–45CA) a computer (seg3:45D3 → 5C02) gets state 12 (seg3:45E4) and a
