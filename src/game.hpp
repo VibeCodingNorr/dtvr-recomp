@@ -23,8 +23,9 @@ namespace dtvr {
 // original pixel driving (each graph link is a drivable road, see docs/formats.md).
 // Status of each card and of the computer players: README / docs/formats.md.
 // Players start with 30,000 (seg2:033A).
-// Assumptions (not yet traced): cards are played before spinning, and the start
-// order of random calls is shuffle, deal, destination.
+// Traced (docs/formats.md "Player setup", round 19): cards before the spin through the
+// turn menu (seg4:0930), property cards in the town dialog (seg1:54C1); the start order
+// of random calls is setup, season tiles, shuffle, deal, destination.
 // A message of the original: text number of the language file and its %Fs
 // arguments in order (a driver, an amount formatted by seg6:137F, or a name).
 struct NoticeArg {
