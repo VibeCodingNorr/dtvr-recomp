@@ -8,8 +8,12 @@
 // The transport splits the byte stream into frames (FrameReader) and hands out their
 // bodies; it does not decode messages or remove duplicates (the authority does). A body
 // with type byte 0 is the transport's keepalive, sent after a quiet interval and never
-// handed out. A peer that sends nothing for the idle timeout, a frame length the protocol
-// refuses or more unsent data than kMaxQueuedBytes is disconnected.
+// handed out. A peer is disconnected when it sends nothing for the idle timeout, a frame
+// length the protocol refuses, a frame slower than frameDeadlineMs, no first message (its
+// Hello) within firstMessageMs, more unpolled messages than maxPendingFrames / Bytes, or
+// when more than kMaxQueuedBytes wait to be sent to it; a host takes at most
+// maxPerAddress connections from one address and pauses accepting when out of descriptors.
+// One pass reads at most 16 x 64 KiB per connection.
 #pragma once
 
 #include <atomic>
@@ -30,6 +34,13 @@ struct NetOptions {
     int keepaliveMs = 2000;       // a keepalive frame after this much quiet sending
     int idleTimeoutMs = 15000;    // nothing received for this long: the peer is gone
     int maxPeers = 16;            // a host's connections (8 slots, spectators later)
+    int maxPerAddress = 4;        // a host's connections from one source address
+    int firstMessageMs = 10000;   // a peer's first complete message (its Hello) within this
+    int frameDeadlineMs = 10000;  // a frame begun must be complete within this (slow senders)
+    // Messages of one peer received but not yet taken by poll(): above either bound the
+    // peer is disconnected (a flooding peer cannot grow the host's memory).
+    int maxPendingFrames = 4096;
+    size_t maxPendingBytes = 4u * 1024 * 1024;
 };
 
 struct NetEvent {

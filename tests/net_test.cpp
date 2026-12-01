@@ -48,7 +48,8 @@ uint64_t revisionOf(const NetEvent& e) {
     Message m;
     std::string error;
     const std::vector<Town> none;
-    return ProtocolCodec::decode(e.body, none, m, error) ? std::get<SnapshotRequestMessage>(m).lastRevision : ~0ull;
+    const Board noBoard;
+    return ProtocolCodec::decode(e.body, noBoard, none, m, error) ? std::get<SnapshotRequestMessage>(m).lastRevision : ~0ull;
 }
 
 // A plain POSIX client socket to the host (blocking).
@@ -154,6 +155,63 @@ int main() {
         CHECK(waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Connected) == 1; }));
         CHECK(waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Disconnected) == 1; }, 3000));
         ::close(silent);
+    }
+    // A flooding peer whose messages are not taken: disconnected at the bound of unpolled
+    // messages, the host's queue stays bounded.
+    {
+        NetOptions small = options;
+        small.maxPendingFrames = 100;
+        auto host = NetTransport::host("127.0.0.1", 0, small, error);
+        const int fd = rawConnect(host->port());
+        const std::vector<uint8_t> frame = request(7);
+        std::vector<uint8_t> flood;
+        for (int k = 0; k < 1000; ++k) flood.insert(flood.end(), frame.begin(), frame.end());
+        CHECK(::send(fd, flood.data(), flood.size(), MSG_NOSIGNAL) == ssize_t(flood.size()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(300)); // the host does not poll meanwhile
+        std::vector<NetEvent> he;
+        host->poll(he);
+        CHECK(count(he, NetEvent::Kind::Message) <= 101 && count(he, NetEvent::Kind::Disconnected) == 1);
+        ::close(fd);
+    }
+    // Slow senders: a frame trickled byte by byte (each byte keeps the connection fresh)
+    // ends at the frame deadline; keepalives alone end at the first-message deadline.
+    {
+        NetOptions slow = options;
+        slow.frameDeadlineMs = 300;
+        slow.firstMessageMs = 500;
+        slow.idleTimeoutMs = 5000;
+        auto host = NetTransport::host("127.0.0.1", 0, slow, error);
+        const int trickle = rawConnect(host->port());
+        std::vector<NetEvent> he;
+        CHECK(waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Connected) == 1; }));
+        const std::vector<uint8_t> frame = request(9);
+        bool cut = false;
+        for (size_t k = 0; k < frame.size() - 1 && !cut; ++k) { // never the last byte
+            ::send(trickle, &frame[k], 1, MSG_NOSIGNAL);
+            cut = waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Disconnected) == 1; }, 100);
+        }
+        CHECK(cut && count(he, NetEvent::Kind::Message) == 0);
+        ::close(trickle);
+        const int quiet = rawConnect(host->port());
+        he.clear();
+        CHECK(waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Connected) == 1; }));
+        const uint8_t keepalive[5] = {1, 0, 0, 0, 0};
+        bool ended = false;
+        for (int k = 0; k < 20 && !ended; ++k) {
+            ::send(quiet, keepalive, 5, MSG_NOSIGNAL);
+            ended = waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Disconnected) == 1; }, 100);
+        }
+        CHECK(ended);
+        ::close(quiet);
+        // At most maxPerAddress connections from one address.
+        NetOptions two = options;
+        two.maxPerAddress = 2;
+        auto limited = NetTransport::host("127.0.0.1", 0, two, error);
+        const int a = rawConnect(limited->port()), b = rawConnect(limited->port()), c = rawConnect(limited->port());
+        he.clear();
+        waitFor(*limited, he, [&] { return false; }, 300);
+        CHECK(count(he, NetEvent::Kind::Connected) == 2);
+        for (int fd : {a, b, c}) ::close(fd);
     }
     // The peer limit: connections above it are closed at once.
     {

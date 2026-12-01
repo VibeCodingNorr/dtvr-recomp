@@ -392,8 +392,15 @@ cuts the stream into frames (`FrameReader`) but neither decodes nor removes dupl
 (the authority does). A body of the single type byte 0 is the transport's keepalive,
 sent after `keepaliveMs` (2 s) of quiet and never handed out; nothing received for
 `idleTimeoutMs` (15 s), a frame length the protocol refuses, more than 4 MiB unsent or a
-connect beyond `connectTimeoutMs` (5 s) ends the connection; a host closes connections
-above `maxPeers` (16) at once. All these values are recomp choices, not original ones.
+connect beyond `connectTimeoutMs` (5 s) ends the connection, and so do a frame begun but
+not finished within `frameDeadlineMs` (10 s; a sender trickling bytes), no first message
+within `firstMessageMs` (10 s, a host's peers: the Hello) and more than
+`maxPendingFrames` (4096) or `maxPendingBytes` (4 MiB) received messages the frame loop has
+not taken (a flooding peer cannot grow the host's memory); `send` refuses more than 4 MiB
+queued for one peer. A host closes connections above `maxPeers` (16) or above
+`maxPerAddress` (4) from one source address at once and pauses accepting for 100 ms when
+out of descriptors (EMFILE / ENFILE); one pass reads at most 16 × 64 KiB per connection;
+a failing `poll()` ends the thread with an Error event (peer -1). All these values are recomp choices, not original ones.
 `tests/net_test.cpp` runs two endpoints in one process over loopback: 500 messages in
 order, a 200 KB frame sent twice and handed on twice, a raw socket's frame byte by byte,
 a bad length, a silent peer timed out while the keepalive holds a quiet one, aborts on
