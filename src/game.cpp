@@ -834,6 +834,8 @@ void Game::beginTurn(int player) {
     aiTownDone_ = false;
     aiShop_ = ComputerShop{};
     aiShopDone_ = false;
+    aiSale_ = ComputerSale{};
+    aiSaleDone_ = false;
     aiCarry_.clear();
     aiSteerless_ = false;
     aiRoute_.clear();

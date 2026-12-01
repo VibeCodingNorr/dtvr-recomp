@@ -33,10 +33,12 @@ public:
     // Verkaufen (mode 2, Kaufen locked) or Kaufen (Verkaufen locked) and the posted
     // Enter opens that tab. Returns true when a tab opened (Plopp02).
     bool afterCardWindow(int propertyMode);
-    // Statistik (seg1:4DE5): the variant with bit 0x10 in DS:3FC2 for `player`.
+    // Statistik (seg1:4DE5 -> seg1:4EA8(1)): the variant with bit 0x10 in DS:3FC2 for
+    // `player`; DS:8C4A = argument + 1 (seg1:4F5F-4F63): sorted by town.
     void openStatistics(int player);
     // seg1:4E39 -> seg1:4EA8(0): the statistics as the forced sale (DS:3FC2 = 0x10):
-    // header item 0 is Verkaufen (text 360) and enters the sale mode 0x12.
+    // header item 0 is Verkaufen (text 360) and enters the sale mode 0x12; DS:8C4A =
+    // 0 + 1 (seg1:4F63): sorted by yield.
     void openForcedSale(int player);
     bool forced() const { return forced_; }
     void unlock() { locked_ = -1; } // seg1:5896: DS:3FB8 = 0xFF once the debt is settled
@@ -51,6 +53,7 @@ public:
     int town() const { return town_; }
     EstatesTab tab() const { return tab_; }
     int selected() const { return selected_; } // DS:3FBE (-1 = 0xFF)
+    bool saleMode() const { return saleMode_; } // DS:3FC2 = 0x12
     // seg1:49D4 (the computer's town plan): DS:3FB6 = item and seg1:7272 repaints the
     // header with that focus, without a key and without a sound (seg1:4A54 / 4A92).
     void focusHeader(int item) { if (isOpen() && !statistics_ && item >= 0 && item <= 3) focus_ = item; }

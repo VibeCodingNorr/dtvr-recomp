@@ -29,12 +29,13 @@ void EstatesView::openStatistics(int player) {
     focus_ = 0; // seg1:4FC9
     player_ = player;
     category_ = 0; // seg1:4F59
-    sort_ = 0;
+    sort_ = 2;     // seg1:4F5F-4F63: DS:8C4A = argument + 1, the menu's argument is 1 (seg1:4E10)
 }
 
 void EstatesView::openForcedSale(int player) {
     openStatistics(player);
-    forced_ = true; // seg1:4FBE: (0 << 5) + 0x10; sort 0 (seg1:4F63)
+    forced_ = true; // seg1:4FBE: (0 << 5) + 0x10
+    sort_ = 1;      // seg1:4F63: argument 0 + 1 (seg1:4E95)
 }
 
 void EstatesView::afterForcedSale(int count) {

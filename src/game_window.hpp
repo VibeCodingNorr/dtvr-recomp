@@ -6,7 +6,7 @@
 //   game_window_frame.cpp    what happens every frame (notices, films, scenes, automatics)
 //   game_window_input.cpp    input of overlays, menus, scenes, map and keys
 //   game_window_dialogs.cpp  input of the game's dialogs (cards, towns, flight, Risiko ...)
-//   game_window_computer*.cpp a computer driving the windows (card press, town dialog, card shop)
+//   game_window_computer*.cpp a computer driving the windows (card press, town dialog, card shop, forced sale)
 #pragma once
 
 #include "busy_cursor.hpp"
@@ -21,6 +21,7 @@
 #include "scripted_input.hpp"
 #include "settings.hpp"
 #include "stop_order.hpp"
+#include "sale_replay.hpp"
 #include "shop_replay.hpp"
 #include "town_replay.hpp"
 
@@ -141,6 +142,14 @@ private:
     void performShopOp(const CardShopOp& op);
     CardShopReplay shopReplay_;
     int shopReplayTurn_ = -1; // the turn serial of the running replay
+    // game_window_computer_sale.cpp: a computer's forced sale in the statistics (seg1:50D1)
+    void updateComputerSale();
+    void performSaleOp(const ForcedSaleOp& op);
+    ForcedSaleReplay saleReplay_;
+    int saleReplayTurn_ = -1; // the turn serial of the running replay
+    // A forced sale's result: sounds, the list, report; true when it lifted the lock
+    // (seg1:5896 then waits seg6:0F60(0x2EE) inside the window procedure).
+    bool forcedSellDone(bool sold);
     bool handleCardShop(const SDL_Event& event);
     void cardShopDone(bool sale, bool done); // a purchase / sale: sounds, the list, report
     bool handleEstates(const SDL_Event& event);

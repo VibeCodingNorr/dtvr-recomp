@@ -476,6 +476,8 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     g.aiTownDone_ = false;
     g.aiShop_ = Game::ComputerShop{};
     g.aiShopDone_ = false;
+    g.aiSale_ = Game::ComputerSale{};
+    g.aiSaleDone_ = false;
     g.aiCarry_.clear();
     g.aiSteerless_ = false;
     g.aiRoute_.clear();

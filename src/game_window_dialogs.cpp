@@ -232,6 +232,23 @@ void GameWindow::estatesRowDone(bool done) {
     report();
 }
 
+bool GameWindow::forcedSellDone(bool sold) {
+    EstatesView& estates = screen_.estates();
+    Game& g = play_.game();
+    sound_.play(2, sold ? 2 : 7); // seg1:57F7 / 58DE
+    if (!sold) return false;
+    estates.afterForcedSale(int(screen_.estateRows().size()));
+    report();
+    // seg1:5857: no sellable value left or cash >= 0 in the forced variant: unlock, wait
+    // seg6:0F60(0x2EE) (23 passes of 20 ms) and post VK_BACK twice (seg1:58A7 / 58BB): the
+    // first leaves the sale mode, the second closes the dialog (round 147). On a computer's
+    // turn seg1:00D2 drops both posted keys (WM_KEYDOWN), as computerTurnFilter does here.
+    if (!estates.forced() || g.forcedSaleLocked()) return false;
+    estates.unlock();
+    forcedCloseAt_ = SDL_GetTicks() + Uint32(passWaitPasses(0x2EE) * 20);
+    return true;
+}
+
 bool GameWindow::handleEstates(const SDL_Event& event) {
     EstatesView& estates = screen_.estates();
     if (!estates.isOpen() || cards_.isOpen()) return false;
@@ -245,19 +262,7 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     } else if (action.kind == Kind::Cards) {
         openEstateCards();
     } else if (action.kind == Kind::ForcedSell) { // seg1:57A4 -> seg1:8327
-        const bool sold = g.forcedSell(action.town, action.entry);
-        sound_.play(2, sold ? 2 : 7); // seg1:57F7 / 58DE
-        if (sold) {
-            estates.afterForcedSale(int(screen_.estateRows().size()));
-            // seg1:5857: no sellable value left or cash >= 0 in the forced variant: unlock,
-            // wait seg6:0F60(0x2EE) (23 passes of 20 ms) and post VK_BACK twice (seg1:58A7 / 58BB):
-            // the first leaves the sale mode, the second closes the dialog (round 147).
-            if (estates.forced() && !g.forcedSaleLocked()) {
-                estates.unlock();
-                forcedCloseAt_ = SDL_GetTicks() + Uint32(passWaitPasses(0x2EE) * 20);
-            }
-            report();
-        }
+        forcedSellDone(g.forcedSell(action.town, action.entry));
     } else if (action.kind == Kind::Close && estates.forced()) { // seg1:5748: locked: Zaehler2
         if (g.endTurn()) {
             estates.close();

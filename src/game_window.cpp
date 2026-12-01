@@ -130,6 +130,7 @@ GameWindow::GameWindow(const GameWindowResources& r)
     play_.game().setComputerCardWindow(true); // a computer presses its card in the card window (seg3:4161)
     play_.game().setComputerTownWindow(true); // a computer's town plan plays in ESTATES (seg1:49D4)
     play_.game().setComputerShopWindow(true); // a computer's shop plan plays in the card shop (seg3:4266)
+    play_.game().setComputerSaleWindow(true); // a computer's forced sale plays in the statistics (seg1:50D1)
 }
 
 void GameWindow::start() {

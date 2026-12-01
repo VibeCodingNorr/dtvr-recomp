@@ -234,10 +234,13 @@ void GameWindow::updateFrame(int frame) {
     } else {
         messageShown_ = 0;
     }
-    // seg1:4E39: the forced sale of a human whose cash is negative after the stop.
+    // seg1:4E39: the forced sale of a driver whose cash is negative after the stop; a
+    // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
-        && stopSequencesDone(stopSequences()) && !play_.game().isComputer(play_.game().currentPlayer()))
+        && stopSequencesDone(stopSequences())
+        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending))
         estates.openForcedSale(play_.game().currentPlayer());
+    updateComputerSale(); // a computer's forced sale (seg1:50D1): game_window_computer_sale.cpp
     // The card shop of a stop on a card field (seg2:15AE -> seg3:4437); a computer's opens
     // once its plan is pending (Game::computerShop) and closes by the plan's replay.
     {

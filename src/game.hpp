@@ -313,7 +313,7 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
-    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending; }
+    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending || aiSale_.pending; }
     // seg3:4161: a computer plays its card through the card window (round
     // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
     // (seg3:1128, the card of seg5:7CD2) set the focus on the chosen card's SBBUTTON, wait
@@ -372,6 +372,21 @@ public:
     bool pressComputerShopAction();
     void skipComputerShopAction();
     void closeComputerShop();
+    // seg1:4E39 -> 4EA8(0) -> state 14 (seg5:70B5) -> seg1:50D1: a computer's forced sale
+    // (the list of seg5:962A) played in the statistics (round computer-forced-sale). With
+    // setComputerSaleWindow computerAdvance leaves the list pending after the stop; the
+    // window replays seg1:50D1 (sale_replay.hpp), calls pressComputerSaleAction at each
+    // Return on a row and closeComputerSale at the DestroyWindow; the turn then ends.
+    void setComputerSaleWindow(bool on) { computerSaleWindow_ = on; }
+    struct ComputerSale {
+        bool pending = false;
+        std::vector<std::pair<int, int>> list; // {town, entry}
+        size_t next = 0;
+    };
+    const ComputerSale& computerSale() const { return aiSale_; }
+    bool pressComputerSaleAction();
+    void skipComputerSaleAction();
+    void closeComputerSale();
     // seg2:5C5A: whether any slot is human. A game of computers runs until
     // requestDemoEnd (Escape / right click, seg1:0211 -> seg2:5CAD sets DS:16 = 1);
     // it ends at the next player change.
@@ -680,6 +695,9 @@ private:
     ComputerShop aiShop_;                   // the card shop plan the shop replays (not saved)
     bool aiShopDone_ = false;               // the stop's card shop has run: the stop goes on
     bool computerShopWindow_ = false;       // the game window replays a computer's shop plan
+    ComputerSale aiSale_;                   // the forced sale the statistics replay (not saved)
+    bool aiSaleDone_ = false;               // the forced sale has run: the turn ends
+    bool computerSaleWindow_ = false;       // the game window replays a computer's forced sale
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;

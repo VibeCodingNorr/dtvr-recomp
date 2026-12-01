@@ -319,12 +319,31 @@ void Game::closeComputerShop() {
     messages_.clear();
 }
 
+bool Game::pressComputerSaleAction() {
+    // seg1:52E5's Return on the row (seg1:57A4 -> 8327); no seg2:5C02 test in seg1:50D1.
+    if (!aiSale_.pending || aiSale_.next >= aiSale_.list.size()) return false;
+    const auto [town, entry] = aiSale_.list[aiSale_.next++];
+    return forcedSell(town, entry);
+}
+
+void Game::skipComputerSaleAction() {
+    if (aiSale_.pending && aiSale_.next < aiSale_.list.size()) ++aiSale_.next;
+}
+
+void Game::closeComputerSale() {
+    if (!aiSale_.pending) return;
+    aiSale_ = ComputerSale{};
+    aiSaleDone_ = aiTurn_;
+    messages_.clear();
+}
+
 bool Game::computerAdvance() {
     const ActingScope acting(aiActing_);
     if (spinPending()) return false; // the window finishes the spin (finishSpin)
     if (aiCard_.slot >= 0) return false; // the card window presses the card (pressComputerCard)
     if (aiTown_.pending) return false;   // the town dialog replays the plan (pressComputerTownAction)
     if (aiShop_.pending) return false;   // the card shop replays the plan (pressComputerShopAction)
+    if (aiSale_.pending) return false;   // the statistics replay the forced sale (pressComputerSaleAction)
     if (flightReturn_) return false; // Flugzeug (recomp extension for computers): the window's Return
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
     std::vector<std::string> log;
@@ -387,6 +406,12 @@ bool Game::computerAdvance() {
         if (slot >= 0) discardForCard(slot);
         collect();
     }
+    if (phase_ == Phase::Arrived && aiSaleDone_) { // the statistics have replayed the forced sale
+        aiSaleDone_ = false;
+        endTurn();
+        collect();
+        return finish(true);
+    }
     if (phase_ == Phase::Arrived) {
         // State 13 (seg5:7079): the town plan of seg5:8F01, executed by seg1:49D4.
         const int field = players_[size_t(aiPlayer_)].field;
@@ -433,7 +458,15 @@ bool Game::computerAdvance() {
         // executed through the statistics window (seg1:50D1).
         if (cash(aiPlayer_) < 0 && sellableValue(aiPlayer_) > 0) {
             forcedSale_ = true;
-            for (const auto& [town, entry] : aiForcedSale(aiState(aiSteerless_), aiPlayer_)) forcedSell(town, entry);
+            const auto list = aiForcedSale(aiState(aiSteerless_), aiPlayer_);
+            if (computerSaleWindow_) { // seg1:4EA8(0) opens the statistics for computers too
+                aiSale_ = ComputerSale{true, list, 0};
+                aiTurn_ = true;     // the turn ends after the window
+                aiCarry_.swap(log); // reported with the end of the turn
+                messages_.clear();
+                return false;
+            }
+            for (const auto& [town, entry] : list) forcedSell(town, entry);
             collect();
         }
         endTurn();
