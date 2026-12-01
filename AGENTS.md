@@ -126,7 +126,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   what the views read of a game and `src/public_state.{hpp,cpp}` (no SDL) a viewer's redacted
   state with the per-recipient message filter (A5); `src/protocol.{hpp,cpp}`,
   `src/protocol_state.cpp` and `src/protocol_wire.hpp` (no SDL) the session protocol: frames,
-  messages, bounded decoding (B1);
+  messages, bounded decoding (B1); `src/net_transport.{hpp,cpp}` (no SDL) the TCP transport with
+  its network thread (B2);
   `src/local_input.{hpp,cpp}` (no SDL): this machine's commands, which the game window
   and `--play` send through `PlayView::input()` (stage A2).
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the

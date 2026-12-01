@@ -377,6 +377,29 @@ of a played game (frames up to about 3 KB on the test board; the real map is abo
 25 KB), the Hello mismatches, and 40,000 fuzzed bodies (bit flips, cut, extended, random)
 that must be refused or decode to bounded values; it also runs clean under ASan / UBSan.
 
+### Stand B2 (2026-12-01): TCP transport
+
+`NetTransport` (`src/net_transport.hpp`, no SDL, POSIX sockets, no new dependency): a
+host listens (an address, or every address with IPv6 and IPv4 mapped; port 0 picks a
+free one) and numbers its peers from 1; a client connects to one host (peer 0). Only
+numeric IPv4 / IPv6 addresses are taken (no name lookup; discovery later). The default
+port `kDefaultPort` = 41997 is a recomp value. One background thread per endpoint does all
+socket work with `poll()` and a wake-up pipe; the frame loop queues whole frames with
+`send` and takes events (`Connected`, `Message` with the frame body, `Disconnected`,
+`Error` with a German reason) with `poll`, never waiting for the network. Stopping is
+RAII: the destructor wakes and joins the thread and closes every socket. The transport
+cuts the stream into frames (`FrameReader`) but neither decodes nor removes duplicates
+(the authority does). A body of the single type byte 0 is the transport's keepalive,
+sent after `keepaliveMs` (2 s) of quiet and never handed out; nothing received for
+`idleTimeoutMs` (15 s), a frame length the protocol refuses, more than 4 MiB unsent or a
+connect beyond `connectTimeoutMs` (5 s) ends the connection; a host closes connections
+above `maxPeers` (16) at once. All these values are recomp choices, not original ones.
+`tests/net_test.cpp` runs two endpoints in one process over loopback: 500 messages in
+order, a 200 KB frame sent twice and handed on twice, a raw socket's frame byte by byte,
+a bad length, a silent peer timed out while the keepalive holds a quiet one, aborts on
+both sides and a local disconnect, the peer limit, a refused connect, names refused,
+IPv6 loopback and the any-address host; it runs clean under TSan and ASan.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at
