@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The DAC writes of rally.exe (water cycle 0x90..0x99 seg5:3BB9, season land
 // 0x33..0x38 seg5:3CB6) recolour every picture holding those indices.
+#include "busy_cursor.hpp"
 #include "dac_texture.hpp"
 #include "record_canvas.hpp"
 
@@ -104,6 +105,17 @@ int main() {
             CHECK(shown[0x8F].r == 0x8F && shown[0x9A].r == 0x9A && shown[0x39].r == 0x39); // others stay
             CHECK(canvas.shownPalette(nullptr)[0x93].r == 0x93);
         }
+    }
+    { // The wait cursor around rally.exe's file loads (seg6:0297 ...): scopes nest and only
+      // the outermost one restores; without a system cursor nothing changes.
+        CHECK(WaitCursorScope::nesting() == 0);
+        {
+            const WaitCursorScope outer;
+            CHECK(WaitCursorScope::nesting() == 1);
+            { const WaitCursorScope inner; CHECK(WaitCursorScope::nesting() == 2); }
+            CHECK(WaitCursorScope::nesting() == 1);
+        }
+        CHECK(WaitCursorScope::nesting() == 0);
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

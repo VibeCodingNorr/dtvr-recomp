@@ -282,6 +282,9 @@ int GameWindow::run() {
         if (last) break;
         waitFrame(frameStart);
     }
+    // seg5:23A5 (from the main loop's end, seg1:0037 / 00BC): the wait cursor from 23C2
+    // while the game shuts down; it stays until the window is gone (SDL frees it at exit).
+    if (SDL_Cursor* wait = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_WAIT)) SDL_SetCursor(wait);
     return 0;
 }
 

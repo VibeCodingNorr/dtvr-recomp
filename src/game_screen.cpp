@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "game_screen.hpp"
 
+#include "busy_cursor.hpp"
+
 #include "logo_view.hpp"
 
 #include "scene.hpp"
@@ -728,6 +730,8 @@ void GameScreen::drawMap() {
     const int season = game_.loadedSeason();
     updateSeasonWipe(SDL_GetTicks()); // the old tiles stay while the old map is blacked out
     if (season != worldSeason_ && seasonWipe_.stage(SDL_GetTicks()) != SeasonWipe::Stage::Out) {
+        // seg5:186A -> seg6:027F (0297), seg5:3CB6 (3E1C), seg8:7CFB (7D14): the wait cursor.
+        const WaitCursorScope wait;
         world_ = loadSeasonWorld(root_, season, settings_.value[Settings::Views] != 0, &tiles_); // Views
         // seg8:7CFB: the animated objects of the map (rebuilt with the season's tiles).
         try {

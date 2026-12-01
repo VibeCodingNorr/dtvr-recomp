@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "sdl_assets.hpp"
 
+#include "busy_cursor.hpp"
+
 #include "data_paths.hpp"
 #include "sbs.hpp"
 #include "worldmap.hpp"
@@ -25,6 +27,7 @@ std::vector<uint8_t> readFile(const fs::path& path) {
 }
 
 Surface loadBmp(const fs::path& path) {
+    const WaitCursorScope wait; // seg6:027F: the wait cursor while a file loads (seg6:0297)
     Surface image(SDL_LoadBMP(path.c_str()), SDL_FreeSurface);
     if (!image) throw std::runtime_error(path.string() + ": " + SDL_GetError());
     return image;
@@ -72,6 +75,7 @@ std::string upperAscii(std::string s) {
 void loadSbsTextures(SDL_Renderer* renderer, const fs::path& file, const SDL_Palette* palette,
                      std::map<std::string, Texture>& into, int transparent) {
     if (file.empty() || !palette) return;
+    const WaitCursorScope wait; // seg6:3E38 -> seg6:027F (seg6:0297)
     for (const SbsFrame& frame : parseSbs(readFile(file)).frames) {
         Surface surface(SDL_CreateRGBSurfaceWithFormat(0, frame.width, frame.height, 8, SDL_PIXELFORMAT_INDEX8),
                         SDL_FreeSurface);
