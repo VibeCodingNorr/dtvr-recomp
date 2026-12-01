@@ -128,6 +128,7 @@ GameWindow::GameWindow(const GameWindowResources& r)
     play_.game().setStatementWindow(true);  // the player change waits for STAT (seg2:07E1, 12A3)
     play_.game().setInvestmentWindow(true); // a computer's offer waits for the human (seg8:6FBF)
     play_.game().setComputerCardWindow(true); // a computer presses its card in the card window (seg3:4161)
+    play_.game().setComputerTownWindow(true); // a computer's town plan plays in ESTATES (seg1:49D4)
 }
 
 void GameWindow::start() {

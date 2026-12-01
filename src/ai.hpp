@@ -122,7 +122,11 @@ double aiSpareMoney(const AiState& s, int player);
 // hand slot `value`, kind 0 = buy entry `value`; kind 3 = sell entry `value` (only
 // from the ComputerExtraCards extension). `purchases` is DS:8D28.
 struct AiAction { int kind; int value; };
-struct AiTownPlan { std::vector<AiAction> actions; int purchases = 0; };
+struct AiTownPlan {
+    std::vector<AiAction> actions;
+    int purchases = 0;
+    bool extension = false; // the recomp extension's cards (Verkaufen, Kredit) planned the actions
+};
 AiTownPlan aiTownPlan(const AiState& s, int player, int field);
 
 // seg5:962A (computer state 14, the forced sale of seg1:4E39): the player's own, not

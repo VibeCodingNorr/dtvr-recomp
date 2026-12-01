@@ -6,6 +6,7 @@
 //   game_window_frame.cpp    what happens every frame (notices, films, scenes, automatics)
 //   game_window_input.cpp    input of overlays, menus, scenes, map and keys
 //   game_window_dialogs.cpp  input of the game's dialogs (cards, towns, flight, Risiko ...)
+//   game_window_computer*.cpp a computer driving the windows (card press, town dialog)
 #pragma once
 
 #include "busy_cursor.hpp"
@@ -20,6 +21,7 @@
 #include "scripted_input.hpp"
 #include "settings.hpp"
 #include "stop_order.hpp"
+#include "town_replay.hpp"
 
 #include <array>
 #include <filesystem>
@@ -119,7 +121,13 @@ private:
     ReplayCursor cardPress_;
     ReplayCursor targetChoice_; // SELPLAYER for the computer's target (seg2:5546)
     int cardPressTurn_ = -1; // the turn serial of the running press
+    // game_window_computer_town.cpp: a computer's town plan in the town dialog (seg1:49D4)
+    void updateComputerTown();
+    void performTownOp(const TownReplayOp& op);
+    TownDialogReplay townReplay_;
+    int townReplayTurn_ = -1; // the turn serial of the running replay
     bool handleEstates(const SDL_Event& event);
+    void estatesRowDone(bool done); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)
     // game_window_pad.cpp: the game controllers' tick and the recomp pad buttons
     void updatePad();

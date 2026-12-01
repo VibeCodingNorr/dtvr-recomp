@@ -313,7 +313,7 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
-    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0; }
+    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending; }
     // seg3:4161: a computer plays its card through the card window (round
     // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
     // (seg3:1128, the card of seg5:7CD2) set the focus on the chosen card's SBBUTTON, wait
@@ -331,6 +331,25 @@ public:
     // A takeover (seg1:01D7) does not stop the running seg3:4161: its Space reaches the
     // focused card, which then plays as the human's (the game window's own path).
     void dropComputerCard() { aiCard_ = ComputerCard{}; }
+    // seg1:4BDD -> state 13 (seg5:7079) -> seg1:49D4: a computer's town plan (seg5:8F01)
+    // played in the town dialog (round computer-town-dialog). With setComputerTownWindow
+    // (the game window) computerAdvance plans at the stop (seg5:8F01 draws nothing) and
+    // leaves the plan pending; the window opens ESTATES, replays the keys of seg1:49D4
+    // (town_replay.hpp) and calls pressComputerTownAction at each Return on a row and at
+    // the Space on a card, which applies the next planned action in plan order, and
+    // closeComputerTown at the DestroyWindow (seg1:4BC9); the stop then goes on. The
+    // recomp extension's plans (AiTownPlan::extension) stay immediate, without the dialog.
+    void setComputerTownWindow(bool on) { computerTownWindow_ = on; }
+    struct ComputerTown {
+        bool pending = false;
+        int town = -1;
+        std::vector<AiAction> actions; // {item 0 Kaufen / 2 Karte, entry or hand slot}
+        size_t next = 0;               // the next action to apply
+    };
+    const ComputerTown& computerTown() const { return aiTown_; }
+    bool pressComputerTownAction();   // applies actions[next] (also after a takeover)
+    void skipComputerTownAction();    // the window could not press it: dropped, not applied
+    void closeComputerTown();         // DestroyWindow: actions not reached are dropped
     // seg2:5C5A: whether any slot is human. A game of computers runs until
     // requestDemoEnd (Escape / right click, seg1:0211 -> seg2:5CAD sets DS:16 = 1);
     // it ends at the next player change.
@@ -600,6 +619,7 @@ private:
     void planComputerRoute(); // state 5 for the move just started (game_ai.cpp)
     // State 1's card (or the spin) played and the turn's state machine started (game_ai.cpp).
     void computerPlayChoice(int slot, int target, std::vector<std::string>& log);
+    bool applyTownAction(const AiAction& a); // one entry of seg5:8F01's plan (game_ai.cpp)
 
     const Board& board_;
     const std::vector<Town>& towns_;
@@ -631,6 +651,9 @@ private:
     ComputerCard aiCard_;                   // chosen, waiting for the card window's Space (not saved)
     std::vector<std::string> aiCarry_;      // the log of a pressed discard, for the stop's report
     bool computerCardWindow_ = false;       // the game window presses a computer's card
+    ComputerTown aiTown_;                   // the town plan the dialog replays (not saved)
+    bool aiTownDone_ = false;               // the stop's town dialog has run: the stop goes on
+    bool computerTownWindow_ = false;       // the game window replays a computer's town plan
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;

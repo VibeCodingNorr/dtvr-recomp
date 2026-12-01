@@ -340,6 +340,7 @@ AiTownPlan aiTownPlan(const AiState& s, int player, int field) {
     // Recomp extension (not in rally.exe, whose town plan never uses these cards):
     // only when no property card was chosen above.
     if (s.extraCards && !blocked && mode == 0xFF) {
+        const size_t before = plan.actions.size();
         double cash = s.cash(player);
         const int sellSlot = s.cardSlot(player, 1); // Verkaufen: x1.5 (DS:869E)
         if (cash < 0 && sellSlot >= 0) {           // in debt: sell own entries, most valuable first
@@ -366,6 +367,7 @@ AiTownPlan aiTownPlan(const AiState& s, int player, int field) {
                     ++plan.purchases;
                     break;
                 }
+        plan.extension = plan.actions.size() > before;
     }
     return plan;
 }

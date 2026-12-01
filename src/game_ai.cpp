@@ -239,10 +239,37 @@ bool Game::pressComputerCard() {
     return true;
 }
 
+bool Game::applyTownAction(const AiAction& a) {
+    if (a.kind == 2) return playCard(a.value);                    // Karte: the card's handler
+    if (a.kind == 1 || a.kind == 3) return sellProperty(a.value); // Verkaufen (3: extension only)
+    return buyProperty(a.value);                                  // Kaufen
+}
+
+bool Game::pressComputerTownAction() {
+    // seg1:4B8E's Return on the row, or seg3:4161's Space on the card: no seg2:5C02 test in
+    // seg1:49D4, so after a takeover the key acts for the human the same way.
+    if (!aiTown_.pending || aiTown_.next >= aiTown_.actions.size()) return false;
+    const AiAction a = aiTown_.actions[aiTown_.next++];
+    const ActingScope acting(aiActing_);
+    return applyTownAction(a);
+}
+
+void Game::skipComputerTownAction() {
+    if (aiTown_.pending && aiTown_.next < aiTown_.actions.size()) ++aiTown_.next;
+}
+
+void Game::closeComputerTown() {
+    if (!aiTown_.pending) return;
+    aiTown_ = ComputerTown{};
+    aiTownDone_ = aiTurn_; // a computer goes on with its stop; a human who took over with his own
+    messages_.clear();     // reported with each key; the rest of the stop starts a new log
+}
+
 bool Game::computerAdvance() {
     const ActingScope acting(aiActing_);
     if (spinPending()) return false; // the window finishes the spin (finishSpin)
     if (aiCard_.slot >= 0) return false; // the card window presses the card (pressComputerCard)
+    if (aiTown_.pending) return false;   // the town dialog replays the plan (pressComputerTownAction)
     if (flightReturn_) return false; // Flugzeug (recomp extension for computers): the window's Return
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
     std::vector<std::string> log;
@@ -308,7 +335,9 @@ bool Game::computerAdvance() {
     if (phase_ == Phase::Arrived) {
         // State 13 (seg5:7079): the town plan of seg5:8F01, executed by seg1:49D4.
         const int field = players_[size_t(aiPlayer_)].field;
-        if (atCardField()) { // state 12: seg5:7D85 / 7E4F, executed by seg3:4266 (sales first)
+        if (aiTownDone_) { // the dialog has replayed the plan (closeComputerTown): the stop goes on
+            aiTownDone_ = false;
+        } else if (atCardField()) { // state 12: seg5:7D85 / 7E4F, executed by seg3:4266 (sales first)
             for (const AiAction& a : aiCardShopPlan(aiState(aiSteerless_), aiPlayer_, cardShopOffers(deck_), rng_)) {
                 if (a.kind == 1) {
                     for (int k = 0; k < 8; ++k)
@@ -318,10 +347,18 @@ bool Game::computerAdvance() {
             }
         } else if (townAt(field) >= 0) {
             const AiTownPlan plan = aiTownPlan(aiState(aiSteerless_), aiPlayer_, field);
+            // seg1:4BDD opens ESTATES at every town stop (seg2:141A / 1588, no seg2:5C02
+            // test), an empty plan included; seg1:49D4 then plays the plan in it. The
+            // recomp extension's plans have no original sequence: immediate, no dialog.
+            if (computerTownWindow_ && !plan.extension) {
+                aiTown_ = ComputerTown{true, townAt(field), plan.actions, 0};
+                aiTurn_ = true;        // the stop goes on after the dialog
+                aiCarry_.swap(log);    // reported with the rest of the stop
+                messages_.clear();
+                return false;
+            }
             for (const AiAction& a : plan.actions) {
-                if (a.kind == 2) playCard(a.value);
-                else if (a.kind == 3) sellProperty(a.value); // extension only
-                else buyProperty(a.value);
+                applyTownAction(a);
                 collect();
             }
         }
