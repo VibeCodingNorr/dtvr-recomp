@@ -464,6 +464,16 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     g.pendingAllowance_ = -1; // a spin waiting for its window is not part of a state
     g.followUp_ = Game::FollowUp::None; // nor the rest of a stop (SaveSlots refuses it)
     g.rollUndo_.clear();
+    // Nothing of the replaced game's turn survives (a new game through PlayView::newGame, a
+    // load): rally.exe clears DS:10, the Steuerlos driver's saved status, at Spiel
+    // fortsetzen / Spiel laden (seg4:05F6 / 067B), at a new game (seg4:0DBD) and at the
+    // title (seg8:03C5), and restarts the computer's state machine (seg4:0654 / 06D9 /
+    // 0EC6 -> seg5:6BF2 -> 6CE8: DS:8CDC / 8CDE / 4E5C / 4E5E / 8D2A = 0).
+    g.steerSaved_ = 0;
+    g.aiTurn_ = false;
+    g.aiSteerless_ = false;
+    g.aiRoute_.clear();
+    g.aiRoutePlanned_ = false;
     return true;
 }
 

@@ -3,8 +3,10 @@
 // victim plays and spins himself; once the move has started the computer drives it
 // with random route scores, and the Return of the arrival gives the status back.
 #include "game.hpp"
+#include "save.hpp"
 
 #include <cstdio>
+#include <string>
 
 using namespace dtvr;
 
@@ -134,10 +136,34 @@ static void computerVictim() {
     CHECK(false);
 }
 
+// A new game or a load replaces the state mid-swap (the demo ended by Escape during a
+// Steuerlos drive): DS:10 and the computer's state must not reach the new game
+// (seg4:0DBD / 05F6 / 067B, seg5:6CE8), or its first Return would write status 2.
+static void replacedMidSwap() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    const std::array<uint8_t, kPlayerSlots> slots{1, 1, 0, 0, 0, 0, 0, 0};
+    for (uint16_t seed = 1; seed < 3000; ++seed) {
+        Game g(board, towns, slots, 0, seed, 8);
+        g.setRandomEvents(false);
+        if (!steerlessOnOne(g) || !g.roll() || g.phase() != Game::Phase::Move) continue;
+        CHECK(g.steerlessSavedStatus() == 1 && g.computerTurnRunning());
+        Game fresh(board, towns, slots, 0, uint16_t(seed + 1), 8);
+        std::string error;
+        CHECK(SaveCodec::decode(g, SaveCodec::encode(fresh), error));
+        CHECK(g.steerlessSavedStatus() == 0 && !g.computerTurnRunning());
+        CHECK(g.computerEscapeAction() == Game::EscapeAction::None); // two humans
+        CHECK(g.players()[0].status == 1 && g.players()[1].status == 1);
+        return;
+    }
+    CHECK(false); // no seed with Steuerlos in the first hand
+}
+
 int main() {
     humanSpins();
     cardMove();
     computerVictim();
+    replacedMidSwap();
     if (!failures) std::puts("steerless-test: OK");
     return failures ? 1 : 0;
 }

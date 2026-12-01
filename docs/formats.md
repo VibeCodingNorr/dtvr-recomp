@@ -807,8 +807,9 @@ dialog.
   (texts 1000–1002, 1010–1012; `random(2)` yields 0..2); Blockieren (seg3:1AB9)
   bit 0x08 → the target cannot use cards (checked at seg2:0B29, texts 1020–1022),
   cleared when that player's turn ends; Steuerlos (seg3:1994) bit 0x20 → the
-  target's vehicle is driven by the computer routine seg5:A1CD for a turn (not
-  rebuilt, depends on the computer player). Tschüss sets bit 0x10 (seg3:2B88,
+  target plays his cards and spins himself; once his move has started (seg2:0A2F) the
+  computer routine seg5:A1CD drives it with random route scores until the Return of the
+  arrival (seg2:0CF9), rebuilt in round steuerlos-ds10 (see "Steuerlos" below). Tschüss sets bit 0x10 (seg3:2B88,
   meaning open).
 
 Rebuilt: selling at full value from the town, credit charge and clearing at the
@@ -1497,7 +1498,10 @@ Risiko, card fields, Nebel, computer players.
   current player has status 2 (seg1:00D2, `GameWindow::computerTurnFilter`, see "Taking
   over a computer"). DS:10 is not saved: rally.exe saves only
   at a turn start (DS:10 = 0) and the rebuild's save dialog and autosave are reached
-  only then as well; loading clears it (seg4:05F6 / 067B). Rules revision 59.
+  only then as well; loading clears it (seg4:05F6 / 067B), a new game (seg4:0DBD) and
+  the title (seg8:03C5) too, and both restart the computer's state machine (seg4:0654 /
+  06D9 / 0EC6 → seg5:6BF2 → 6CE8): `SaveCodec::decode`, through which a new game and a
+  load replace the state, resets DS:10 and the computer's turn state. Rules revision 59.
 - **Risiko** (card 26, seg7:674D): opens its own window with a reaction game;
   rebuilt in round 19 (seg10:1DDE is `rand()`, not a clock as first noted).
 
