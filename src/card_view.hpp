@@ -31,6 +31,10 @@ public:
     Input mouseDown(int x, int y) { return buttons_.mouseDown(x, y); }
     Input mouseUp(int x, int y) { return buttons_.mouseUp(x, y); }
     Input key(SDL_Keycode key, Uint16 mod) { return buttons_.key(key, mod, true); }
+    // SetFocus on the button of a hand slot (seg3:41DA, the computer's press): the red
+    // frame moves without a sound (WM_SETFOCUS seg1:1111 only sets state bit 4).
+    void focusSlot(int slot) { buttons_.setFocus(slot); }
+    int focusedSlot() const { return buttons_.focus(); }
     // `disabled` is the frame dis_<language> of <n>_assort.sbs laid over a disabled
     // card (SBBUTTON paint seg1:1902, state bit 0x10).
     void draw(SDL_Texture* disabled);

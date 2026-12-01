@@ -313,7 +313,24 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
-    bool computerTurnRunning() const { return aiTurn_; }
+    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0; }
+    // seg3:4161: a computer plays its card through the card window (round
+    // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
+    // (seg3:1128, the card of seg5:7CD2) set the focus on the chosen card's SBBUTTON, wait
+    // seg6:0F60(1500) and post 0x7EF / Space to it: Plopp02 and the card's WM_COMMAND, as a
+    // human's Space. With setComputerCardWindow (the game window) computerAdvance only
+    // chooses the card (all its draws) and leaves it pending; the window shows the press and
+    // calls pressComputerCard, which plays or drops it (the draws of the play itself
+    // follow, in the immediate path's order). Without the window the card plays at once.
+    // Only the cards rally.exe's computers play go this way: the recomp extension cards
+    // (Nägel, Flugzeug, Risiko, Steuerlos, ComputerExtraCards) stay immediate.
+    void setComputerCardWindow(bool on) { computerCardWindow_ = on; }
+    struct ComputerCard { int slot = -1; int target = -1; bool discard = false; };
+    const ComputerCard& computerCard() const { return aiCard_; } // slot -1: none pending
+    bool pressComputerCard();
+    // A takeover (seg1:01D7) does not stop the running seg3:4161: its Space reaches the
+    // focused card, which then plays as the human's (the game window's own path).
+    void dropComputerCard() { aiCard_ = ComputerCard{}; }
     // seg2:5C5A: whether any slot is human. A game of computers runs until
     // requestDemoEnd (Escape / right click, seg1:0211 -> seg2:5CAD sets DS:16 = 1);
     // it ends at the next player change.
@@ -581,6 +598,8 @@ private:
     uint16_t routeMask() const { return eastOpen_ ? 0 : 0x4000; }
     AiState aiState(bool steerless) const;
     void planComputerRoute(); // state 5 for the move just started (game_ai.cpp)
+    // State 1's card (or the spin) played and the turn's state machine started (game_ai.cpp).
+    void computerPlayChoice(int slot, int target, std::vector<std::string>& log);
 
     const Board& board_;
     const std::vector<Town>& towns_;
@@ -609,6 +628,9 @@ private:
     uint8_t steerSaved_ = 0;
     std::vector<int> aiRoute_;              // fields still to drive
     bool aiRoutePlanned_ = false;           // state 5 (seg5:72C2) has run for this move
+    ComputerCard aiCard_;                   // chosen, waiting for the card window's Space (not saved)
+    std::vector<std::string> aiCarry_;      // the log of a pressed discard, for the stop's report
+    bool computerCardWindow_ = false;       // the game window presses a computer's card
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;

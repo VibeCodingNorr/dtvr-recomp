@@ -127,7 +127,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order, with
   `src/input_filter.{hpp,cpp}` (no SDL) the message filter seg1:00D2 of a computer's turn) and
-  `src/game_window_dialogs.cpp` (game dialogs);
+  `src/game_window_dialogs.cpp` (game dialogs) and `src/game_window_computer.cpp` (the computer's presses in the windows);
   `src/slot_view.{hpp,cpp}`: the slot machine over the map with `src/slot_records.{hpp,cpp}` (no SDL) its animation records; `src/message_view.{hpp,cpp}`: the
   message window (texts from `Game::takeNotices`); `src/menu_view.{hpp,cpp}`: the menu window
   (menu resources of the language file); `src/card_view.{hpp,cpp}`: the card window and `src/card_window_choice.{hpp,cpp}` (no SDL) its play path;

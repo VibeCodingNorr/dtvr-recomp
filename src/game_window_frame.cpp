@@ -166,8 +166,9 @@ void GameWindow::updateFrame(int frame) {
         cardsFromEstates_ = false;
         if (screen_.estates().afterCardWindow(play_.game().propertyMode())) sound_.play(2, 2); // the posted Enter
     }
+    updateComputerCard(); // a computer's card press (seg3:4161): game_window_computer.cpp
     // seg3:1057: after text 403 the card window opens in discard mode (seg3:0887(0)) and
-    // stays until a card is dropped.
+    // stays until a card is dropped (a computer's through updateComputerCard).
     if (!screen_.title() && !moving_ && play_.game().yellowCardPending() && !screen_.messages().open() && !cards_.isOpen()
         && !play_.game().isComputer(play_.game().currentPlayer()) && cards_.open(play_.game(), -1))
         cardWindowState_ = turnState();
@@ -435,11 +436,13 @@ bool GameWindow::gameWindowOpen() {
 }
 
 // The timing of the computer's waits in the windows (computer_replay.hpp): the pause
-// factor of seg6:0EDE and DS:16. "Computerzüge" stays out (tempo 1) until the user decides.
+// factor of seg6:0EDE and DS:16, and the recomp's "Computerzüge" dividing them as it divides
+// the message waits (user decision 2026-12-01; 1 = rally.exe's timing).
 ReplayTiming GameWindow::replayTiming() const {
     ReplayTiming t;
     t.pauseFactor = screen_.settings().pauseFactor();
     t.demoEnding = play_.game().demoEnding();
+    t.tempo = screen_.settings().computerTempo;
     return t;
 }
 

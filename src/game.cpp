@@ -829,6 +829,8 @@ void Game::beginTurn(int player) {
     // seg2:041B: seg5:6CE8 clears the computer's state machine (seg5:6BF2 starts it again
     // from the card choice, computerAdvance with aiTurn_ false).
     aiTurn_ = false;
+    aiCard_ = ComputerCard{};
+    aiCarry_.clear();
     aiSteerless_ = false;
     aiRoute_.clear();
     aiRoutePlanned_ = false;

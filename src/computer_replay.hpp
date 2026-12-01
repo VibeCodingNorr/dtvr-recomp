@@ -27,8 +27,8 @@ inline ReplayWait pausedWait(int n) { return {ReplayWait::Kind::Paused, n}; } //
 struct ReplayTiming {
     double pauseFactor = 1.0; // Settings::pauseFactor(), DS:858E[DS:1642]
     bool demoEnding = false;  // DS:16
-    // Recomp hook for "Computerzüge" (Settings::computerTempo): a divisor of the waits.
-    // Pending user decision; the game window passes 1 (rally.exe's timing).
+    // Recomp: "Computerzüge" (Settings::computerTempo 1 / 2 / 4) divides the waits as it
+    // divides the message waits (user decision 2026-12-01); 1 is rally.exe's timing.
     int tempo = 1;
 };
 
@@ -61,5 +61,13 @@ private:
     size_t next_ = 0;
     uint32_t since_ = 0;
 };
+
+// seg3:4161 on the card window (round computer-card-window): the window opens (0x407 from
+// state 3, or seg3:0887(0) for the discard after text 403); one pass later state 9
+// (seg5:6F6A) / the discard loop (seg3:10FC -> 1128) calls seg3:4161, which sets the focus
+// on the card's SBBUTTON (seg3:41DA, no sound), waits seg6:0F60(1500) (seg3:41E2) and
+// posts 0x7EF / VK_SPACE to the focused window (seg3:41EA-41F9).
+enum CardPressAction { kCardPressFocus = 0, kCardPressSpace = 1 };
+std::vector<ReplayCursor::Step> cardPressSteps();
 
 } // namespace dtvr

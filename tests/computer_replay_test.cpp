@@ -33,7 +33,7 @@ int main() {
     t.demoEnding = true;
     CHECK(computerFirstCommandMs(t) == 40);
     t.demoEnding = false;
-    // The tempo hook divides (pending user decision; the game window passes 1).
+    // Computerzüge divides (user decision 2026-12-01; the game window passes its setting).
     t.tempo = 2;
     CHECK(replayMs(passWait(1000), t) == 310);
     t.tempo = 1;

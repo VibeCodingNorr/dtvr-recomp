@@ -1780,7 +1780,9 @@ Rebuilt in `src/ai.cpp` (tables, graph, distances, score, route, town plan) and
   formats it with the player name, shows it (seg6:51EA) and calls seg3:0887(0);
   the game window opens the card window after the message and drops the clicked
   card (`Game::discardForCard`). The window cannot be closed without dropping a
-  card: the cancel of mode 0 only plays sound 7 (seg4:0B47, round 93).
+  card: the cancel of mode 0 only plays sound 7 (seg4:0B47, round 93). A computer's
+  drop is pressed in the same window since round computer-card-window ("Computers in
+  the windows").
 - **Card field** state 12: seg5:7D85 sells every hand card without a worth
   (adding half its value), seg5:7E4F takes spare money (seg5:9A34) plus the
   sales, collects affordable offers with a worth, scores them worth +
@@ -2684,11 +2686,45 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   0F74). Rebuilt as `replayPasses` / `replayMs` and `ReplayCursor` (a step list, each step
   after its wait) in `src/computer_replay.{hpp,cpp}` (no SDL,
   `tests/computer_replay_test.cpp`); `GameWindow::replayTiming` supplies
-  `Settings::pauseFactor()` and DS:16. **Pending user decision:** whether the recomp's
-  "Computerzüge" (`Settings::computerTempo`) also divides these waits as it divides the
-  message waits; `ReplayTiming::tempo` is the hook, kept at 1 (rally.exe's timing). The
-  windows themselves follow in later rounds (card window, SELPLAYER, ESTATES, card shop,
-  forced sale).
+  `Settings::pauseFactor()` and DS:16. *Recomp (user decision 2026-12-01):*
+  "Computerzüge" (`Settings::computerTempo` 1 / 2 / 4) divides these waits, the ONFIELD
+  hold included, as it divides the message waits (`ReplayTiming::tempo`); 1 keeps
+  rally.exe's timing. The windows follow round by round (card window below; SELPLAYER,
+  ESTATES, card shop, forced sale open).
+- **Card window** (round computer-card-window): state 3 (seg5:6F4F) sets state 8 and
+  seg6:1532 posts WM_COMMAND 0x407 after the ONFIELD hold; the main window's 0x407
+  (seg4:0930) opens the card window as for a human (seg2:0B08, seg3:0887(2)) and runs
+  its loop seg3:10D7(0). The window's set-up ends with SetFocus on every occupied slot
+  (seg3:0A77–0AE4), DS:9ADA = 1 and seg5:712F (state 8 → 9, seg3:0AED). seg2:1C37 calls
+  seg5:6D20 (seg2:1C67), so the loop's next pass runs state 9 (seg5:6F6A): seg5:712F
+  (→ 10), seg3:4161(DS:8D21). **seg3:4161(slot):** 0 for slot 0xFF or an empty hand byte
+  (+0x24 + slot, seg3:4175–41A3); the card's button DS:9EDA[card · 7] + 5 gets the focus
+  (seg3:41A6–41DA; WM_SETFOCUS seg1:1111 sets bit 4 and repaints, no sound);
+  seg6:0F60(1500) (seg3:41E2, 46 passes, 920 ms, no pause factor); PostMessage(GetFocus(),
+  0x7EF, VK_SPACE) (seg3:41EA–41F9). seg1:00D2 passes 0x7EF, seg1:0176 makes it
+  WM_KEYDOWN, and the SBBUTTON's Space (seg1:0F9C) plays Plopp02 on channel 2 and sends
+  the card's WM_COMMAND, exactly a human's Space. The discard of a full hand: seg3:1057
+  shows text 403, opens seg3:0887(0) and runs seg3:10D7(1), whose loop drains the queue,
+  runs one pass (seg3:10FC) and, for a computer (seg2:5C02, seg3:1115), presses
+  seg5:7CD2's card through seg3:4161 (seg3:1128–1131). No seg2:5C02 test in seg3:4161:
+  a takeover meanwhile does not stop it, and the Space goes to whatever has the focus.
+  *Rebuilt:* `Game::setComputerCardWindow` (the game window): computerAdvance draws the
+  card choice (seg5:7386) and leaves the card pending (`Game::computerCard`), the discard
+  likewise with seg5:7CD2's slot (no draw); `GameWindow::updateComputerCard`
+  (src/game_window_computer.cpp) opens the card window (mask 2, or all cards for the
+  discard), runs `cardPressSteps` (one pass, focus via `CardView::focusSlot`, 0F60(1500),
+  Space) with `ReplayCursor` and feeds the Space to the view directly, behind
+  computerTurnFilter: Plopp02, then `Game::pressComputerCard` plays the card (target of
+  the card choice) or drops it; the stop goes on afterwards. After a takeover the pending
+  card is dropped and the Space goes through the human's card window path (the focused
+  card, SELPLAYER for a target card); if he closed the window, nothing plays. The draws
+  and their order are those of the immediate path (`tests/computer_card_test.cpp`
+  compares the save state turn by turn over seeded three-computer games); `--play`,
+  `runComputerTurn` and windowless games keep the immediate play. *Recomp decision
+  (2026-12-01):* the extension cards of ComputerExtraCards (Nägel, Flugzeug, Risiko,
+  Steuerlos) stay immediate without the card window: rally.exe's computers never play
+  them, so there is no original press to show. The target card's SELPLAYER for a computer
+  (seg2:5546) follows in the next round; the computer's target is applied at the press.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is

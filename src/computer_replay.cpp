@@ -21,6 +21,11 @@ uint32_t computerFirstCommandMs(const ReplayTiming& timing) {
     return 2 * kGamePassMs / uint32_t(timing.tempo > 0 ? timing.tempo : 1) + replayMs(passWait(1000), timing);
 }
 
+std::vector<ReplayCursor::Step> cardPressSteps() {
+    // One game pass (32 >> 5) to state 9 / the discard loop's seg2:1C37, then seg3:4161.
+    return {{passWait(32), kCardPressFocus}, {passWait(1500), kCardPressSpace}};
+}
+
 void ReplayCursor::start(std::vector<Step> steps, const ReplayTiming& timing, uint32_t now) {
     steps_ = std::move(steps);
     timing_ = timing;

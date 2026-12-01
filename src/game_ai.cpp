@@ -186,14 +186,66 @@ void Game::planComputerRoute() {
     aiRoutePlanned_ = true;
 }
 
-bool Game::computerAdvance() {
-    struct Acting { bool& flag; explicit Acting(bool& f) : flag(f) { flag = true; } ~Acting() { flag = false; } } acting(aiActing_);
+namespace {
+// aiActing_ while the computer's own calls run (roll / playCard refuse others' on its turn).
+struct ActingScope {
+    bool& flag;
+    explicit ActingScope(bool& f) : flag(f) { flag = true; }
+    ~ActingScope() { flag = false; }
+};
+// The recomp extension cards a computer plays only with ComputerExtraCards: rally.exe's
+// computers never play them (docs/formats.md "Computer players"), so there is no
+// original card-window press to show; they stay immediate (user decision 2026-12-01).
+bool computerExtensionCard(int type) {
+    const CardKind kind = cardKind(type);
+    return kind == CardKind::Naegel || kind == CardKind::Flugzeug || kind == CardKind::Risiko
+           || kind == CardKind::Steuerlos;
+}
+} // namespace
+
+void Game::computerPlayChoice(int slot, int target, std::vector<std::string>& log) {
+    if (slot < 0 || !playCard(slot, target)) roll();
+    for (int guard = 0; phase_ == Phase::Risiko && guard < 1000; ++guard) risikoTick(); // presses inside
+    log.insert(log.end(), messages_.begin(), messages_.end());
+    if (phase_ == Phase::Roll && current_ != aiPlayer_) return; // the card ended the turn
+    aiTurn_ = true;
+    aiRoute_.clear();
+    aiRoutePlanned_ = false;
+    if (flightReturn_) return; // the arrival follows the posted Return (seg3:3361)
+    if (phase_ == Phase::Move) planComputerRoute(); // the move started at once (no slot window)
+}
+
+bool Game::pressComputerCard() {
+    // The Space of seg3:4161 (seg3:41F0) reaches the card: state 9's card goes to its
+    // handler (seg3:0E11 -> 0EDB), the discard window's to seg3:1057's drop.
+    const ComputerCard card = aiCard_;
+    aiCard_ = ComputerCard{};
+    if (card.slot < 0) return false;
+    const ActingScope acting(aiActing_);
+    if (card.discard) {
+        // The stop goes on with the next computerAdvance, which reports the drop with it
+        // (one log, as the immediate path's).
+        const bool dropped = discardForCard(card.slot);
+        aiCarry_ = messages_;
+        messages_.clear();
+        return dropped;
+    }
     std::vector<std::string> log;
-    auto collect = [&] { log.insert(log.end(), messages_.begin(), messages_.end()); };
-    auto finish = [&](bool result) { messages_ = log; return result; };
+    computerPlayChoice(card.slot, card.target, log);
+    messages_ = log;
+    return true;
+}
+
+bool Game::computerAdvance() {
+    const ActingScope acting(aiActing_);
     if (spinPending()) return false; // the window finishes the spin (finishSpin)
+    if (aiCard_.slot >= 0) return false; // the card window presses the card (pressComputerCard)
     if (flightReturn_) return false; // Flugzeug (recomp extension for computers): the window's Return
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
+    std::vector<std::string> log;
+    if (aiTurn_) log.swap(aiCarry_); // a pressed discard's messages, reported with the stop
+    auto collect = [&] { log.insert(log.end(), messages_.begin(), messages_.end()); };
+    auto finish = [&](bool result) { messages_ = log; return result; };
     if (!aiTurn_) {
         if (phase_ != Phase::Roll || !computerControls()) return false;
         // seg5:6BF2 -> 6CE8: DS:8D2A = 0. The card choice reads the Steuerlos bit itself
@@ -203,15 +255,13 @@ bool Game::computerAdvance() {
         declineInvestment(); // no window: the decline of its timeout at once (see setInvestmentWindow)
         // State 1: card choice (seg5:7386); without a card the computer spins (state 2).
         const AiCardChoice card = aiChooseCard(aiState(aiSteerless_), aiPlayer_, obstacles_, rng_);
-        if (card.slot < 0 || !playCard(card.slot, card.target)) roll();
-        for (int guard = 0; phase_ == Phase::Risiko && guard < 1000; ++guard) risikoTick(); // presses inside
-        collect();
-        if (phase_ == Phase::Roll && current_ != aiPlayer_) return finish(true); // the card ended the turn
-        aiTurn_ = true;
-        aiRoute_.clear();
-        aiRoutePlanned_ = false;
-        if (flightReturn_) return finish(true); // the arrival follows the posted Return (seg3:3361)
-        if (phase_ == Phase::Move) planComputerRoute(); // the move started at once (no slot window)
+        // State 3 (seg5:6F4F) -> 0x407 opens the card window, state 9 (seg5:6F6A) presses
+        // the card (seg3:4161); the draws above are complete, the play's own follow it.
+        if (computerCardWindow_ && card.slot >= 0 && !computerExtensionCard(card.type)) {
+            aiCard_ = {card.slot, card.target, false};
+            return finish(false); // nothing to report yet: the press reports choice and play
+        }
+        computerPlayChoice(card.slot, card.target, log);
         return finish(true);
     }
     if (phase_ == Phase::Move && !aiRoutePlanned_) {
@@ -244,6 +294,11 @@ bool Game::computerAdvance() {
     if (!isComputer(aiPlayer_)) return finish(true);
     if (phase_ == Phase::Arrived && yellowPending_) { // seg3:1128: seg5:7CD2 picks the card to drop
         const int slot = aiLeastValuableCard(aiState(aiSteerless_), aiPlayer_);
+        if (computerCardWindow_ && slot >= 0) { // seg3:4161 presses it in the discard window
+            aiTurn_ = true;                     // the stop goes on after the press
+            aiCard_ = {slot, -1, true};
+            return finish(false);
+        }
         if (slot >= 0) discardForCard(slot);
         collect();
     }
