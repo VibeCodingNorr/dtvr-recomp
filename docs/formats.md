@@ -302,9 +302,12 @@ Confirmed from code unless marked otherwise.
   (vehicle speed, view, the time the player took), as with the ambient and
   destination-light draws; not modelled — the rebuild always uses the reached
   destination. The route itself draws no random number.
-  **Assumption:** the overview (seg1:A240, from the RALLY command handler seg4:08DC /
-  099F) is not opened while the ZIEL window (seg7:372F holds the focus, seg7:37C1)
-  has stored the new A10D; if it were, seg1:A4E4 / A5BD would rebuild the array
+  *Traced (round small-traces, was an assumption):* the overview (seg1:A240, from the
+  RALLY command handler seg4:08DC / 099F) cannot be opened while the ZIEL window
+  (seg7:372F holds the focus, seg7:37C1) has stored the new A10D: ZIEL's WM_CREATE
+  clears DS:96A0 (seg7:4DDD), so the canvas's right button reaches no RIGHTBTN
+  (seg8:018C → seg4:0417 only with DS:96A0), no menu is open during the field action,
+  and ZIEL itself handles only Escape, Space and Return (seg7:4D0A); if it were, seg1:A4E4 / A5BD would rebuild the array
   from the new destination before seg2:1495. The early exit of seg2:9996's restore
   (A10B or A10D = 0xFFFF) does not occur with fields. Rebuilt as
   `distanceTable` (src/rules.cpp) and `Game::distanceTable`, used by the computer
@@ -3566,7 +3569,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   destination is reached and the car has arrived; frames filled, drawn with the
   +0xD flags and dirty rectangles, hidden until pass 1 (tests
   `tests/finale_scenes_test.cpp`). The window is centred on the canvas (seg6:0000, round
-  111) with the wooden border of seg6:1A68 (round 112). **Assumptions:** records draw with their top-left corner at the position.
+  111) with the wooden border of seg6:1A68 (round 112). *Traced (round small-traces, was an assumption):* records draw with their
+  top-left corner at the position — seg2:6F69 builds a record's rectangle from +0x14 /
+  +0x16 as left / top and adds the frame's width and height (seg2:70BF–7100), no offset.
   **Input** (round 94): the window ZIEL (seg7:50D6) takes Escape, Space, Enter
   and the left button: seg5:607B(−1) (only the PLINFO repaint) and DS:A29C = 0 end
   the loop seg7:3536..3677 (set to 1 on its first pass, seg7:35F0); the window is
@@ -5145,7 +5150,13 @@ a recomp element and now reads the pad itself:
 - Rebuilt in `src/voice_sync.cpp` (no SDL, tested) and `src/subtitle_view.cpp`
   for ZIEL, BILANZ and Sieg (the intro since round 89); forced on when the game
   runs without audio. **Assumption:** the position uses the elapsed time (the
-  TimerCount path) also with voice output.
+  TimerCount path) also with voice output. *Round small-traces:* with voice rally.exe
+  reads waveOutGetPosition (seg1:3F46), which stands still while a lost focus pauses the
+  voice (seg4:0D4E); the rebuild's elapsed time goes on, so after a focus loss during a
+  voice the subtitle, the talking animation and the cue of that scene run ahead. Every
+  consumer of the position (subtitles, talking, cue, playing in ZIEL, the announcement,
+  BILANZ, Sieg and the intro) would have to read the voice's device position; not done
+  (visible only after a focus loss, and the scenes' pass timing would change with it).
 
 ### Sights (round 87)
 
