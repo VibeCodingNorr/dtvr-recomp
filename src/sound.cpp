@@ -67,12 +67,13 @@ void SoundPlayer::playFile(int channel, const fs::path& file, int loops) {
     SDL_UnlockAudioDevice(device_);
 }
 
-bool SoundPlayer::convert(const fs::path& path, std::vector<int16_t>& out) const {
+bool SoundPlayer::convert(const fs::path& path, std::vector<int16_t>& out, Uint32* sourceBytes) const {
     const WaitCursorScope wait; // seg1:2E69 (3030) / the WAV loader (seg1:31F6): the wait cursor
     SDL_AudioSpec spec{};
     Uint8* data = nullptr;
     Uint32 length = 0;
     if (path.empty() || !SDL_LoadWAV(path.string().c_str(), &spec, &data, &length)) return false;
+    if (sourceBytes) *sourceBytes = length;
     SDL_AudioCVT cvt{};
     if (SDL_BuildAudioCVT(&cvt, spec.format, spec.channels, spec.freq, AUDIO_S16SYS, spec_.channels, spec_.freq) >= 0) {
         std::vector<Uint8> buffer(size_t(length) * size_t(cvt.len_mult));
@@ -115,9 +116,11 @@ void SoundPlayer::playVoice(int channel, const fs::path& file) {
     silentUntil_[size_t(channel)] = 0;
     if (device_ && voiceEnabled_) { // voices do not depend on Sound-F/X (seg1:3661)
         std::vector<int16_t> samples;
-        if (!convert(file, samples)) return;
+        Uint32 sourceBytes = 0;
+        if (!convert(file, samples, &sourceBytes)) return;
         SDL_LockAudioDevice(device_);
         voiceSamples_ = std::move(samples);
+        voiceSourceBytes_ = sourceBytes;
         voiceChannel_ = channel;
         flushEffects(); // seg1:33E6: WaveMixActivate(FALSE) before waveOutOpen
         voices_[size_t(channel)] = {&voiceSamples_, 0, 0};
@@ -133,6 +136,21 @@ void SoundPlayer::playVoice(int channel, const fs::path& file) {
     const Uint32 ms = spec.freq > 0 && frame > 0 ? Uint32(uint64_t(length / frame) * 1000 / Uint32(spec.freq)) : 0;
     SDL_FreeWAV(data);
     silentUntil_[size_t(channel)] = SDL_GetTicks() + ms;
+}
+
+VoiceDevice SoundPlayer::voiceDevice(int channel) {
+    VoiceDevice d;
+    d.active = device_ != 0 && voiceEnabled_; // seg1:3F6C / 3F75: DS:9552 and DS:B5D4
+    if (!d.active || channel < 0 || channel > 7) return d;
+    SDL_LockAudioDevice(device_);
+    const Voice& v = voices_[size_t(channel)];
+    if (channel == voiceChannel_ && v.samples && !v.samples->empty()) {
+        d.playing = true;
+        // waveOutGetPosition in bytes of the source file: the share already mixed.
+        d.bytes = uint32_t(uint64_t(v.pos) * voiceSourceBytes_ / v.samples->size());
+    }
+    SDL_UnlockAudioDevice(device_);
+    return d;
 }
 
 bool SoundPlayer::busy(int channel) {

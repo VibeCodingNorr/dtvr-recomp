@@ -80,6 +80,23 @@ int main() {
     t.stop();
     check(t.poll(5000) == 0, "stopped");
 
+    { // seg1:3F46's device path (round voice-position): the played bytes, no length clamp,
+      // 0 after the end; a paused voice stands still while the elapsed time runs on.
+        const VoiceSyncRecord& rec = table[0];
+        VoiceDevice paused{true, 400, true};
+        check(voiceSyncPosition(rec, 90000, paused) == 400, "device: the bytes, not the elapsed time");
+        check(voiceSyncText(rec, 90000, paused) == 40011, "device: the text at the played position");
+        check(voiceSyncPlaying(rec, 90000, paused), "device: still playing while paused");
+        VoiceDevice ended{true, 0, false};
+        check(voiceSyncText(rec, 10, ended) == 0 && !voiceSyncPlaying(rec, 10, ended), "device: 0 after the end");
+        check(voiceSyncText(rec, 40) == 40011 && voiceSyncPosition(rec, 40) == 440, "timer path: elapsed x 11");
+        check(voiceSyncPosition(rec, 101) == 0, "timer path: 0 past the length");
+        SubtitleTrack tr;
+        tr.start(&rec, 0);
+        check(tr.poll(1, VoiceDevice{true, 10, true}) == 40010, "track with the device: first text");
+        check(tr.poll(5000, VoiceDevice{true, 20, true}) == 40010, "track: a long pause keeps the text");
+        check(tr.poll(5020, VoiceDevice{true, 340, true}) == 40011, "track: on with the device");
+    }
     bool threw = false;
     try { parseVoiceSync(std::vector<uint8_t>(0xD1, 0)); } catch (const std::runtime_error&) { threw = true; }
     check(threw, "size not a multiple of 0xD0");

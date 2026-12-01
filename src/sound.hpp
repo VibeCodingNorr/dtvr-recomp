@@ -14,6 +14,8 @@
 // the two is limited softly instead of being clipped.
 #pragma once
 
+#include "voice_sync.hpp"
+
 #include <SDL.h>
 
 #include <array>
@@ -55,6 +57,10 @@ public:
     void setVoiceVolume(int percent) { voice_ = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
     // WM_ACTIVATEAPP (seg4:0CAE): without the focus a voice pauses, the effects stop.
     void setFocused(bool focused);
+    // seg1:3F46's device path for the voice on `channel` (voice_sync.hpp): active with a
+    // device and [Setup] Voice; the bytes of the file played so far, standing still while
+    // a lost focus pauses the voice; 0 once it has ended.
+    VoiceDevice voiceDevice(int channel);
     // Whether a sound still plays on the channel (seg1:3E64 waits for voices).
     bool busy(int channel);
     // Must outlive this audio device; all sources share one stereo mixer.
@@ -67,10 +73,11 @@ private:
     static void callback(void* self, Uint8* stream, int len);
     void mix(int16_t* out, size_t samples);
     const std::vector<int16_t>* load(int sound);
-    bool convert(const std::filesystem::path& path, std::vector<int16_t>& out) const;
+    bool convert(const std::filesystem::path& path, std::vector<int16_t>& out, Uint32* sourceBytes = nullptr) const;
     std::vector<int16_t> fileSamples_; // the last file of playFile
     std::vector<int16_t> voiceSamples_; // the voice played outside WaveMix
     int voiceChannel_ = -1;             // its channel while it sounds (callback clears it)
+    Uint32 voiceSourceBytes_ = 0;       // the voice file's data bytes (waveOutGetPosition's unit)
     bool focused_ = true;
     std::atomic<int> master_{100};
     std::atomic<int> effects_{100}, voice_{100};

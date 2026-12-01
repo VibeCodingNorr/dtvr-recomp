@@ -87,6 +87,7 @@ bool IntroView::start(SoundPlayer* sound, SubtitleView* subtitles, bool subtitle
     SDL_SetSurfacePalette(scene_.get(), palette_);
     sync_ = loadVoiceSync(root_, language_);
     script_ = IntroScript(&sync_);
+    if (sound_) script_.setVoiceDevice([this] { return sound_->voiceDevice(kVoiceChannel); });
     rand_ = &random; // seg5:0029 seeds rand() with the time before the intro (seg5:0188)
     effect_ = Effect::None;
     active_ = true;
@@ -129,7 +130,10 @@ void IntroView::apply(const IntroEvent& e, Uint32 now) {
     case IntroEvent::Voice: {
         const fs::path wav = findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "intro" / (e.name + ".wav"));
         if (sound_) sound_->playVoice(kVoiceChannel, wav);
-        if (subtitles_ && effect_ == Effect::None) subtitles_->voice(e.name + ".wav", window(), now);
+        if (subtitles_ && effect_ == Effect::None)
+            subtitles_->voice(e.name + ".wav", window(), now, [this]() -> VoiceDevice {
+                return sound_ ? sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};
+            });
         break;
     }
     case IntroEvent::FillFile: // seg7:1E3C: the frames become opaque, club.bmp stays

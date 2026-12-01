@@ -61,6 +61,9 @@ public:
         bool keyed = false;              // +0xD: colour key 0xFF (seg6:4252)
     };
     const Record& record(int i) const { return records_[size_t(i)]; }
+    // seg1:3F46's device path for the intro's voices (round voice-position); empty:
+    // the TimerCount path (milliseconds since the voice started).
+    void setVoiceDevice(VoiceDeviceQuery device) { device_ = std::move(device); }
     // The records with their current frames (what WM_PAINT seg7:2380 draws).
     std::vector<PaintRecord> records() const;
 
@@ -77,6 +80,7 @@ private:
     const std::vector<VoiceSyncRecord>* sync_;
     const VoiceSyncRecord* voice_ = nullptr;
     uint32_t voiceStart_ = 0;
+    VoiceDeviceQuery device_;
     std::array<Record, kRecords> records_{};
     int state_ = 0, passes_ = 0;
     bool doorClosed_ = false; // DS:12AC

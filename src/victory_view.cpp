@@ -67,12 +67,13 @@ bool VictoryView::closes(const SDL_Event& event, Uint32) const {
 }
 
 void VictoryView::runPass() {
-    // seg7:7BFF..7C46 read the voice position at this pass (TimerCount path of
-    // seg1:3F46: milliseconds since the voice started).
+    // seg7:7BFF..7C46 read the voice position at this pass (seg1:3F46: the device's bytes,
+    // or on the TimerCount path the milliseconds since the voice started).
     const uint32_t elapsed = lastPass_ - started_;
-    const bool talking = voice_ && voiceSyncTalking(*voice_, elapsed);
-    const bool cue = voice_ && voiceSyncCue(*voice_, elapsed);
-    const bool playing = voice_ && voiceSyncPlaying(*voice_, elapsed);
+    const VoiceDevice device = device_ ? device_() : VoiceDevice{};
+    const bool talking = voice_ && voiceSyncTalking(*voice_, elapsed, device);
+    const bool cue = voice_ && voiceSyncCue(*voice_, elapsed, device);
+    const bool playing = voice_ && voiceSyncPlaying(*voice_, elapsed, device);
     scene_->pass(talking, cue, playing);
     const std::vector<PaintRecord> records = scene_->records();
     // seg7:7C8F restore, seg7:7CBD draw changed records, seg7:7CC9 wait, then on the

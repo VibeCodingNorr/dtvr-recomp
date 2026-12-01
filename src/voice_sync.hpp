@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,16 +38,30 @@ std::vector<VoiceSyncRecord> loadVoiceSync(const std::filesystem::path& root, ch
 // The record of a voice file name (compared without regard to case), or nullptr.
 const VoiceSyncRecord* findVoiceSync(const std::vector<VoiceSyncRecord>& table, const std::string& name);
 
-// seg1:3F46: the playing position, elapsed milliseconds times 11 (TimerCount path),
-// 0 once it passes the record's length; seg1:41EF: the first entry whose
-// [start, end] holds it, 0 for none or position 0.
-uint16_t voiceSyncText(const VoiceSyncRecord& record, uint32_t elapsedMs);
-// seg1:3E64 (TimerCount path): the voice plays while elapsed ms times 11 <= length.
-bool voiceSyncPlaying(const VoiceSyncRecord& record, uint32_t elapsedMs);
+// The wave device's view of the voice (round voice-position). seg1:3F46 takes the
+// device path when a wave device exists (DS:9552) and [Setup] Voice is on (DS:B5D4,
+// seg1:3F6C / 3F75): the bytes the device has played, waveOutGetPosition − DS:A12A
+// (seg1:4042–4061), 0 once the voice has ended (seg1:402E), standing still while a lost
+// focus pauses it (seg4:0D4E); otherwise the TimerCount path below.
+struct VoiceDevice {
+    bool active = false;  // the device path
+    uint32_t bytes = 0;   // the bytes played of the current voice (11,025 Hz 8-bit: samples)
+    bool playing = false; // the voice still sounds (seg1:3E64 waits for it)
+};
+using VoiceDeviceQuery = std::function<VoiceDevice()>;
+
+// seg1:3F46: the playing position — the device's bytes, or elapsed milliseconds times 11
+// (TimerCount path, seg1:3FCC), 0 once it passes the record's length (seg1:3FE4).
+uint64_t voiceSyncPosition(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
+// seg1:41EF: the first entry whose [start, end] holds the position, 0 for none or 0.
+uint16_t voiceSyncText(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
+// seg1:3E64: the device's voice still sounds, or (TimerCount path) elapsed ms times 11
+// <= length.
+bool voiceSyncPlaying(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
 // seg1:4071: the position lies in one of the ten talk intervals (both inclusive).
-bool voiceSyncTalking(const VoiceSyncRecord& record, uint32_t elapsedMs);
+bool voiceSyncTalking(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
 // seg1:414C: the cue is set and the position has passed it.
-bool voiceSyncCue(const VoiceSyncRecord& record, uint32_t elapsedMs);
+bool voiceSyncCue(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
 
 // The polling of seg7:04F2 (intro, ZIEL, Sieg and Bilanz loops alike): a new
 // non-zero id is shown; the text is cleared once the lookup has been 0 for two
@@ -56,7 +71,7 @@ public:
     void start(const VoiceSyncRecord* record, uint32_t nowMs);
     void stop() { record_ = nullptr; shown_ = set_ = 0; history_[0] = history_[1] = history_[2] = 0; }
     // One pass of the loop; returns the id now shown (0 = empty window).
-    uint16_t poll(uint32_t nowMs);
+    uint16_t poll(uint32_t nowMs, const VoiceDevice& device = {});
     uint16_t shown() const { return shown_; }
 
 private:
