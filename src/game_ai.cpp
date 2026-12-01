@@ -65,8 +65,10 @@ int Game::escapePlayer() const {
 
 Game::EscapeAction Game::computerEscapeAction() const {
     // seg1:00D2 passes the input to seg1:01D7 only while seg2:5C02(DS:94E2) holds: the
-    // status byte is 2 and a game runs (DS:94C4). Not traced for the year balance's own
-    // loop (BILANZ takes Escape itself, seg8:99AC), so that phase is left out.
+    // status byte is 2 and a game runs (DS:94C4). BILANZ clears DS:94C4 while it exists
+    // (WM_CREATE seg8:9A5E, WM_DESTROY 9AA3; its pump seg6:03F7 at seg8:895F / 9247 / 9842
+    // filters nothing then) and takes Escape itself (seg8:99AC), so the phase is left out;
+    // SIEG clears it the same way (seg7:805C) and seg4:075B at the game's end.
     const int p = escapePlayer();
     if (p < 0 || p >= kPlayerSlots || phase_ == Phase::GameOver || phase_ == Phase::Balance || !isComputer(p))
         return EscapeAction::None;

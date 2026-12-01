@@ -159,7 +159,7 @@ bool Game::playCard(int handSlot, int target) {
         if (activePlayers().size() == 1) return true;
         notice(11011, {moneyArg(economy_.balanceAccounts(activePlayers()))});
         break;
-    case CardKind::Zero: // seg3:18EA: seg2:5A47 takes the cash (and the not modelled +0x4A);
+    case CardKind::Zero: // seg3:18EA: seg2:5A47 takes the cash (and +0x4A, PlayerMoney::monthFlow);
         // seg5:607B(0xFFFF) only repaints the PLINFO panel, which the rebuild draws every frame.
         economy_.zero(current_);
         notice(11013, {playerArg(current_)});
