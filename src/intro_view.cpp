@@ -67,6 +67,9 @@ bool IntroView::start(SoundPlayer* sound, SubtitleView* subtitles, bool subtitle
     if (palette_) SDL_FreePalette(palette_);
     palette_ = SDL_AllocPalette(256);
     SDL_SetPaletteColors(palette_, club->format->palette->colors, 0, club->format->palette->ncolors);
+    // WM_PAINT realizes the game palette DS:A130 (seg7:2366 / 2379): club.bmp comes with it
+    // from loadBmp (sdl_assets.hpp); the intro's SBS frames use two of its entries that
+    // differ from club.bmp's table (16 and 17).
     if (!loadBackdrop(findCaseInsensitive(root_, butt / "club.bmp"))) return false;
     frames_.clear();
     files_.clear();

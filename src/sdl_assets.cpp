@@ -26,10 +26,34 @@ std::vector<uint8_t> readFile(const fs::path& path) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 
+namespace {
+std::vector<SDL_Color>& installedPalette() {
+    static std::vector<SDL_Color> palette; // the program's one DS:A130, set before any art loads
+    return palette;
+}
+} // namespace
+
+void setGamePalette(std::vector<SDL_Color> colours) {
+    if (!colours.empty() && colours.size() != 256) throw std::invalid_argument("Spielpalette: 256 Farben erwartet");
+    installedPalette() = std::move(colours);
+}
+
+const std::vector<SDL_Color>& gamePalette() { return installedPalette(); }
+
+void applyGamePalette(SDL_Surface* surface) {
+    const auto& colours = installedPalette();
+    if (!surface || colours.empty() || surface->format->BitsPerPixel != 8 || !surface->format->palette) return;
+    std::unique_ptr<SDL_Palette, decltype(&SDL_FreePalette)> palette(SDL_AllocPalette(256), SDL_FreePalette);
+    if (!palette || SDL_SetPaletteColors(palette.get(), colours.data(), 0, 256) != 0
+        || SDL_SetSurfacePalette(surface, palette.get()) != 0) // the surface keeps its own reference
+        throw std::runtime_error(SDL_GetError());
+}
+
 Surface loadBmp(const fs::path& path) {
     const WaitCursorScope wait; // seg6:027F: the wait cursor while a file loads (seg6:0297)
     Surface image(SDL_LoadBMP(path.c_str()), SDL_FreeSurface);
     if (!image) throw std::runtime_error(path.string() + ": " + SDL_GetError());
+    applyGamePalette(image.get()); // the raw pixels with DS:A130 (seg2:913A copies them unconverted)
     return image;
 }
 

@@ -49,12 +49,22 @@ void FilmView::upload() {
     void* pixels = nullptr;
     int pitch = 0;
     if (SDL_LockTexture(texture_.get(), nullptr, &pixels, &pitch) != 0) return;
+    // seg7:5725 ff.: the chunk switch skips COLOR_256 (4) and COLOR_64 (11) (seg7:5699 / 56B3),
+    // so the frames show with the game palette DS:A130 the FLIC window realizes (seg7:603E);
+    // the film's own colours only without an installed game palette (sdl_assets.hpp).
+    const auto& game = gamePalette();
     const auto& palette = film_->palette();
     const auto& src = film_->pixels();
     for (int y = 0; y < film_->height(); ++y) {
         auto* row = reinterpret_cast<Uint32*>(static_cast<uint8_t*>(pixels) + y * pitch);
         for (int x = 0; x < film_->width(); ++x) {
-            const size_t c = size_t(src[size_t(y) * size_t(film_->width()) + size_t(x)]) * 3;
+            const uint8_t index = src[size_t(y) * size_t(film_->width()) + size_t(x)];
+            if (game.size() == 256) {
+                const SDL_Color& g = game[index];
+                row[x] = 0xFF000000u | Uint32(g.r) << 16 | Uint32(g.g) << 8 | g.b;
+                continue;
+            }
+            const size_t c = size_t(index) * 3;
             row[x] = 0xFF000000u | Uint32(palette[c]) << 16 | Uint32(palette[c + 1]) << 8 | palette[c + 2];
         }
     }

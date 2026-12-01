@@ -116,11 +116,11 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   edition record of format 8 (no SDL).
 - `src/edition.{hpp,cpp}` (no SDL): edition profiles by the SHA-256 of rally.exe or the
   installation manifest, required files and known demo builds.
-- `src/ne_strings.{hpp,cpp}`: RT_STRING and RT_MENU reader for the language file and Windows-1252 conversion.
+- `src/ne_strings.{hpp,cpp}`: RT_STRING, RT_MENU and `PAL` palette reader for the language file and Windows-1252 conversion.
 - `src/layout.{hpp,cpp}`: original window geometry; `src/panel.{hpp,cpp}`: player info panel
   contents (both no SDL).
 - `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
-  `src/sdl_assets.{hpp,cpp}`: BMP/world loading; `src/text.{hpp,cpp}`:
+  `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with; `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
   with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`
   (Dr. Drago's vehicle), `src/game_screen_obstacles.cpp` (obstacle tiles on the map), `src/game_screen_carry.cpp` (the Tschüss / Flugzeug balloon) with `src/carry_flight.{hpp,cpp}` (no SDL) its flight, `src/game_screen_map.cpp` (the map DIB's sprites and the Nägel compass) and
