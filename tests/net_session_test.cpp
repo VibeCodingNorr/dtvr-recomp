@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A complete network game over loopback in one process (stage B4a): the host's game with
+// its own human, two network players and a computer; the host's clock waits for the
+// network players' views (Pending / PresentationDone), the clients play by their
+// PublicState and send commands. At the end every client's state equals the host's state
+// for its slot. A second game loses a client: the game pauses until the host hands the
+// slot over, then finishes.
+#include "net_session.hpp"
+#include "snapshot.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include <random>
+#include <thread>
+
+using namespace dtvr;
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
+
+namespace {
+
+constexpr uint32_t kSession = 1;
+
+Board ring(std::vector<Town>& towns) {
+    Board b;
+    b.fields.resize(13);
+    static constexpr uint16_t odd[6] = {3, 1, 5, 2, 3, 5};
+    for (int i = 0; i < 13; ++i) {
+        Field& f = b.fields[size_t(i)];
+        f.x = uint8_t(i * 10);
+        f.kind = i % 2 ? odd[size_t(i / 2)] : uint16_t(4);
+        f.next = {Field::kNone, int16_t((i + 1) % 13), Field::kNone, int16_t((i + 12) % 13)};
+        if (i % 2) continue;
+        Town t;
+        t.x = f.x;
+        t.name = i == 0 ? "London" : i == 12 ? "Rom" : "Stadt" + std::to_string(i);
+        for (int e = 0; e < 4; ++e) {
+            t.entries[size_t(e)].name = "Haus" + std::to_string(e);
+            t.entries[size_t(e)].value = uint32_t(20000 + 15000 * e + 1000 * i);
+            t.entries[size_t(e)].words = {uint16_t(4 + e), uint16_t(1 + e), 0};
+        }
+        towns.push_back(t);
+    }
+    b.fields[0].kind = 6;
+    b.fields[12].kind = 6;
+    return b;
+}
+
+struct Choice { CommandKind kind; int a; int b; };
+
+// A player's next command from what he sees (the host's human and the clients alike).
+Choice choose(const TableState& s, const Game::ObstacleQuestion& question, EventKind offer, int me, std::minstd_rand& r) {
+    using K = CommandKind;
+    if (s.phase() == GamePhase::Statement) return {K::CloseStatement, 0, -1};
+    if (s.phase() == GamePhase::Risiko) return {r() % 2 ? K::RisikoPress : K::RisikoStop, 0, -1};
+    if (question.card >= 0) return {K::AnswerObstacle, int(r() % 2), -1};
+    if (offer != EventKind::None) return {K::DeclineInvestment, 0, -1};
+    if (s.yellowCardPending()) return {K::DiscardForCard, int(r() % 8), -1};
+    switch (s.phase()) {
+    case GamePhase::Roll: return {K::Roll, 0, -1};
+    case GamePhase::Move: // drive on (mostly right), Return once the steps are used
+        if (s.moveComplete() && r() % 2) return {K::PressReturn, 1, -1};
+        return {K::Step, int(r() % 4 ? Direction::Right : Direction::Left), -1};
+    case GamePhase::Arrived:
+        if (s.cash(me) < 0) // a forced sale: one of his own entries not rented out (seg1:57A4)
+            for (size_t t = 0; t < s.economy().townCount(); ++t)
+                for (int e = 0; e < 10; ++e) {
+                    const PropertyState& p = s.economy().town(int(t)).entries[size_t(e)];
+                    if (p.owner == uint8_t(me) && p.landlord == kNoOwner && r() % 2) return {K::ForcedSell, int(t), e};
+                }
+        if (r() % 12 == 0) return {K::BuyProperty, int(r() % 4), -1};
+        return {K::EndTurn, 0, -1};
+    default: return {K::EndTurn, 0, -1};
+    }
+}
+
+// The host's window as the clock: the steps it would propose where they are due.
+void hostClock(HostClock& clock, const Game& g) {
+    if (g.phase() == Game::Phase::Balance) {
+        for (ClockKind k : {ClockKind::BalanceAnnounce, ClockKind::BalanceSpeak, ClockKind::BalanceClose, ClockKind::BalanceFinish})
+            if (clock.propose(k).event.result) break;
+        return;
+    }
+    if (g.phase() == Game::Phase::Statement && g.isComputer(g.statementPlayer())) {
+        clock.propose(ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 0, -1});
+        return;
+    }
+    if (g.spinPending()) clock.propose(ClockKind::FinishSpin);
+    if (g.lastFieldPending()) clock.propose(ClockKind::SettleLastField);
+    if (g.phase() == Game::Phase::Risiko && g.isComputer(g.currentPlayer())) clock.propose(ClockKind::RisikoTick);
+    if (g.phase() == Game::Phase::Risiko && !(clock.now() % 7)) clock.propose(ClockKind::RisikoTick);
+    if (g.computerControls() || g.computerTurnRunning())
+        if (!clock.propose(ClockKind::ComputerAdvance).event.result && !g.computerTurnRunning())
+            clock.propose(ClockKind::RunComputerTurn);
+}
+
+std::vector<uint8_t> stateBytes(const PublicState& s) {
+    PublicSnapshotMessage m;
+    m.state.emplace(s);
+    return ProtocolCodec::encode(m);
+}
+
+struct Player { // a network player: his transport, session and his last unanswered command
+    std::unique_ptr<NetTransport> net;
+    std::unique_ptr<NetClientSession> session;
+    int slot = -1;
+    uint64_t waiting = 0;
+    std::minstd_rand r;
+};
+
+// Plays a game; `dropAt`: the iteration at which the second client leaves (-1 never).
+void playGame(uint16_t seed, int dropAt, int stages) {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 1, 2, 0, 0, 0, 0}, stages, seed);
+    g.setSpinPresentation(true);
+    g.setArrivalConfirm(true);
+    g.setStatementWindow(true);
+    g.setBalanceWindow(true);
+    // No random events: their road obstacles can shut a vehicle in on the ring (the bots
+    // drive blindly); every rule of the session stays.
+    g.setRandomEvents(false);
+    Authority au(g, kSession);
+    HostClock clock(au, AckPolicy::Network, 2000);
+    // The host's view (its window in a real game): the reels not drawn, the vehicle aligned.
+    au.setHostView([] { return false; }, [] { return true; });
+    NetOptions options;
+    std::string error;
+    auto hostNet = NetTransport::host("127.0.0.1", 0, options, error);
+    std::vector<Player> players(2);
+    std::vector<std::pair<int, int>> seats;
+    std::vector<NetEvent> events;
+    for (int k = 0; k < 2; ++k) { // one after the other, so that the host's peer k + 1 is client k
+        players[size_t(k)].net = NetTransport::connect("127.0.0.1", hostNet->port(), options, error);
+        players[size_t(k)].slot = k + 1;
+        players[size_t(k)].r.seed(seed * 17u + unsigned(k));
+        for (int i = 0; i < 2000 && int(seats.size()) == k; ++i) {
+            hostNet->poll(events);
+            for (const NetEvent& e : events)
+                if (e.kind == NetEvent::Kind::Connected) seats.emplace_back(e.peer, k + 1);
+            events.clear();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    CHECK(seats.size() == 2);
+    for (auto& p : players) { // the clients' Connected events, so that they may send
+        for (int i = 0; i < 2000; ++i) {
+            std::vector<NetEvent> ce;
+            p.net->poll(ce);
+            if (!ce.empty()) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    for (const auto& [peer, slot] : seats) CHECK(au.assignRemote(slot, peer));
+    for (size_t k = 0; k < 2; ++k)
+        players[k].session = std::make_unique<NetClientSession>(*players[k].net, seats[k].first, seats[k].second, board, towns);
+    NetHostSession host(*hostNet, au, clock, g, board, towns, seats);
+    std::minstd_rand hostR(seed);
+    bool paused = false, handed = false;
+    int iterations = 0;
+    for (; iterations < 400000 && g.phase() != Game::Phase::GameOver; ++iterations) {
+        if (iterations == dropAt) {
+            players[1].session.reset();
+            players[1].net.reset(); // the second client leaves
+        }
+        if (host.paused()) {
+            paused = true;
+            const int slot = *host.lostSlots().begin();
+            if (!host.giveToComputer(slot)) handed = host.giveToHost(slot) || handed; // inside his move: the host plays
+            else handed = true;
+        }
+        if (!host.paused()) hostClock(clock, g);
+        clock.advance(1);
+        // The host's own human (slot 0), commands as client 0.
+        if (!host.paused() && !g.isComputer(Authority::actingSlot(g)) && au.control(Authority::actingSlot(g)).client == kHostClient) {
+            const Choice c = choose(g, g.obstacleQuestion(), g.investmentOffer(), 0, hostR);
+            Command cmd;
+            cmd.session = kSession;
+            cmd.id = uint64_t(iterations) + 1;
+            cmd.expectedRevision = au.revision();
+            cmd.client = kHostClient;
+            cmd.slot = Authority::actingSlot(g);
+            cmd.kind = c.kind;
+            cmd.a = c.a;
+            cmd.b = c.b;
+            au.submit(cmd);
+        }
+        g.takeNotices();
+        g.takeSounds();
+        g.takeFilms();
+        g.takeMusic();
+        host.update();
+        for (Player& p : players) {
+            if (!p.session) continue;
+            p.session->update();
+            for (const PendingMessage& pm : p.session->takePending()) p.session->presentationDone(pm.pending);
+            p.session->takeNotices();
+            const PublicState* s = p.session->state();
+            if (!s || (p.waiting && !p.session->result(p.waiting))) continue;
+            if (s->currentPlayer() != p.slot && s->phase() != GamePhase::Statement) continue;
+            const Choice c = choose(*s, s->obstacleQuestion(), s->investmentOffer(), p.slot, p.r);
+            p.waiting = p.session->submit(c.kind, c.a, c.b);
+        }
+        if (iterations % 64 == 0) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    std::printf("seed %u: %d iterations, phase %d, revision %llu, paused %d\n", unsigned(seed), iterations,
+                int(g.phase()), (unsigned long long)au.revision(), int(paused));
+    CHECK(g.phase() == Game::Phase::GameOver);
+    if (dropAt >= 0) CHECK(paused && handed);
+    // Every client has the host's state for its slot.
+    for (int k = 0; k < 200; ++k) {
+        host.update();
+        for (Player& p : players)
+            if (p.session) p.session->update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    for (Player& p : players) {
+        if (!p.session) continue;
+        CHECK(p.session->state() && p.session->revision() == au.revision());
+        if (p.session->state()) CHECK(stateBytes(*p.session->state()) == stateBytes(PublicState(g, p.slot)));
+    }
+}
+
+} // namespace
+
+int main() {
+    // Complete games of one stage (start, destination, the Master-Rallye's end).
+    playGame(3, -1, 1);
+    playGame(8, -1, 1);
+    playGame(4, -1, 1);
+    playGame(5, 500, 1); // the second client leaves during the game
+
+    if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}

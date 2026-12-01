@@ -112,6 +112,9 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
             wire::str(o, s.name, kMaxNameBytes);
         }
         wire::u8(o, m->started);
+    } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
+        wire::u64(o, m->pending);
+        wire::u8(o, uint8_t(m->kind));
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -218,6 +221,14 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
             s.kind = LobbySlotKind(kind);
         }
         ok = ok && r.flag(m.started);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Pending: {
+        PendingMessage m;
+        uint8_t kind = 0;
+        ok = r.u64(m.pending) && r.u8(kind) && kind < kClockKinds;
+        m.kind = ClockKind(kind);
         put(std::move(m));
         break;
     }

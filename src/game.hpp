@@ -14,6 +14,7 @@
 
 #include <array>
 #include <climits>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -632,6 +633,9 @@ public:
     const Calendar& calendar() const { return calendar_; }
     // Messages produced by the last command (German, for the viewer log).
     const std::vector<std::string>& messages() const { return messages_; }
+    // The host's network session sees every message as it is made (stage B4), before the
+    // window takes it. A copy of the game does not inherit the tap.
+    void setNoticeTap(std::function<void(const Notice&)> tap) { noticeTap_.call = std::move(tap); }
     // Most commands clear this log first, also when they are refused (Authority keeps that
     // for the commands it refuses before calling them).
     void clearMessages() { messages_.clear(); }
@@ -664,6 +668,7 @@ private:
     void pushNotice(Notice n) {
         n.seq = nextNotice_++;
         if (changeCandidate_ >= 0) n.candidate = changeCandidate_, n.started = startedPlayer_;
+        if (noticeTap_.call) noticeTap_.call(n);
         notices_.push_back(std::move(n));
     }
     void notice(int text, std::vector<NoticeArg> args = {}) { pushNotice({text, std::move(args)}); }
@@ -846,6 +851,12 @@ private:
     std::string finishMusic_ = "z1"; // cosmetic; reuses the existing draw, no new RNG call
     std::vector<std::string> music_; // transient presentation commands, never saved
     std::vector<std::string> messages_;
+    struct NoticeTap { // not copied with the game
+        std::function<void(const Notice&)> call;
+        NoticeTap() = default;
+        NoticeTap(const NoticeTap&) {}
+        NoticeTap& operator=(const NoticeTap&) { return *this; }
+    } noticeTap_;
 };
 
 } // namespace dtvr

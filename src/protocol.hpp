@@ -21,7 +21,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 2; // 2: the lobby messages (stage B3)
+constexpr uint16_t kProtocolVersion = 3; // 2: the lobby messages (B3), 3: Pending (B4)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -37,6 +37,7 @@ enum class MessageType : uint8_t {
     SnapshotRequest = 8,
     JoinResult = 9,
     Lobby = 10,
+    Pending = 11,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -86,10 +87,16 @@ struct LobbyMessage {
     bool started = false;
 };
 constexpr size_t kMaxReasonBytes = 128;
+// The host waits for the recipient's view before a clock step (HostClock, network policy):
+// the recipient answers PresentationDone{pending} when its window has reached the step.
+struct PendingMessage {
+    uint64_t pending = 0;
+    ClockKind kind = ClockKind::FinishSpin;
+};
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
-                             LobbyMessage>;
+                             LobbyMessage, PendingMessage>;
 
 class ProtocolCodec {
 public:

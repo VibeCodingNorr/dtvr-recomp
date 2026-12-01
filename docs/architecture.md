@@ -440,6 +440,37 @@ refused with its reason, one refused by the host, two confirmed, slots assigned,
 and cycled, a leaver's slot freed, the start) and the window's rows, address editing and
 parsing. The page is covered in `tests/recomp_menu_test.cpp`.
 
+### Stand B4a (2026-12-01): the network session (no window yet)
+
+Stage B4 is split: B4a is the running game over the network without SDL
+(`src/net_session.hpp`), B4b the client's window, the host window's pause notice, the
+player names in the lobby and the two-process smoke run.
+
+- Host (`NetHostSession`): takes each client's Command into the authority as that
+  client (`Command::client` is set from the connection, whatever the client wrote) and
+  answers with an Ack; a step of the host's clock that waits for a client's view is
+  announced to that client once (`Pending`, protocol version 3) and its
+  `PresentationDone` goes to the clock; after every change (revision or new messages)
+  each client gets its PublicState (`PublicSnapshot`) and the messages made since,
+  filtered for it (`noticesFor`). The messages are collected as the game makes them
+  (`Game::setNoticeTap`, not copied with a game), before the host's window takes them.
+- A client whose connection ends pauses the game (`paused()`, a note for the host's
+  user) until the host hands his slot to a computer (`giveToComputer`: the status byte
+  2, `Authority::assignComputer`; only where a computer can take a turn over, i.e. not
+  inside the lost player's own move) or plays it himself (`giveToHost`).
+- Client (`NetClientSession`): sends commands for its seat (the authority refuses them
+  when another slot acts) at the revision it has seen (`kAnyRevision` for Step and the
+  Risiko keys), keeps the Acks, the messages, the last PublicState and its revision,
+  and answers Pending with PresentationDone.
+
+`tests/net_session_test.cpp` plays complete games (one stage: start, the destination,
+the Master-Rallye's end) over loopback in one process: the host's game with its own
+human, two network players and a computer; the host's clock waits for the network
+players' views (Network policy) and the bots play by what they see (the clients by their
+PublicState). At the end each client's state is byte-identical to the host's PublicState
+for its slot at the same revision. A fourth game loses a client: the game pauses until
+the host hands the slot over, and finishes. It runs clean under TSan.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at
