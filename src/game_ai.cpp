@@ -208,6 +208,9 @@ void Game::computerPlayChoice(int slot, int target, std::vector<std::string>& lo
     for (int guard = 0; phase_ == Phase::Risiko && guard < 1000; ++guard) risikoTick(); // presses inside
     log.insert(log.end(), messages_.begin(), messages_.end());
     if (phase_ == Phase::Roll && current_ != aiPlayer_) return; // the card ended the turn
+    // Taken over while the press ran (seg2:556C has no seg2:5C02 test after its wait): the
+    // card plays, but seg5:6D20 acts no more for a human (seg2:5C02 fails).
+    if (!isComputer(aiPlayer_)) return;
     aiTurn_ = true;
     aiRoute_.clear();
     aiRoutePlanned_ = false;

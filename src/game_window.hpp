@@ -117,6 +117,7 @@ private:
     // game_window_computer.cpp: a computer's card press in the card window (seg3:4161)
     void updateComputerCard();
     ReplayCursor cardPress_;
+    ReplayCursor targetChoice_; // SELPLAYER for the computer's target (seg2:5546)
     int cardPressTurn_ = -1; // the turn serial of the running press
     bool handleEstates(const SDL_Event& event);
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)

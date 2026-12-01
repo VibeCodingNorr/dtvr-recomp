@@ -26,6 +26,10 @@ std::vector<ReplayCursor::Step> cardPressSteps() {
     return {{passWait(32), kCardPressFocus}, {passWait(1500), kCardPressSpace}};
 }
 
+std::vector<ReplayCursor::Step> targetChoiceSteps() {
+    return {{pausedWait(1500), kTargetChoiceClose}};
+}
+
 void ReplayCursor::start(std::vector<Step> steps, const ReplayTiming& timing, uint32_t now) {
     steps_ = std::move(steps);
     timing_ = timing;

@@ -2,6 +2,7 @@
 // A computer's card press in the card window (seg3:4161, round computer-card-window): the
 // steps of the press, the pending card of Game::setComputerCardWindow and its equivalence
 // with the immediate play (same draws, same order, same state).
+#include "card_window_choice.hpp"
 #include "computer_replay.hpp"
 #include "game.hpp"
 #include "save.hpp"
@@ -46,12 +47,24 @@ static void steps() {
     t.tempo = 4;
     CHECK(replayMs(s[1].wait, t) == 230);
 
+    // SELPLAYER for a computer: seg6:0EDE(1500) with the pause factor (seg2:556C).
+    t = ReplayTiming{};
+    const auto sel = targetChoiceSteps();
+    CHECK(sel.size() == 1 && sel[0].action == kTargetChoiceClose);
+    CHECK(replayPasses(sel[0].wait, t) == 46 && replayMs(sel[0].wait, t) == 920);
+    t.pauseFactor = 3.0;
+    CHECK(replayPasses(sel[0].wait, t) == 140); // 4500 >> 5
+    t.tempo = 2;
+    CHECK(replayMs(sel[0].wait, t) == 1400);
+
     ReplayCursor c;
     t = ReplayTiming{};
     c.start(cardPressSteps(), t, 0);
     CHECK(c.take(19) == -1 && c.take(20) == kCardPressFocus);
     CHECK(c.take(939) == -1 && c.take(940) == kCardPressSpace && !c.active());
 }
+
+static int targetChoices = 0; // presses that open SELPLAYER for the computer (seg2:5546)
 
 // One turn of the window's stepwise path: computerAdvance, the press whenever a card waits.
 static void stepwiseTurn(Game& g, int& plays, int& discards) {
@@ -62,6 +75,15 @@ static void stepwiseTurn(Game& g, int& plays, int& discards) {
             CHECK(g.computerTurnRunning());
             CHECK(!g.computerAdvance()); // waits for the press
             (card.discard ? discards : plays) += 1;
+            if (!card.discard) { // the game window's SELPLAYER shows the card choice's target
+                const CardWindowChoice choice = cardWindowChoice(g, card.slot);
+                if (choice.step == CardWindowChoice::Step::ChooseTarget) {
+                    ++targetChoices;
+                    bool listed = false;
+                    for (int p : choice.candidates) listed |= p == card.target;
+                    CHECK(listed && choice.candidates.size() >= 2);
+                }
+            }
             CHECK(g.pressComputerCard());
             CHECK(g.computerCard().slot < 0);
             if (card.discard) { // the drop is reported with the rest of the stop, as one log
@@ -100,8 +122,8 @@ static void equivalence() {
             CHECK(same);
         }
     }
-    std::printf("card presses: %d plays, %d discards\n", plays, discards);
-    CHECK(plays > 0 && discards > 0);
+    std::printf("card presses: %d plays (%d with SELPLAYER), %d discards\n", plays, targetChoices, discards);
+    CHECK(plays > 0 && discards > 0 && targetChoices > 0);
 }
 
 static void takeover() {
@@ -119,11 +141,22 @@ static void takeover() {
         }
         if (g.computerCard().slot < 0) continue;
         const Game::ComputerCard card = g.computerCard();
-        CHECK(g.takeOverComputer());
+                CHECK(g.takeOverComputer());
         CHECK(g.computerCard().slot == card.slot && g.computerTurnRunning());
         g.dropComputerCard();
         CHECK(g.computerCard().slot < 0 && !g.computerTurnRunning());
         CHECK(!g.pressComputerCard());
+        // Taken over during SELPLAYER's wait (seg2:556C has no seg2:5C02 test): the card
+        // still plays with the computer's target, but no computer turn goes on. The same
+        // game again up to the same pending card:
+        Game h(b, towns, std::array<uint8_t, kPlayerSlots>{2, 1, 0, 0, 0, 0, 0, 0}, 50, seed);
+        h.setComputerCardWindow(true);
+        for (int i = 0; i < 400 && h.computerCard().slot < 0; ++i)
+            if (!h.computerAdvance()) h.runComputerTurn();
+        CHECK(h.computerCard().slot == card.slot && h.computerCard().target == card.target);
+        const int hand = h.handCount(0);
+        CHECK(h.takeOverComputer() && h.pressComputerCard());
+        CHECK(!h.computerTurnRunning() && h.handCount(0) < hand);
         found = true;
     }
     CHECK(found);

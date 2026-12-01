@@ -70,4 +70,12 @@ private:
 enum CardPressAction { kCardPressFocus = 0, kCardPressSpace = 1 };
 std::vector<ReplayCursor::Step> cardPressSteps();
 
+// SELPLAYER for a computer (seg2:5546 -> 5C02, round computer-select-player): after
+// ShowWindow the target's button (DS:8D22 via seg5:7190, the card choice's target) gets
+// the focus at once (seg2:5555-5564), then seg6:0EDE(1500) (seg2:556C, with the pause
+// factor), DS:94BC = the target (seg2:5574-5579) and DestroyWindow (seg2:5580). No key,
+// no sound.
+enum TargetChoiceAction { kTargetChoiceClose = 0 };
+std::vector<ReplayCursor::Step> targetChoiceSteps();
+
 } // namespace dtvr

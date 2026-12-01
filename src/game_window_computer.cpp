@@ -3,6 +3,7 @@
 // "Computers in the windows"): its card press in the card window, seg3:4161.
 #include "game_window.hpp"
 
+#include "card_window_choice.hpp"
 #include "computer_replay.hpp"
 
 namespace dtvr {
@@ -18,6 +19,23 @@ namespace dtvr {
 void GameWindow::updateComputerCard() {
     Game& g = play_.game();
     const Game::ComputerCard& card = g.computerCard();
+    if (targetChoice_.active() || cardPress_.active()) {
+        // A new game, a load or the title replaced the game the press belongs to.
+        if (card.slot < 0 || cardPressTurn_ != g.turnSerial() || screen_.title()) {
+            cardPress_.clear();
+            targetChoice_.clear();
+            screen_.selectPlayer().close();
+            return;
+        }
+    }
+    if (targetChoice_.active()) {
+        if (recompMenu_.isOpen()) return; // recomp: the step waits behind the Escape menu
+        if (targetChoice_.take(SDL_GetTicks()) == kTargetChoiceClose) {
+            screen_.selectPlayer().close(); // seg2:5580 (a human's click may have closed it)
+            if (g.pressComputerCard()) report(); // the handler goes on with DS:94BC
+        }
+        return;
+    }
     if (!cardPress_.active()) {
         if (card.slot < 0 || cards_.isOpen() || moving_ || screen_.carrying() || screen_.messages().open() || screen_.title())
             return; // also not while the balloon flies (seg3:28ED runs its loops first)
@@ -28,11 +46,6 @@ void GameWindow::updateComputerCard() {
         cardWindowState_ = turnState();
         cardPressTurn_ = g.turnSerial();
         cardPress_.start(cardPressSteps(), replayTiming(), SDL_GetTicks());
-        return;
-    }
-    // A new game, a load or the title replaced the game the press belongs to.
-    if (card.slot < 0 || cardPressTurn_ != g.turnSerial() || screen_.title()) {
-        cardPress_.clear();
         return;
     }
     if (recompMenu_.isOpen()) return; // recomp: the step waits behind the Escape menu
@@ -59,9 +72,21 @@ void GameWindow::updateComputerCard() {
         if (card.discard) { // seg3:1057's drop ends the discard window; the stop reports it
             g.pressComputerCard();
             cards_.close();
-        } else if (g.pressComputerCard()) {
-            report();
+            break;
         }
+        // A card with a target asks seg2:51EA inside its handler; with more than one
+        // eligible player (others, or all for Tschüss's 0xFF) SELPLAYER opens, and for a
+        // computer (seg2:5546) it shows the target of the card choice (DS:8D22).
+        const CardWindowChoice choice = cardWindowChoice(g, card.slot);
+        if (choice.step == CardWindowChoice::Step::ChooseTarget) {
+            std::array<uint8_t, kPlayerSlots> status{};
+            for (int p = 0; p < kPlayerSlots; ++p) status[size_t(p)] = g.players()[size_t(p)].status;
+            screen_.selectPlayer().open(choice.candidates, status);
+            screen_.selectPlayer().focusPlayer(card.target); // seg2:5555-5564
+            targetChoice_.start(targetChoiceSteps(), replayTiming(), SDL_GetTicks());
+            break;
+        }
+        if (g.pressComputerCard()) report();
         break;
     }
     default: break;

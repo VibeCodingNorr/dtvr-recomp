@@ -2723,8 +2723,35 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   `runComputerTurn` and windowless games keep the immediate play. *Recomp decision
   (2026-12-01):* the extension cards of ComputerExtraCards (Nägel, Flugzeug, Risiko,
   Steuerlos) stay immediate without the card window: rally.exe's computers never play
-  them, so there is no original press to show. The target card's SELPLAYER for a computer
-  (seg2:5546) follows in the next round; the computer's target is applied at the press.
+  them, so there is no original press to show.
+- **SELPLAYER for a computer** (round computer-select-player): the card handlers with a
+  target call seg2:51EA (Fiskus seg3:14C5, Schulden 17B6, Steuerlos 19AC, the status
+  cards Zucker / Blockieren / Schlafen at 19FD / 1AD1 / 1B22, all with DS:94E2; Tschüss
+  2964 with 0xFF; Mitspieler seg4:0812). seg2:51EA
+  counts the active slots with seg2:0368 (status ≠ 0): one → seg2:1A41 (52AC–52C0), two
+  and an argument other than 0xFF → the other slot without a window (52C3–531B),
+  otherwise SELPLAYER with count − 1 buttons (count for 0xFF, 5337–533F), each button
+  stored by slot in [bp−0x278] (seg2:54E9–54F3) and focused in turn as created
+  (seg2:5505). After ShowWindow, for a computer (seg2:5546 → 5C02): SetFocus on the
+  button of seg5:7190 = DS:8D22, the target of the card choice (seg2:5555–5564; the focus
+  notification repaints the name area, seg2:5670), seg6:0EDE(1500) (seg2:556C, pause
+  factor), DS:94BC = DS:8D22 (seg2:5574–5579), DestroyWindow (seg2:5580); no key, no
+  sound. A human gets seg6:0FB4 (seg2:5588). No seg2:5C02 test after the wait: a
+  takeover meanwhile keeps the computer's target (a human's click may destroy the window
+  earlier, seg2:56B9, but DS:94BC is overwritten at 5579). So SELPLAYER opens for a
+  computer with three or more active players (two or more for Tschüss) — the same
+  candidates `cardWindowChoice` gives a human. *Rebuilt:* after the card window's Space
+  `GameWindow::updateComputerCard` asks `cardWindowChoice`; for `ChooseTarget` it opens
+  SELPLAYER, focuses the card choice's target (`SelectPlayerView::focusPlayer`), waits
+  `targetChoiceSteps` (0EDE(1500), also divided by Computerzüge) and closes it, then
+  `Game::pressComputerCard` plays the card with that target. The target was drawn in the
+  card choice (seg5:9B0B), so the draws keep their order (`tests/computer_card_test.cpp`:
+  109 such presses, state equal to the immediate path). After a takeover during the wait
+  the card plays with the computer's target and the computer's turn ends there (seg5:6D20
+  acts no more). *Simplifications:* rally.exe has used the card up (seg3:0E94 →
+  seg2:3C62) before the handler opens SELPLAYER, the rebuild removes it with the play
+  after the window, so the hand stack still shows it meanwhile; the name area of SELPLAYER
+  (seg2:5670) is not drawn, for humans neither.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is
