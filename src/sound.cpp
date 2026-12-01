@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "sound.hpp"
 
+#include "busy_cursor.hpp"
+
 #include "audio_mix.hpp"
 #include "sdl_assets.hpp"
 #include "music_stream.hpp"
@@ -66,6 +68,7 @@ void SoundPlayer::playFile(int channel, const fs::path& file, int loops) {
 }
 
 bool SoundPlayer::convert(const fs::path& path, std::vector<int16_t>& out) const {
+    const WaitCursorScope wait; // seg1:2E69 (3030) / the WAV loader (seg1:31F6): the wait cursor
     SDL_AudioSpec spec{};
     Uint8* data = nullptr;
     Uint32 length = 0;

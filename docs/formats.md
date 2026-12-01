@@ -5034,6 +5034,16 @@ a recomp element and now reads the pad itself:
   (`SDL_SYSTEM_CURSOR_WAIT`, src/busy_cursor.hpp) instead of the Windows 3.1 hourglass, from
   the window's creation until the intro / title takes over (`GameWindow::start`); then the
   previous cursor returns. A video driver without system cursors keeps the normal cursor.
+  *Round wait-cursor:* rally.exe sets IDC_WAIT at six more places, each around a load
+  and restoring the old cursor at its end: the whole-file loader seg6:027F (seg6:0297;
+  called for the data files, the season tiles of seg5:186A at seg5:18F6, the SBS files of
+  seg6:3E38 at 3E85 and the sights at 4E8F), the season colours seg5:3CB6 (3E1C), the
+  sound effects seg1:2E69 (3030, WaveMixOpenWave), the WAV loader around seg1:31F6 (open,
+  _hread), the map's animated objects seg8:7CFB (7D14) and the shut-down seg5:23A5 (23C2,
+  from the main loop's end seg1:0037 / 00BC). The rebuild shows the system's wait cursor
+  for the same kinds of load: `WaitCursorScope` (src/busy_cursor.hpp, nesting) in
+  `loadBmp` / `loadSbsTextures`, `SoundPlayer::convert` (effects and voices), the season
+  reload of `GameScreen` (tiles, colours and ambient objects) and after the main loop.
 
 ### Intro (round 89)
 
