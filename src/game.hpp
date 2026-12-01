@@ -131,6 +131,15 @@ public:
     // same Return effects, as the computer (seg5:6E12) and Flugzeug (seg3:3361) post
     // VK_RETURN to the main window too.
     void setArrivalConfirm(bool on) { arrivalConfirm_ = on; }
+    // The last field of a human's move in the game window (round last-field-reverse):
+    // rally.exe decides there when the drive aligns on it (seg2:1CB0). With the reversing
+    // direction held at that pass seg2:3620 takes the step back and the vehicle passes
+    // the field: Plopp01 (seg2:1F75) and the horn check (1F81), no stop; otherwise it
+    // stops there with Carb01 (seg2:207C). With setArrivalConfirm, step() leaves that
+    // decision pending until the drawn vehicle has reached the field: the window then
+    // either sends the held reverse step (step() passes) or settles the stop.
+    bool lastFieldPending() const { return lastFieldPending_; }
+    void settleLastField();
     // seg8:6FBF has no computer branch: on a computer's turn the modal loop seg6:0FB4
     // posts 0x7EF (wParam 8) to the offer window after the message window's wait,
     // seg1:0176 turns it into WM_KEYDOWN VK_BACK and seg8:73B9 -> 714C declines (no
@@ -274,6 +283,7 @@ public:
     // seg2:5CDE set the pixel position directly): the map shows the vehicle there at
     // once instead of driving it. Presentation only, not saved.
     int positionJumps(int player) const { return jumps_[size_t(player & 7)]; }
+    int masterStartSerial() const { return masterStarts_; } // Master-Rallye starts (presentation, not saved)
     uint16_t routeMaskForDisplay() const { return routeMask(); } // DS:A10F for panels
     // DS:22 outside the stage change: distances from the destination DS:A10D with the
     // mask DS:A10F, 0xFFFF unreached (seg2:43A8; rules.hpp distanceTable).
@@ -748,6 +758,7 @@ private:
     int pendingAllowance_ = -1;             // a spin waiting for its window (not saved)
     bool spinPresentation_ = false;         // a slot window shows the spins
     bool arrivalConfirm_ = false;           // a human accepts the field with Return
+    bool lastFieldPending_ = false;         // the last field's stop or pass is not decided (not saved)
     bool flightReturn_ = false;             // Flugzeug's posted Return (seg3:3361), not saved
     bool investmentWindow_ = false;         // a window answers the offers, also a computer's
     int dragoPlacements_ = 0;               // seg2:9C97 calls, see dragoPlacements()
@@ -769,6 +780,7 @@ private:
     std::array<std::string, kPlayerSlots> names_; // presentation only, not saved
     std::array<int, 8> lastDirection_{2, 2, 2, 2, 2, 2, 2, 2}; // vehicle facing (frame byte +2)
     std::array<int, 8> jumps_{};   // positionJumps (presentation only, not saved)
+    int masterStarts_ = 0;
     bool eastOpen_ = false;        // DS:A10F == 0
     double westValue_ = 0;         // DS:A113
     int loadedSeason_ = 0;         // DS:2CA, season of the loaded SBB set (seg5:186A)

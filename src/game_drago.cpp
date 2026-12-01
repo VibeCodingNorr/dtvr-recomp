@@ -142,6 +142,7 @@ void Game::startMasterRallye() {
         if (const int f = startFacing(board_.fields[size_t(fields[size_t(p)])])) lastDirection_[size_t(p)] = f;
         ++jumps_[size_t(p)];
     }
+    ++masterStarts_; // the screen sets the frame phase +0x1E = 4 - slot (seg2:5E55-5E7D)
     // seg2:5FCA: seg2:5FF7 recomputes the property value +0x5A of every slot (the same
     // pass Economy::poorest makes before its ranking), seg1:8EE1 sorts the players in
     // play by +0x42 + +0x5A; DS:957A, the first, gets Dr. Drago (seg2:146D -> 9C97).

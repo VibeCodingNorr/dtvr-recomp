@@ -94,6 +94,10 @@ int main() {
                 const bool onOther = i == a, last = i == b;
                 const bool horn = onOther && !last && expected.random(1) == 0;
                 CHECK(g.step(Direction::Right) && g.playerField(1) == i);
+                if (last) { // the window settles the stop when the drawn vehicle has reached it
+                    CHECK(g.lastFieldPending() && !hasCue(g.takeSounds(), 1, 9));
+                    g.settleLastField();
+                }
                 CHECK(sameDraws(g, expected)); // arrival waits for Return: no other draw
                 const auto cues = g.takeSounds();
                 CHECK(hasCue(cues, 1, last ? 9 : 0) && hasCue(cues, 2, 10) == horn); // player 1: 10 + 1 / 2
@@ -101,6 +105,47 @@ int main() {
             b > a ? ++passes : ++lastOnes;
         }
         CHECK(passes >= 3 && lastOnes >= 3);
+    }
+
+    // The reversing direction held when the vehicle reaches its last field (round
+    // last-field-reverse): seg2:3620 takes the step back and the vehicle passes the
+    // field — Plopp01 and the horn check there (seg2:1F75 / 1F81), no Carb01 — and the
+    // back step reaches the field before (here the start, with the other driver: a draw).
+    {
+        int passed = 0;
+        for (uint16_t seed = 1; seed < 4000 && passed < 3; ++seed) {
+            Game g(board, towns, 2, 0, seed, 1, nullptr, nullptr, false);
+            g.setRandomEvents(false);
+            g.setArrivalConfirm(true);
+            if (g.currentPlayer() != 0 || g.playerField(0) != g.playerField(1) || !g.roll() || g.allowance() != 1)
+                continue;
+            const int start = g.playerField(0);
+            g.takeSounds();
+            MsRandom expected = g.sessionRandom();
+            CHECK(g.step(Direction::Right) && g.lastFieldPending() && g.takeSounds().empty());
+            CHECK(g.step(Direction::Left) && !g.lastFieldPending() && g.playerField(0) == start);
+            const bool horn = expected.random(1) == 0; // the back step's check on the start field
+            CHECK(sameDraws(g, expected));
+            const auto cues = g.takeSounds();
+            CHECK(!hasCue(cues, 1, 9) && hasCue(cues, 1, 0) && hasCue(cues, 2, 10) == horn);
+            CHECK(g.stepsTaken() == 0 && g.phase() == Game::Phase::Move);
+            ++passed;
+        }
+        CHECK(passed == 3);
+        // Without the reverse held the window settles the stop: Carb01, no check.
+        for (uint16_t seed = 1; seed < 4000; ++seed) {
+            Game g(board, towns, 2, 0, seed, 1, nullptr, nullptr, false);
+            g.setRandomEvents(false);
+            g.setArrivalConfirm(true);
+            if (g.currentPlayer() != 0 || !g.roll() || g.allowance() != 1) continue;
+            g.takeSounds();
+            MsRandom expected = g.sessionRandom();
+            CHECK(g.step(Direction::Right) && g.lastFieldPending());
+            g.settleLastField();
+            CHECK(sameDraws(g, expected) && hasCue(g.takeSounds(), 1, 9) && !g.lastFieldPending());
+            CHECK(g.pressReturn()); // the field's action follows the Return as before
+            break;
+        }
     }
 
     // Computers (the headless path of computerAdvance) drive through the same step:

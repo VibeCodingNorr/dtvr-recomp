@@ -26,6 +26,8 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
     if (!dragoAbove) drawDrago(target, origin, z, dragoVehicle_.sprites());
     // seg2:16C1 starts from DS:94E2, the candidate while nextPlayer asks (seg2:074E):
     // shownPlayer(), as for the portrait.
+    const bool rephase = game_.masterStartSerial() > masterStartsShown_; // the Master-Rallye start
+    masterStartsShown_ = game_.masterStartSerial();
     for (const int p : vehicleDrawOrder(shownPlayer())) { // DS:94E2's vehicle on top
         if (!game_.players()[size_t(p)].status) continue;
         const Field& f = board_.fields[size_t(game_.playerField(p))];
@@ -39,7 +41,8 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
             key = balloonAnimKey_;
             facing = std::clamp(key % 8, 1, 4);
         }
-        anim_[size_t(p)].select(key, tick);
+        if (rephase) anim_[size_t(p)].rephase(key, tick, 4 - p); // seg2:5E55-5E7D: +0x1E = 4 - slot
+        else anim_[size_t(p)].select(key, tick);
         const int frameNo = anim_[size_t(p)].frame(tick) + 1;
         const std::string name = std::string(1, kPortraitLetters[p]) + (air.plane() ? "F" : "")
                                  + kFacing[facing] + std::to_string(frameNo);

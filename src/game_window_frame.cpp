@@ -54,6 +54,14 @@ void GameWindow::updateFrame(int frame) {
     screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
     screen_.advanceVehicles(screen_.presentationNow());
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
+    // The pass of the drive that aligns on the last field (seg2:1CB0): a reversing direction
+    // held right then is taken (seg2:3620) and the vehicle passes the field (Plopp01 and the
+    // horn check, seg2:1F75 / 1F81); otherwise it stops there with Carb01 (seg2:207C).
+    if (play_.game().lastFieldPending() && !moving_) {
+        if (heldArrow_ == SDLK_UNKNOWN || !play_.handleKey(heldArrow_, 0)) play_.game().settleLastField();
+        else report();
+        moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
+    }
     // seg3:3361: the Return Flugzeug posted is the first message after its handler, i.e.
     // after the balloon (seg3:3272) and the setting down in the town (seg3:3302).
     if (!screen_.carrying() && play_.game().flightReturnPending() && play_.game().pressReturn(true)) report();

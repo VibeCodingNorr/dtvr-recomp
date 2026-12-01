@@ -273,10 +273,27 @@ bool Game::answerObstacle(bool yes) {
     return moved;
 }
 
+void Game::settleLastField() {
+    if (!lastFieldPending_) return;
+    lastFieldPending_ = false;
+    sound(1, 9); // seg2:207C: the stop on the last field, Carb01 and no horn check
+}
+
 bool Game::step(Direction d) {
     messages_.clear();
     if (phase_ != Phase::Move || d == Direction::None || question_.card >= 0) return false;
     PlayerSlot& p = players_[size_t(current_)];
+    if (lastFieldPending_) {
+        const auto& history = counter_.history();
+        const bool reverse = !history.empty() && int(d) == (int(history.back()) + 1) % 4 + 1; // table DS:19E4
+        if (reverse) { // seg2:1F75 / 1F81: the vehicle passes its last field
+            lastFieldPending_ = false;
+            sound(1, 0);
+            honk(p.field);
+        } else {
+            settleLastField(); // it stopped there; a departure from rest has no check
+        }
+    }
     // seg2:2180: standing in front of a barrier (DS:1A6A != 0) the drive compares the key
     // with the reversing direction (table DS:19E4: 1/2/3/4 -> 3/4/1/2, seg2:2189-2196);
     // every other key, the same one included, does nothing (seg2:21CD -> 226C).
@@ -352,7 +369,10 @@ bool Game::step(Direction d) {
     lastDirection_[size_t(current_)] = int(d);
     // seg2:206B: Carb01 when the last field of the move is reached, Plopp01 otherwise (channel 1).
     const bool last = counter_.taken() == counter_.allowance();
-    sound(1, last ? 9 : 0);
+    if (last && arrivalConfirm_ && !computerControls() && !back)
+        lastFieldPending_ = true; // decided when the drawn vehicle reaches it (settleLastField / step)
+    else
+        sound(1, last ? 9 : 0);
     // seg2:1F81 (driving on) and seg2:209F (stopping before the last field): the horn
     // check follows Plopp01; the stop with Carb01 (seg2:2082) has none.
     if (!last) honk(next);
@@ -423,6 +443,7 @@ bool Game::arrivalDue() const {
 }
 
 bool Game::pressReturn(bool aligned) { // seg2:0BC3
+    settleLastField(); // the vehicle stands on its last field: it stopped there
     messages_.clear();
     flightReturn_ = false; // the Return Flugzeug posted (seg3:3361) is this one
     if (phase_ != Phase::Roll && phase_ != Phase::Move) return false;
@@ -830,6 +851,7 @@ void Game::beginTurn(int player) {
     // from the card choice, computerAdvance with aiTurn_ false).
     aiTurn_ = false;
     aiCard_ = ComputerCard{};
+    lastFieldPending_ = false;
     aiTown_ = ComputerTown{};
     aiTownDone_ = false;
     aiShop_ = ComputerShop{};
