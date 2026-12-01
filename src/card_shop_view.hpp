@@ -24,7 +24,7 @@ class CardShopView {
 public:
     CardShopView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const ScreenLayout& layout,
                  const std::map<int, std::string>& texts, TextRenderer& text);
-    void open(const Game& game);
+    void open(const TableState& game);
     void close() { open_ = false; }
     bool isOpen() const { return open_; }
 
@@ -33,13 +33,13 @@ public:
         int value = -1; // card type to buy or hand slot to sell
         int sound = -1; // seg1:2C9B sound number for this event (2 Plopp02, 7 Zaehler2)
     };
-    Action handle(const SDL_Event& event, const Game& game);
+    Action handle(const SDL_Event& event, const TableState& game);
     // After a successful sale (seg3:49E0 ff.): the list is rebuilt and a selection past
     // its end moves to the last card (0xFF when empty). Returns true when the hand is
     // empty: the shop then posts WM_KEYDOWN VK_BACK to itself (seg3:4A1B-4A35), which the
     // caller queues as an event, so that seg1:00D2 drops it on a computer's turn.
-    bool afterSale(const Game& game);
-    void draw(const Game& game);
+    bool afterSale(const TableState& game);
+    void draw(const TableState& game);
     // seg3:4266 (the computer's plan) reads and sets these without arrow keys:
     bool modeOpen() const { return mode_ != 0; }                        // DS:9C82
     int activeChoice() const { return mode_ == 1 ? 0 : mode_ == 2 ? 1 : 0xFF; } // DS:3FBC
@@ -50,10 +50,10 @@ public:
 
 private:
     struct Item { int type; int value; }; // offer: deck position; hand: slot
-    std::vector<Item> items(const Game& game) const;
+    std::vector<Item> items(const TableState& game) const;
     SDL_Rect box() const;
     std::string text(int id) const;
-    Action enter(const Game& game);
+    Action enter(const TableState& game);
 
     SDL_Renderer* renderer_;
     std::filesystem::path root_;

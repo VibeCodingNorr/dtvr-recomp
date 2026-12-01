@@ -41,10 +41,10 @@ public:
     bool handle(const SDL_Event& event);
     // `drago`: Dr. Drago's own vehicle in world pixels (DS:9D01 / 9D03), {-1, -1} when
     // it is not placed; the Q_FL flag marks it (seg1:A6A7).
-    void draw(const Game& game, SDL_Point drago = SDL_Point{-1, -1});
+    void draw(const TableState& game, SDL_Point drago = SDL_Point{-1, -1});
 
 private:
-    void compose(const Game& game, SDL_Point drago);
+    void compose(const TableState& game, SDL_Point drago);
     SDL_Renderer* renderer_;
     std::filesystem::path root_;
     const ScreenLayout& layout_; // shared; the widescreen switch changes it

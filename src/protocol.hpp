@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The session protocol between host and clients (no SDL, no I/O; docs/architecture.md
+// "Stand B1"). A frame is a 4-byte little-endian length (type byte + payload, at most
+// kMaxFrameBytes) followed by a message type byte and the payload. Every field is bounded
+// and validated when read; a frame with trailing or missing bytes is refused. Messages
+// carry ids and numbers only (text numbers, fields, towns, card types, amounts), never data
+// of the installation; player names are the only free text (UTF-8, bounded).
+#pragma once
+
+#include "authority.hpp"
+#include "host_clock.hpp"
+#include "public_state.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace dtvr {
+
+constexpr uint16_t kProtocolVersion = 1;
+constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
+constexpr size_t kMaxNameBytes = 64;
+constexpr size_t kMaxNotices = 256;
+
+enum class MessageType : uint8_t {
+    Hello = 1,
+    Command = 2,
+    Ack = 3,
+    Event = 4,
+    PresentationDone = 5,
+    PublicSnapshot = 6,
+    Notices = 7,
+    SnapshotRequest = 8,
+};
+
+// The first message both ways: what must match before a game (protocol, rules, save
+// format, the edition by its rally.exe hash and the board / town data fingerprint).
+struct HelloMessage {
+    uint16_t protocol = kProtocolVersion;
+    uint16_t rules = 0;
+    uint16_t saveFormat = 0;
+    std::array<uint8_t, 32> exeSha256{};
+    uint64_t dataFingerprint = 0;
+    std::string name; // the player's name, UTF-8
+};
+struct CommandMessage { Command command; };
+struct AckMessage {           // the answer to a Command (accepted or refused with its reason)
+    int client = 0;
+    uint64_t id = 0;
+    CommandResult result;
+};
+struct EventMessage {         // one change of the host's game, in revision order
+    LogEntry entry;
+    int32_t result = 0;       // the Game call's result (a clock step's ClockEvent::result)
+};
+struct PresentationDoneMessage { PresentationDone done; };
+struct PublicSnapshotMessage {
+    uint64_t revision = 0;
+    std::optional<PublicState> state; // always set in a decoded message
+};
+struct NoticesMessage { std::vector<Notice> notices; }; // already filtered for the recipient
+struct SnapshotRequestMessage { uint64_t lastRevision = 0; };
+
+using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
+                             PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage>;
+
+class ProtocolCodec {
+public:
+    // The whole frame (length prefix included). Throws std::length_error when the message
+    // would exceed kMaxFrameBytes or a field its bound (a host bug, never input).
+    static std::vector<uint8_t> encode(const Message& message);
+    // One frame's body (type byte and payload, without the length prefix). `board` and
+    // `towns`: the installation's data a PublicState refers to and is bounded by (fields,
+    // towns, the 256 x 256 map). False with `error` on any invalid field.
+    static bool decode(const std::vector<uint8_t>& body, const Board& board, const std::vector<Town>& towns,
+                       Message& out, std::string& error);
+
+    // Hello of this installation.
+    static HelloMessage hello(const Board& board, const std::vector<Town>& towns, Edition edition,
+                              const std::string& name);
+    // Whether a peer's Hello matches ours (empty) or why not (German, for the lobby).
+    static std::string mismatch(const HelloMessage& mine, const HelloMessage& theirs);
+
+private:
+    static void writeState(std::vector<uint8_t>& out, const PublicState& s);
+    static bool readState(const uint8_t*& p, const uint8_t* end, const Board& board, PublicState& s);
+    static void writeNotice(std::vector<uint8_t>& out, const Notice& n);
+    static bool readNotice(const uint8_t*& p, const uint8_t* end, Notice& n);
+};
+
+// Splits a byte stream into frame bodies. A length of 0 or above kMaxFrameBytes is an
+// error that ends the stream (the connection is to be closed).
+class FrameReader {
+public:
+    void push(const uint8_t* data, size_t size);
+    // The next complete body, if any; false in `ok` after a bad length.
+    std::optional<std::vector<uint8_t>> next(bool& ok);
+    bool failed() const { return failed_; }
+    size_t buffered() const { return buffer_.size() - offset_; }
+
+private:
+    std::vector<uint8_t> buffer_;
+    size_t offset_ = 0;
+    bool failed_ = false;
+};
+
+// UTF-8 without overlong forms or surrogates (names).
+bool validUtf8(const std::string& text);
+
+} // namespace dtvr

@@ -23,6 +23,6 @@ struct StatSheet {
     std::array<StatRow, 8> rows{}; // the eight ranks (seg1:9E3B), always drawn
 };
 
-StatSheet statSheet(const Game& game);
+StatSheet statSheet(const TableState& game);
 
 } // namespace dtvr

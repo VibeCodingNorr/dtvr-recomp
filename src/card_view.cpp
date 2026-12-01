@@ -11,14 +11,14 @@ namespace dtvr {
 CardView::CardView(SDL_Renderer* renderer, const fs::path& root, char language, const ScreenLayout& layout)
     : renderer_(renderer), root_(root), language_(language), layout_(layout) {}
 
-bool CardView::open(const Game& game, int mask) {
+bool CardView::open(const TableState& game, int mask) {
     close();
     const int p = game.currentPlayer();
     if (p < 0) return false;
     std::array<bool, 8> occupied{};
     std::array<int, 8> types{};
     for (size_t s = 0; s < 8; ++s) {
-        types[s] = game.deck().typeOfSlot(game.hand(p)[s]); // hand byte 0xFF: empty (seg3:09D8)
+        types[s] = game.cardTypeOfSlot(game.hand(p)[s]); // hand byte 0xFF: empty (seg3:09D8)
         occupied[s] = types[s] >= 0;
     }
     std::vector<SbButton> buttons;

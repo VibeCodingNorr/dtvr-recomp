@@ -62,7 +62,7 @@ int PanelDistance::field(int player, int live) const {
     return shown_[size_t(player)];
 }
 
-PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
+PlayerInfo playerInfo(const TableState& game, const Board& board, const std::vector<Town>& towns,
                       const std::map<int, std::string>& texts, int labelField, int player, int distanceField) {
     auto text = [&](int id) { auto it = texts.find(id); return it == texts.end() ? std::string() : it->second; };
     auto townName = [&](int field) {
@@ -83,7 +83,7 @@ PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<To
     if (d > 99) d = 99; // 0xFFFF: 99
     info.distance = {d / 10, d % 10};
     info.stepsLabel = text(201);
-    const int left = game.phase() == Game::Phase::Move ? game.allowance() - game.stepsTaken() : 0;
+    const int left = game.phase() == GamePhase::Move ? game.allowance() - game.stepsTaken() : 0;
     info.steps = {left / 10 % 10, left % 10};
     if (labelField >= 0 && size_t(labelField) < board.fields.size()) { // seg2:5ABC
         const int kind = board.fields[size_t(labelField)].kind;
@@ -94,7 +94,7 @@ PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<To
     return info;
 }
 
-std::string formatNotice(const std::string& pattern, const Notice& notice, const Game& game) {
+std::string formatNotice(const std::string& pattern, const Notice& notice, const TableState& game) {
     std::string out;
     size_t next = 0;
     auto arg = [&]() -> std::string {

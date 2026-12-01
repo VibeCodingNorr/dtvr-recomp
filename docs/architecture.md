@@ -287,6 +287,126 @@ from it. The window proposes each clock step where it called it before; `advance
   proposed only when due and counts. A waiting computer stage per frame therefore no
   longer moves the revision.
 
+### Stand A4 (2026-12-01): snapshot and log
+
+`SnapshotCodec` (`src/snapshot.hpp`, no SDL) is the host's exact copy of a game in every
+phase, separate from a save: the save's records with the generator restored (not the
+loader's path, `Game::resumeLoaded`, which draws again like rally.exe) plus every field a
+save leaves out — the Balance and Statement phases with the suspended player change and
+the show's entries, a pending spin and its undo text, the obstacle question, a stop at a
+barrier, the last field's decision and Flugzeug's Return, a computer's turn between
+stages and its card, town, shop and sale plans, the TimeOut timer, the Risiko window's
+flags, the stop's follow-ups, the flow switches, the session rules, the driver names and
+the presentation counters. Left out: the presentation queues (notices, sounds, films,
+music, the viewer log), which the host hands out as they are produced, and the barrier
+links (built from the installation's map). Values are bounded when read; a refused
+snapshot leaves the game unchanged. Saves are unchanged, so `kSaveFormat` and
+`kRulesRevision` stay.
+
+`Authority::snapshot` / `restore` add the session, revision, clock event count and slot
+table; restoring starts with empty duplicate-id windows and log. With `setLogging(true)`
+the authority keeps a log of what changed the game: accepted commands (as applied, a
+remote sender's view values replaced), clock steps that changed it and session rule
+changes, each with its revision; `Authority::replay` makes an entry's call.
+`tests/snapshot_test.cpp` plays four games (a hotseat with a computer, a computer game;
+slot window, Return arrival, STAT and year balance windows on; about 13,700 log entries;
+phases Roll, Move, Arrived, Balance and Statement reached): a snapshot round trip after
+every logged step, the log replayed from the first snapshot with the state hash
+(FNV-1a of the snapshot) after every host step, 134 snapshots restored at sampled
+revisions and played on to the same final hash, and every refused command (about 2,500,
+including random kinds and arguments) leaving hash and revision unchanged. Multiplayer
+saves (delivery step 4) can store this snapshot with the log; their file format is not
+defined yet.
+
+### Stand A5 (2026-12-01): what a viewer may know
+
+`TableState` (`src/table_state.hpp`, no SDL) is what the views read of a game: the panel
+(`playerInfo`, `formatNotice`), the card window and its play path, the card shop, the
+town dialog's and statistics' rows, STAT, the year balance's board, the overview map and
+the message window. They take a `const TableState&`; the host's `Game` is one (its
+accessors, plus `cardTypeOfSlot` and `shopOffers` in place of the deck), so the local game
+window passes its Game as before and nothing changes locally.
+
+`PublicState` (`src/public_state.hpp`, no SDL) is the other: built by the host for a viewer
+slot (-1 a spectator). It has no random generator, no deck order (the card shop's offer by
+type, its `position` the index in the offer list, since the first deck position of a type
+would tell the next card drawn; the Game answers the same way), no event countdown,
+Dr. Drago's countdown reads 0, no computer plans, no other player's investments (rally.exe
+does not show them); the viewer's own hand with its card types, every other hand only as
+its count (user decision 2026-12-01: hands hidden, played cards and card films public as
+in hotseat). The obstacle question (seg2:24A6, text 600 with the card picture) is in the
+acting player's state only, and `noticesFor` filters the messages per recipient the same
+way: the Yes / No question for the acting player, every other message for all, a card
+picture (the Weihnachten gift, seg3:126F; the question's clearing card) only for the acting
+player. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
+compares, during a played game and for every viewer, the views' results (STAT, the town
+and statistics rows, the panel, the card window's choices) from a PublicState with those
+from the Game, checks the hidden hands and countdowns, and that another generator state
+gives the same PublicState. The views that still read the Game directly (the game screen,
+the window's dialogs) and the encoding of a PublicState for the wire belong to the remote
+play and protocol rounds (B1, B4).
+
+### Stand B1 (2026-12-01): session protocol and codec
+
+`src/protocol.hpp` (no SDL, no I/O). A frame is a 4-byte little-endian length (1 ..
+`kMaxFrameBytes` = 256 KiB) and the body: a message type byte and its payload, all
+integers little-endian, numbers as IEEE doubles, texts with a 16-bit length. Messages:
+
+| Type | Content |
+| --- | --- |
+| Hello | protocol version (`kProtocolVersion` 1), `kRulesRevision`, `kSaveFormat`, the SHA-256 of rally.exe of the edition, the board / town data fingerprint (`dataFingerprint`, the save's), the player's name (UTF-8, at most 64 bytes); `ProtocolCodec::mismatch` says what differs |
+| Command | a `Command` |
+| Ack | client, id and the `CommandResult` (accepted, reason, revision, rule result, duplicate) |
+| Event | a log entry (command, clock step or rule change) with its revision and result |
+| PresentationDone | the pending step's id and the answering client |
+| PublicSnapshot | a revision and the recipient's `PublicState` |
+| Notices | the recipient's messages (`noticesFor`), at most 256 |
+| SnapshotRequest | the last revision the client has |
+
+Decoding checks every field against its bounds (enums, slots, card types, amounts finite
+and below 10^15, list lengths, UTF-8 without overlong forms or surrogates, an
+accepted Ack without a reason, every `Rejection` up to `kRejectionCount`; in a PublicState
+the indices views use directly against the receiver's board, towns and the 256 x 256 map:
+player fields, origin, destination, the distance table's size, obstacle cells and fields,
+message focus cells) and refuses missing or trailing bytes; `FrameReader`
+splits a byte stream and ends it at a length of 0 or above the limit. No data of the
+installation travels: a PublicState refers to the receiver's own towns (the data
+fingerprint of Hello must match first). `tests/protocol_test.cpp` round-trips every
+message through a byte-wise frame reader, every viewer's PublicState and filtered notices
+of a played game (frames up to about 3 KB on the test board; the real map is about
+25 KB), the Hello mismatches, and 40,000 fuzzed bodies (bit flips, cut, extended, random)
+that must be refused or decode to bounded values; it also runs clean under ASan / UBSan.
+
+### Stand B2 (2026-12-01): TCP transport
+
+`NetTransport` (`src/net_transport.hpp`, no SDL, POSIX sockets, no new dependency): a
+host listens (an address, or every address with IPv6 and IPv4 mapped; port 0 picks a
+free one) and numbers its peers from 1; a client connects to one host (peer 0). Only
+numeric IPv4 / IPv6 addresses are taken (no name lookup; discovery later). The default
+port `kDefaultPort` = 41997 is a recomp value. One background thread per endpoint does all
+socket work with `poll()` and a wake-up pipe; the frame loop queues whole frames with
+`send` and takes events (`Connected`, `Message` with the frame body, `Disconnected`,
+`Error` with a German reason) with `poll`, never waiting for the network. Stopping is
+RAII: the destructor wakes and joins the thread and closes every socket. The transport
+cuts the stream into frames (`FrameReader`) but neither decodes nor removes duplicates
+(the authority does). A body of the single type byte 0 is the transport's keepalive,
+sent after `keepaliveMs` (2 s) of quiet and never handed out; nothing received for
+`idleTimeoutMs` (15 s), a frame length the protocol refuses, more than 4 MiB unsent or a
+connect beyond `connectTimeoutMs` (5 s) ends the connection, and so do a frame begun but
+not finished within `frameDeadlineMs` (10 s; a sender trickling bytes), no first message
+within `firstMessageMs` (10 s, a host's peers: the Hello) and more than
+`maxPendingFrames` (4096) or `maxPendingBytes` (4 MiB) received messages the frame loop has
+not taken (a flooding peer cannot grow the host's memory); `send` refuses more than 4 MiB
+queued for one peer. A host closes connections above `maxPeers` (16) or above
+`maxPerAddress` (4) from one source address at once and pauses accepting for 100 ms when
+out of descriptors (EMFILE / ENFILE); one pass reads at most 16 × 64 KiB per connection;
+a failing `poll()` ends the thread with an Error event (peer -1). All these values are recomp choices, not original ones.
+`tests/net_test.cpp` runs two endpoints in one process over loopback: 500 messages in
+order, a 200 KB frame sent twice and handed on twice, a raw socket's frame byte by byte,
+a bad length, a silent peer timed out while the keepalive holds a quiet one, aborts on
+both sides and a local disconnect, the peer limit, a refused connect, names refused,
+IPv6 loopback and the any-address host; it runs clean under TSan and ASan.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

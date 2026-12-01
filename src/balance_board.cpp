@@ -43,7 +43,7 @@ int32_t balanceGrowth(const PlayerMoney& m, int year) {
     return int32_t(uint32_t(yearDword(m, year)) - uint32_t(ftol(kStartCapital))); // seg8:9C9A
 }
 
-BalanceSheet balanceSheet(const Game& game, int slot, const std::map<int, std::string>& texts) {
+BalanceSheet balanceSheet(const TableState& game, int slot, const std::map<int, std::string>& texts) {
     BalanceSheet sheet;
     if (slot < 0 || slot >= kPlayerSlots) return sheet;
     const PlayerMoney& m = game.economy().money(slot);
@@ -76,7 +76,7 @@ BalanceSheet balanceSheet(const Game& game, int slot, const std::map<int, std::s
     return sheet;
 }
 
-BalanceGraph balanceGraph(const Game& game) {
+BalanceGraph balanceGraph(const TableState& game) {
     // seg8:9942: the pens of the eight slots (COLORREF 0x02BBGGRR).
     static constexpr uint32_t kPens[8] = {0x0237530B, 0x022F2F2F, 0x020000C3, 0x026F6F73,
                                           0x021B53DB, 0x029F5B07, 0x0293379F, 0x024F6387};

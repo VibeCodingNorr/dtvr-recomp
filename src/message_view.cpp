@@ -86,7 +86,7 @@ int MessageView::handle(const SDL_Event& event) {
     }
 }
 
-void MessageView::draw(const Game& game) {
+void MessageView::draw(const TableState& game) {
     if (queue_.empty()) return;
     const std::string dir = std::to_string(layout_.artDir);
     int pw = 0, ph = 0;

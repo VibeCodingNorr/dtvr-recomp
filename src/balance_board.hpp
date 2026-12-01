@@ -31,7 +31,7 @@ struct BalanceSheet {
 };
 
 // `texts` are the language strings (id -> UTF-8), `slot` the player (DS:8D5E).
-BalanceSheet balanceSheet(const Game& game, int slot, const std::map<int, std::string>& texts);
+BalanceSheet balanceSheet(const TableState& game, int slot, const std::map<int, std::string>& texts);
 
 struct BalanceGraph {
     // PALETTERGB colours of the pens (COLORREF 0x02BBGGRR without the flag).
@@ -47,7 +47,7 @@ struct BalanceGraph {
     std::vector<Segment> axes;                 // seg8:A5D2..A62C
 };
 
-BalanceGraph balanceGraph(const Game& game);
+BalanceGraph balanceGraph(const TableState& game);
 
 // seg6:137F applied to the sheet's 32-bit values; seg8:9D6E: palette 0xED below 0.
 // The year balance's "Vermögenszuwachs" (seg8:9C91..9D0D): with DS:A102 >= 2 the

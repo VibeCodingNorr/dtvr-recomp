@@ -120,7 +120,14 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/authority.{hpp,cpp}` (no SDL): the authority over a Game (slot owners, session,
   duplicate ids, revisions, phase checks; docs/architecture.md "Multiplayer") with
   `src/authority_clock.cpp` its clock steps and session rules as host events (stage A3a) and
-  `src/host_clock.{hpp,cpp}` (no SDL) the host's clock with the remote views' answers (A3b);
+  `src/host_clock.{hpp,cpp}` (no SDL) the host's clock with the remote views' answers (A3b),
+  `src/authority_log.cpp` its log, snapshot and replay and `src/snapshot.{hpp,cpp}` (no SDL) the
+  host's exact snapshot of every phase, separate from saves (A4); `src/table_state.hpp` (no SDL)
+  what the views read of a game and `src/public_state.{hpp,cpp}` (no SDL) a viewer's redacted
+  state with the per-recipient message filter (A5); `src/protocol.{hpp,cpp}`,
+  `src/protocol_state.cpp` and `src/protocol_wire.hpp` (no SDL) the session protocol: frames,
+  messages, bounded decoding (B1); `src/net_transport.{hpp,cpp}` (no SDL) the TCP transport with
+  its network thread (B2);
   `src/local_input.{hpp,cpp}` (no SDL): this machine's commands, which the game window
   and `--play` send through `PlayView::input()` (stage A2).
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the

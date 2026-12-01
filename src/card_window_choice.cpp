@@ -5,12 +5,12 @@
 
 namespace dtvr {
 
-CardWindowChoice cardWindowChoice(const Game& g, int slot) {
+CardWindowChoice cardWindowChoice(const TableState& g, int slot) {
     using Step = CardWindowChoice::Step;
     CardWindowChoice choice;
     if (slot < 0 || slot >= 8) return choice;
     if (g.yellowCardPending()) { choice.step = Step::Discard; return choice; } // seg3:1057
-    const CardKind kind = cardKind(g.deck().typeOfSlot(g.hand(g.currentPlayer())[size_t(slot)]));
+    const CardKind kind = cardKind(g.cardTypeOfSlot(g.hand(g.currentPlayer())[size_t(slot)]));
     if (cardNeedsTarget(kind) || kind == CardKind::Tschuess) {
         // seg2:51EA: the player is asked when more than one target is possible
         // (excluded: the player; Tschüss excludes nobody, argument 0xFF).

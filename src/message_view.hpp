@@ -54,7 +54,7 @@ public:
     // The caller dismisses the message.
     int handle(const SDL_Event& event);
     void clear() { queue_.clear(); }
-    void draw(const Game& game);
+    void draw(const TableState& game);
 
 private:
     SDL_Texture* bitmap(const std::filesystem::path& relative, int& w, int& h);

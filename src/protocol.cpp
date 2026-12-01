@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "protocol.hpp"
+
+#include "edition.hpp"
+#include "protocol_wire.hpp"
+#include "save.hpp"
+
+#include <stdexcept>
+#include <type_traits>
+
+namespace dtvr {
+
+namespace {
+
+constexpr int kMaxClient = 255;
+constexpr int64_t kInt = 0x7fffffff;
+
+void writeCommand(std::vector<uint8_t>& o, const Command& c) {
+    wire::u32(o, c.session);
+    wire::u64(o, c.id);
+    wire::u64(o, c.expectedRevision);
+    wire::i32(o, c.client);
+    wire::i32(o, c.slot);
+    wire::u8(o, uint8_t(c.kind));
+    wire::i32(o, c.a);
+    wire::i32(o, c.b);
+}
+
+bool readCommand(wire::Reader& r, Command& c) {
+    uint8_t kind = 0;
+    if (!r.u32(c.session) || !r.u64(c.id) || !r.u64(c.expectedRevision) || !r.i32(c.client, 0, kMaxClient)
+        || !r.i32(c.slot, -1, kPlayerSlots - 1) || !r.u8(kind) || kind >= kCommandKinds || !r.i32(c.a, -kInt, kInt)
+        || !r.i32(c.b, -kInt, kInt))
+        return false;
+    c.kind = CommandKind(kind);
+    return true;
+}
+
+void writeStep(std::vector<uint8_t>& o, const ClockStep& s) {
+    wire::u8(o, uint8_t(s.kind));
+    wire::u8(o, uint8_t(s.call));
+    wire::i32(o, s.a);
+    wire::i32(o, s.b);
+}
+
+bool readStep(wire::Reader& r, ClockStep& s) {
+    uint8_t kind = 0, call = 0;
+    if (!r.u8(kind) || kind >= kClockKinds || !r.u8(call) || call >= kCommandKinds || !r.i32(s.a, -kInt, kInt)
+        || !r.i32(s.b, -kInt, kInt))
+        return false;
+    s.kind = ClockKind(kind);
+    s.call = CommandKind(call);
+    return true;
+}
+
+} // namespace
+
+std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
+    std::vector<uint8_t> o(4, 0); // the length, written last
+    wire::u8(o, uint8_t(message.index() + 1)); // MessageType follows the variant order
+    if (const auto* m = std::get_if<HelloMessage>(&message)) {
+        wire::u16(o, m->protocol);
+        wire::u16(o, m->rules);
+        wire::u16(o, m->saveFormat);
+        o.insert(o.end(), m->exeSha256.begin(), m->exeSha256.end());
+        wire::u64(o, m->dataFingerprint);
+        wire::str(o, m->name, kMaxNameBytes);
+    } else if (const auto* m = std::get_if<CommandMessage>(&message)) {
+        writeCommand(o, m->command);
+    } else if (const auto* m = std::get_if<AckMessage>(&message)) {
+        wire::i32(o, m->client);
+        wire::u64(o, m->id);
+        wire::u8(o, m->result.accepted);
+        wire::u8(o, uint8_t(m->result.reason));
+        wire::u64(o, m->result.revision);
+        wire::u8(o, m->result.ruleResult);
+        wire::u8(o, m->result.duplicate);
+    } else if (const auto* m = std::get_if<EventMessage>(&message)) {
+        wire::u8(o, uint8_t(m->entry.type));
+        wire::u64(o, m->entry.revision);
+        wire::i32(o, m->result);
+        switch (m->entry.type) {
+        case LogEntry::Type::Command: writeCommand(o, m->entry.command); break;
+        case LogEntry::Type::Clock: writeStep(o, m->entry.step); break;
+        case LogEntry::Type::Rule:
+            wire::u8(o, uint8_t(m->entry.rule));
+            wire::i32(o, m->entry.value);
+            break;
+        }
+    } else if (const auto* m = std::get_if<PresentationDoneMessage>(&message)) {
+        wire::u64(o, m->done.pending);
+        wire::i32(o, m->done.client);
+    } else if (const auto* m = std::get_if<PublicSnapshotMessage>(&message)) {
+        if (!m->state) throw std::length_error("protocol: snapshot without a state");
+        wire::u64(o, m->revision);
+        writeState(o, *m->state);
+    } else if (const auto* m = std::get_if<NoticesMessage>(&message)) {
+        if (m->notices.size() > kMaxNotices) throw std::length_error("protocol: too many notices");
+        wire::u32(o, uint32_t(m->notices.size()));
+        for (const Notice& n : m->notices) writeNotice(o, n);
+    } else if (const auto* m = std::get_if<SnapshotRequestMessage>(&message)) {
+        wire::u64(o, m->lastRevision);
+    }
+    const size_t body = o.size() - 4;
+    if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
+    for (int i = 0; i < 4; ++i) o[size_t(i)] = uint8_t(body >> (8 * i));
+    return o;
+}
+
+bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board, const std::vector<Town>& towns,
+                           Message& out, std::string& error) {
+    auto fail = [&](const char* why) { error = std::string("Protokoll: ") + why; return false; };
+    if (body.empty() || body.size() > kMaxFrameBytes) return fail("Rahmengroesse");
+    const uint8_t* p = body.data() + 1;
+    const uint8_t* end = body.data() + body.size();
+    wire::Reader r(p, end);
+    bool ok = false;
+    // emplace: a PublicState refers to the towns and cannot be assigned, only built.
+    auto put = [&](auto&& m) { out.emplace<std::decay_t<decltype(m)>>(std::move(m)); };
+    switch (MessageType(body[0])) {
+    case MessageType::Hello: {
+        HelloMessage m;
+        ok = r.u16(m.protocol) && r.u16(m.rules) && r.u16(m.saveFormat);
+        for (uint8_t& b : m.exeSha256) ok = ok && r.u8(b);
+        ok = ok && r.u64(m.dataFingerprint) && r.str(m.name, kMaxNameBytes) && validUtf8(m.name);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Command: {
+        CommandMessage m;
+        ok = readCommand(r, m.command);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Ack: {
+        AckMessage m;
+        uint8_t reason = 0;
+        ok = r.i32(m.client, 0, kMaxClient) && r.u64(m.id) && r.flag(m.result.accepted) && r.u8(reason)
+             && reason < kRejectionCount && r.u64(m.result.revision) && r.flag(m.result.ruleResult)
+             && r.flag(m.result.duplicate);
+        m.result.reason = Rejection(reason);
+        ok = ok && (m.result.accepted == (m.result.reason == Rejection::None));
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Event: {
+        EventMessage m;
+        uint8_t type = 0;
+        ok = r.u8(type) && type <= uint8_t(LogEntry::Type::Rule) && r.u64(m.entry.revision) && r.i32(m.result, -kInt, kInt);
+        m.entry.type = LogEntry::Type(type);
+        if (ok) switch (m.entry.type) {
+            case LogEntry::Type::Command: ok = readCommand(r, m.entry.command); break;
+            case LogEntry::Type::Clock: ok = readStep(r, m.entry.step); break;
+            case LogEntry::Type::Rule: {
+                uint8_t rule = 0;
+                ok = r.u8(rule) && rule <= uint8_t(RuleKind::Colorcycle) && r.i32(m.entry.value, -kInt, kInt);
+                m.entry.rule = RuleKind(rule);
+                break;
+            }
+            }
+        put(std::move(m));
+        break;
+    }
+    case MessageType::PresentationDone: {
+        PresentationDoneMessage m;
+        ok = r.u64(m.done.pending) && r.i32(m.done.client, 0, kMaxClient);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::PublicSnapshot: {
+        PublicSnapshotMessage m;
+        m.state.emplace(towns);
+        ok = r.u64(m.revision) && readState(p, end, board, *m.state);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Notices: {
+        NoticesMessage m;
+        size_t n = 0;
+        ok = r.count(n, kMaxNotices);
+        if (ok) m.notices.resize(n);
+        for (Notice& notice : m.notices) ok = ok && readNotice(p, end, notice);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::SnapshotRequest: {
+        SnapshotRequestMessage m;
+        ok = r.u64(m.lastRevision);
+        put(std::move(m));
+        break;
+    }
+    default: return fail("unbekannte Nachricht");
+    }
+    if (!ok) return fail("ungueltiges Feld");
+    if (p != end) return fail("ueberzaehlige Bytes");
+    return true;
+}
+
+HelloMessage ProtocolCodec::hello(const Board& board, const std::vector<Town>& towns, Edition edition,
+                                  const std::string& name) {
+    HelloMessage h;
+    h.rules = uint16_t(kRulesRevision);
+    h.saveFormat = uint16_t(kSaveFormat);
+    const std::string hex = editionProfile(edition).exeSha256;
+    for (size_t i = 0; i < h.exeSha256.size() && 2 * i + 1 < hex.size(); ++i)
+        h.exeSha256[i] = uint8_t(std::stoi(hex.substr(2 * i, 2), nullptr, 16));
+    h.dataFingerprint = dataFingerprint(board, towns);
+    h.name = name.size() > kMaxNameBytes ? name.substr(0, kMaxNameBytes) : name;
+    if (!validUtf8(h.name)) h.name.clear();
+    return h;
+}
+
+std::string ProtocolCodec::mismatch(const HelloMessage& mine, const HelloMessage& theirs) {
+    if (theirs.protocol != mine.protocol) return "andere Protokollversion";
+    if (theirs.rules != mine.rules) return "andere Regelfassung (kRulesRevision)";
+    if (theirs.saveFormat != mine.saveFormat) return "anderes Spielstandformat";
+    if (theirs.exeSha256 != mine.exeSha256) return "andere Ausgabe des Spiels (rally.exe)";
+    if (theirs.dataFingerprint != mine.dataFingerprint) return "andere Spieldaten (Karte / Staedte)";
+    return {};
+}
+
+void FrameReader::push(const uint8_t* data, size_t size) {
+    if (failed_) return;
+    if (offset_ > 0 && offset_ == buffer_.size()) { buffer_.clear(); offset_ = 0; }
+    buffer_.insert(buffer_.end(), data, data + size);
+}
+
+std::optional<std::vector<uint8_t>> FrameReader::next(bool& ok) {
+    ok = !failed_;
+    if (failed_ || buffer_.size() - offset_ < 4) return std::nullopt;
+    uint32_t length = 0;
+    for (int i = 0; i < 4; ++i) length |= uint32_t(buffer_[offset_ + size_t(i)]) << (8 * i);
+    if (length == 0 || length > kMaxFrameBytes) {
+        failed_ = true;
+        ok = false;
+        return std::nullopt;
+    }
+    if (buffer_.size() - offset_ - 4 < length) return std::nullopt;
+    std::vector<uint8_t> body(buffer_.begin() + long(offset_ + 4), buffer_.begin() + long(offset_ + 4 + length));
+    offset_ += 4 + length;
+    if (offset_ > 65536 && offset_ * 2 > buffer_.size()) { // keep the buffer small
+        buffer_.erase(buffer_.begin(), buffer_.begin() + long(offset_));
+        offset_ = 0;
+    }
+    return body;
+}
+
+bool validUtf8(const std::string& s) {
+    const auto* p = reinterpret_cast<const unsigned char*>(s.data());
+    const auto* end = p + s.size();
+    while (p < end) {
+        const unsigned c = *p++;
+        if (c < 0x80) continue;
+        int more = 0;
+        unsigned v = 0;
+        if (c >= 0xC2 && c <= 0xDF) { more = 1; v = c & 0x1F; }
+        else if (c >= 0xE0 && c <= 0xEF) { more = 2; v = c & 0x0F; }
+        else if (c >= 0xF0 && c <= 0xF4) { more = 3; v = c & 0x07; }
+        else return false;
+        if (end - p < more) return false;
+        for (int i = 0; i < more; ++i) {
+            if ((p[i] & 0xC0) != 0x80) return false;
+            v = v << 6 | (p[i] & 0x3F);
+        }
+        p += more;
+        if ((more == 2 && v < 0x800) || (more == 3 && (v < 0x10000 || v > 0x10FFFF)) || (v >= 0xD800 && v <= 0xDFFF))
+            return false;
+    }
+    return true;
+}
+
+} // namespace dtvr
