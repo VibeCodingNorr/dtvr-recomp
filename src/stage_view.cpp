@@ -87,7 +87,9 @@ void StageView::voice(const std::string& name) {
     if (sound_) sound_->playVoice(kVoiceChannel, findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "zielsuch" / (name + ".wav")));
     if (subtitles_) // seg6:64A5 below this window (0x1F0 x 0x178, centred by seg6:0000)
         subtitles_->voice(name + ".wav", SDL_Rect{(canvasWidth_ - kWindowW) / 2, (canvasHeight_ - kWindowH) / 2 - lift(), kWindowW, kWindowH},
-                          SDL_GetTicks());
+                          SDL_GetTicks(), [this]() -> VoiceDevice {
+                              return sound_ ? sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};
+                          });
 }
 
 class StageView::ShowIo : public AnnounceShow::Io {
@@ -97,10 +99,10 @@ public:
         return v_.voiceOn_ && v_.sound_ && v_.sound_->busy(kVoiceChannel) && v_.pass_ - v_.voicePass_ < kVoicePassLimit;
     }
     bool talking() override { // seg1:4071 with the position of the current voice (0 once stopped)
-        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncTalking(*v_.voiceSync_, elapsed());
+        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncTalking(*v_.voiceSync_, elapsed(), device());
     }
     bool cue() override { // seg1:414C
-        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncCue(*v_.voiceSync_, elapsed());
+        return v_.voiceOn_ && v_.voiceSync_ && voiceSyncCue(*v_.voiceSync_, elapsed(), device());
     }
     void playVoice(AnnounceShow::Voice voice) override { v_.voice(v_.voiceName(voice)); }
     void playHebel() override { // %s\FX\HEBEL01.wav (DS:4D5C, base DS:72) through the voice path
@@ -121,6 +123,8 @@ public:
 
 private:
     uint32_t elapsed() const { return uint32_t(v_.pass_ - v_.voicePass_) * kSceneStepMs; }
+    // seg1:3F46's device path: the voice's played bytes (pauses with the focus).
+    VoiceDevice device() const { return v_.sound_ ? v_.sound_->voiceDevice(kVoiceChannel) : VoiceDevice{}; }
     StageView& v_;
 };
 

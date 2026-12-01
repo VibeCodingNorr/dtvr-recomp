@@ -124,14 +124,22 @@ std::vector<IntroEvent> IntroScript::start() {
 }
 
 void IntroScript::play(const char* name, uint32_t nowMs, std::vector<IntroEvent>& events) {
+    if (start_) start_(name); // seg1:3E64: playing before seg1:3F46 is asked in this pass
     events.push_back({IntroEvent::Voice, name, 0, 0});
     voice_ = sync_ ? findVoiceSync(*sync_, std::string(name) + ".wav") : nullptr;
     voiceStart_ = nowMs;
 }
 
-bool IntroScript::playing(uint32_t nowMs) const { return voice_ && voiceSyncPlaying(*voice_, nowMs - voiceStart_); }
-bool IntroScript::talking(uint32_t nowMs) const { return voice_ && voiceSyncTalking(*voice_, nowMs - voiceStart_); }
-bool IntroScript::cue(uint32_t nowMs) const { return voice_ && voiceSyncCue(*voice_, nowMs - voiceStart_); }
+// seg1:3F46 / 3E64: the device's view of the voice when there is one, else TimerCount.
+bool IntroScript::playing(uint32_t nowMs) const {
+    return voice_ && voiceSyncPlaying(*voice_, nowMs - voiceStart_, device_ ? device_() : VoiceDevice{});
+}
+bool IntroScript::talking(uint32_t nowMs) const {
+    return voice_ && voiceSyncTalking(*voice_, nowMs - voiceStart_, device_ ? device_() : VoiceDevice{});
+}
+bool IntroScript::cue(uint32_t nowMs) const {
+    return voice_ && voiceSyncCue(*voice_, nowMs - voiceStart_, device_ ? device_() : VoiceDevice{});
+}
 
 void IntroScript::moveHat() {
     Record& hat = records_[0];

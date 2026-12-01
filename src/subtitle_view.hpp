@@ -27,7 +27,8 @@ public:
     void setEnabled(bool enabled) { enabled_ = enabled; }
     bool enabled() const { return enabled_; }
     // A voice starts below the window `owner` (canvas coordinates, GetWindowRect).
-    void voice(const std::string& file, const SDL_Rect& owner, Uint32 now);
+    // `device`: seg1:3F46's device path for the voice's channel (round voice-position).
+    void voice(const std::string& file, const SDL_Rect& owner, Uint32 now, VoiceDeviceQuery device = {});
     void close(); // seg6:6554
     void update(Uint32 now);
     void draw();
@@ -42,6 +43,7 @@ private:
     std::vector<VoiceSyncRecord> table_;
     Texture paper_{nullptr, SDL_DestroyTexture};
     SubtitleTrack track_;
+    VoiceDeviceQuery device_;
     SDL_Rect rect_{0, 0, 0, 0};
     bool enabled_ = false, open_ = false;
 };

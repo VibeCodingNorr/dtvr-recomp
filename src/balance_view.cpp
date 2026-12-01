@@ -61,7 +61,9 @@ void BalanceView::voice(const std::string& name) {
     if (sound_) sound_->playVoice(kVoiceChannel, findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "bilanz" / (name + ".wav")));
     if (subtitles_) // seg6:64A5 below this window (0x1F0 x 0x178, centred by seg6:0000)
         subtitles_->voice(name + ".wav", SDL_Rect{(canvasWidth_ - kWindowW) / 2, (canvasHeight_ - kWindowH) / 2 - lift(), kWindowW, kWindowH},
-                          SDL_GetTicks());
+                          SDL_GetTicks(), [this]() -> VoiceDevice {
+                              return sound_ ? sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};
+                          });
 }
 
 void BalanceView::click() {
@@ -93,7 +95,9 @@ public:
         return v_.sound_ && v_.sound_->busy(kVoiceChannel) && v_.pass_ - v_.voicePass_ < kVoicePassLimit;
     }
     bool talking() override { // seg1:4071 with the position of the current voice
-        return v_.voiceSync_ && voiceSyncTalking(*v_.voiceSync_, uint32_t(v_.pass_ - v_.voicePass_) * kSceneStepMs);
+        // seg1:3F46's device path (the voice's played bytes, paused with the focus) or passes.
+        const VoiceDevice device = v_.sound_ ? v_.sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};
+        return v_.voiceSync_ && voiceSyncTalking(*v_.voiceSync_, uint32_t(v_.pass_ - v_.voicePass_) * kSceneStepMs, device);
     }
     bool noHuman() override { return !v_.humans_; }
     void stopVoice() override {

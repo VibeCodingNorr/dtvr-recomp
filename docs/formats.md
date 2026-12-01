@@ -5289,14 +5289,25 @@ a recomp element and now reads the pad itself:
   which also turns the voice off).
 - Rebuilt in `src/voice_sync.cpp` (no SDL, tested) and `src/subtitle_view.cpp`
   for ZIEL, BILANZ and Sieg (the intro since round 89); forced on when the game
-  runs without audio. **Assumption:** the position uses the elapsed time (the
-  TimerCount path) also with voice output. *Round small-traces:* with voice rally.exe
-  reads waveOutGetPosition (seg1:3F46), which stands still while a lost focus pauses the
-  voice (seg4:0D4E); the rebuild's elapsed time goes on, so after a focus loss during a
-  voice the subtitle, the talking animation and the cue of that scene run ahead. Every
-  consumer of the position (subtitles, talking, cue, playing in ZIEL, the announcement,
-  BILANZ, Sieg and the intro) would have to read the voice's device position; not done
-  (visible only after a focus loss, and the scenes' pass timing would change with it).
+  runs without audio. *Round voice-position (replaces the assumption that the elapsed
+  time serves with voice output too):* seg1:3F46 takes the device path when a wave device
+  exists (DS:9552) and [Setup] Voice is on (DS:B5D4, seg1:3F6C / 3F75): the position is
+  waveOutGetPosition − DS:A12A (seg1:4042–4061), 0 once the voice has ended (seg1:402E),
+  without the length clamp of the TimerCount path (seg1:3FE4); a lost focus pauses the
+  voice (seg4:0D4E) and so its position. Rebuilt: `VoiceDevice` (src/voice_sync.hpp) with
+  `SoundPlayer::voiceDevice` (the share of the voice already mixed, in bytes of the
+  file; it stands still while the focus is lost), read by every consumer of the
+  position — the subtitles, the talking, cue and playing tests of the intro
+  (`IntroScript`), the announcement (`StageView`), BILANZ (`BalanceView`) and SIEG
+  (`VictoryView`); without a device or with Voice off they keep the TimerCount path
+  (tests/voice_sync_test.cpp). The voice starts in the same pass that asks for it:
+  the intro's state 2 → 3 loads and starts it (seg7:0815 seg1:3579, 081D seg1:37EA) and
+  the same pass asks the talking (082A seg1:4071) and playing tests (084B seg1:3E64);
+  `IntroScript::setVoiceStart` starts it inside the pass (tests/intro_script_test.cpp),
+  the announcement, BILANZ and SIEG call `SoundPlayer::playVoice` before their next
+  test as well. *Assumption:* the mixed share stands for waveOutGetPosition; it runs
+  ahead of the audible sound by the SDL buffer (≤ 25 ms measured), well inside one
+  20 ms-pass granularity of the scenes.
 
 ### Sights (round 87)
 

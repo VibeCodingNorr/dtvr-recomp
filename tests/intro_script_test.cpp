@@ -58,6 +58,30 @@ int main() {
     check(introDefinitionFrames(0x0EDE).size() == 35 && introDefinitionFrames(0x0EDE)[34] == "rd014", "speaker");
     check(introDefinitionFrames(0x1234).empty(), "unknown definition");
 
+    // With a device (seg1:3F46's waveOut path) the voice is started inside the pass that
+    // asks for it (seg1:3E64), so the same pass's check seg7:084B sees it playing: the
+    // head keeps talking until the device reports the end (round voice-position, the
+    // tester's finding: a voice started only after the pass ended state 3 at once).
+    {
+        std::vector<VoiceSyncRecord> sync = {voice("rally01b", 2000)};
+        IntroScript s(&sync);
+        bool playing = false;
+        int started = 0;
+        s.setVoiceDevice([&] { return VoiceDevice{true, 0, playing}; });
+        s.setVoiceStart([&](const std::string& name) {
+            if (name == "rally01b") { playing = true; ++started; }
+        });
+        s.start();
+        int i = 1;
+        for (; i <= 2000 && started == 0; ++i) s.pass(uint32_t(i) * 20);
+        check(started == 1 && s.state() == 3, "the voice plays in the pass that started it");
+        for (int k = 0; k < 300; ++k, ++i) s.pass(uint32_t(i) * 20);
+        check(s.state() == 3, "state 3 waits for the device");
+        playing = false; // the device ends the voice
+        s.pass(uint32_t(i++) * 20);
+        check(s.state() == 4, "the end of the voice ends state 3");
+    }
+
     // Start: four stamps and records 3 to 7.
     {
         IntroScript s(nullptr);

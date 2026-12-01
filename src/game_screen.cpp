@@ -477,7 +477,11 @@ bool GameScreen::startVictory(Uint32 now) {
     prepareSubtitles();
     victory_.setLift(subtitles_.enabled() ? 22 : 0);
     constexpr int w = 0x1F0, h = 0x178; // seg7:738D
-    subtitles_.voice("sieg.wav", SDL_Rect{(layout_.width - w) / 2, (layout_.height - h) / 2 - victory_.lift(), w, h}, now);
+    VoiceDeviceQuery device;
+    if (sound_) device = [this] { return sound_->voiceDevice(0); };
+    victory_.setVoiceDevice(device);
+    subtitles_.voice("sieg.wav", SDL_Rect{(layout_.width - w) / 2, (layout_.height - h) / 2 - victory_.lift(), w, h}, now,
+                     device);
     // seg7:7BAB: "%s\%c\VOICE\SIEG\SIEG.WAV" (seg1:3579)
     if (sound_) sound_->playVoice(0, findCaseInsensitive(root_, fs::path("butt") / languageDir(language_) / "voice" / "sieg" / "sieg.wav"));
     return true;

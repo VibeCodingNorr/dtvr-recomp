@@ -10,7 +10,7 @@ SubtitleView::SubtitleView(SDL_Renderer* renderer, const fs::path& root, char la
                            const std::map<int, std::string>& texts)
     : renderer_(renderer), root_(root), language_(language), text_(text), texts_(texts), table_(loadVoiceSync(root, language)) {}
 
-void SubtitleView::voice(const std::string& file, const SDL_Rect& owner, Uint32 now) {
+void SubtitleView::voice(const std::string& file, const SDL_Rect& owner, Uint32 now, VoiceDeviceQuery device) {
     if (!enabled_) return;
     // seg7:04AC: top = bottom - 0x10, bottom = top + 0x3C, left / right of the owner.
     rect_ = SDL_Rect{owner.x, owner.y + owner.h - 0x10, owner.w, 0x3C};
@@ -23,6 +23,7 @@ void SubtitleView::voice(const std::string& file, const SDL_Rect& owner, Uint32 
     if (!open_) track_.stop(); // a new window starts with an empty loop state
     open_ = true;
     track_.start(findVoiceSync(table_, file), now);
+    device_ = std::move(device);
 }
 
 void SubtitleView::close() {
@@ -31,7 +32,7 @@ void SubtitleView::close() {
 }
 
 void SubtitleView::update(Uint32 now) {
-    if (open_) track_.poll(now);
+    if (open_) track_.poll(now, device_ ? device_() : VoiceDevice{});
 }
 
 void SubtitleView::draw() {

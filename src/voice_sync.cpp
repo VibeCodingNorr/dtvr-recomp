@@ -64,33 +64,32 @@ const VoiceSyncRecord* findVoiceSync(const std::vector<VoiceSyncRecord>& table, 
     return nullptr;
 }
 
-namespace {
-// seg1:3F46: 0 once beyond the length.
-uint64_t position(const VoiceSyncRecord& record, uint32_t elapsedMs) {
+uint64_t voiceSyncPosition(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device) {
+    if (device.active) return device.bytes;         // seg1:4042-4061 (0 after the end, 402E)
     const uint64_t pos = uint64_t(elapsedMs) * 11; // seg1:3FCC: x * 11 by shifts
     return pos > record.length ? 0 : pos;           // seg1:3FE4
 }
-} // namespace
 
-bool voiceSyncPlaying(const VoiceSyncRecord& record, uint32_t elapsedMs) {
+bool voiceSyncPlaying(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device) {
+    if (device.active) return device.playing;
     return uint64_t(elapsedMs) * 11 <= record.length; // seg1:3EFC
 }
 
-bool voiceSyncTalking(const VoiceSyncRecord& record, uint32_t elapsedMs) {
-    const uint64_t pos = position(record, elapsedMs);
+bool voiceSyncTalking(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device) {
+    const uint64_t pos = voiceSyncPosition(record, elapsedMs, device);
     if (pos == 0) return false; // seg1:409F
     for (const auto& t : record.talk)
         if (t.start <= pos && pos <= t.end) return true;
     return false;
 }
 
-bool voiceSyncCue(const VoiceSyncRecord& record, uint32_t elapsedMs) {
-    const uint64_t pos = position(record, elapsedMs);
+bool voiceSyncCue(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device) {
+    const uint64_t pos = voiceSyncPosition(record, elapsedMs, device);
     return record.cue != 0 && record.cue < pos; // seg1:418F: 0 while cue >= position
 }
 
-uint16_t voiceSyncText(const VoiceSyncRecord& record, uint32_t elapsedMs) {
-    const uint64_t pos = position(record, elapsedMs);
+uint16_t voiceSyncText(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device) {
+    const uint64_t pos = voiceSyncPosition(record, elapsedMs, device);
     if (pos == 0) return 0; // seg1:421D
     for (const auto& e : record.entries)            // seg1:4229: ten slots
         if (e.start <= pos && pos <= e.end) return e.text;
@@ -102,8 +101,8 @@ void SubtitleTrack::start(const VoiceSyncRecord* record, uint32_t nowMs) {
     startMs_ = nowMs;
 }
 
-uint16_t SubtitleTrack::poll(uint32_t nowMs) {
-    const uint16_t id = record_ ? voiceSyncText(*record_, nowMs - startMs_) : 0;
+uint16_t SubtitleTrack::poll(uint32_t nowMs, const VoiceDevice& device) {
+    const uint16_t id = record_ ? voiceSyncText(*record_, nowMs - startMs_, device) : 0;
     history_[2] = history_[1];
     history_[1] = history_[0];
     if (id != history_[0]) { // seg7:04F7

@@ -37,6 +37,8 @@ public:
     void stop() { active_ = false; }
     // seg7:73C5: with subtitles on, seg6:160B(hwnd, 0, -22) lifts the centred window.
     void setLift(int lift) { lift_ = lift; }
+    // seg1:3F46's device path for SIEG.WAV (round voice-position); empty: TimerCount.
+    void setVoiceDevice(VoiceDeviceQuery device) { device_ = std::move(device); }
     int lift() const { return lift_; }
     void update(Uint32 now); // 20 ms passes; ends after 5000 (seg7:7D4E sends Enter)
     // seg7:7DEA / 7E16: WM_KEYDOWN with Escape, Space or Enter, or WM_LBUTTONDOWN,
@@ -59,6 +61,7 @@ private:
     std::unique_ptr<VictoryScene> scene_;
     std::vector<VoiceSyncRecord> sync_;
     const VoiceSyncRecord* voice_ = nullptr; // SIEG.WAV in sync.dat
+    VoiceDeviceQuery device_;
     Uint32 started_ = 0, lastPass_ = 0;
     bool active_ = false;
     bool firstPass_ = false; // DS:9CDE
