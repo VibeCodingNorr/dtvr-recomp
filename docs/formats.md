@@ -2689,8 +2689,8 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   `Settings::pauseFactor()` and DS:16. *Recomp (user decision 2026-12-01):*
   "Computerzüge" (`Settings::computerTempo` 1 / 2 / 4) divides these waits, the ONFIELD
   hold included, as it divides the message waits (`ReplayTiming::tempo`); 1 keeps
-  rally.exe's timing. The windows follow round by round (card window below; SELPLAYER,
-  ESTATES, card shop, forced sale open).
+  rally.exe's timing. The windows follow round by round (card window, SELPLAYER and
+  ESTATES below; card shop and forced sale open).
 - **Card window** (round computer-card-window): state 3 (seg5:6F4F) sets state 8 and
   seg6:1532 posts WM_COMMAND 0x407 after the ONFIELD hold; the main window's 0x407
   (seg4:0930) opens the card window as for a human (seg2:0B08, seg3:0887(2)) and runs
@@ -2752,6 +2752,46 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   seg2:3C62) before the handler opens SELPLAYER, the rebuild removes it with the play
   after the window, so the hand stack still shows it meanwhile; the name area of SELPLAYER
   (seg2:5670) is not drawn, for humans neither.
+- **ESTATES for a computer** (round computer-town-dialog): seg2:141A / 1588 call seg1:4BDD
+  at every town stop without a seg2:5C02 test, so the dialog opens for a computer too,
+  an empty plan included. After BringWindowToTop / ShowWindow / UpdateWindow / SetFocus
+  (seg1:4D49–4D79), a computer (seg1:4D82 → 5C02) gets state 13 (seg1:4D93) and a pump
+  with seg2:1C37 until DS:44 = 0 (seg1:4D9B–4DB5). One pass later state 13 (seg5:7079)
+  plans seg5:8F01 into [bp−0x74] (no draw) and calls **seg1:49D4(plan)**, entries
+  {header item 0 Kaufen / 1 Verkaufen / 2 Karte, value}, 0xFF-terminated. Per entry: with a
+  tab open (DS:3FC2 ≠ 0) and another item than DS:3FBC, SendMessage VK_BACK
+  (seg1:4A2A–4A37), seg6:0F60(800), DS:3FB6 = item, seg1:7272, VK_RETURN (4A5C–4A69),
+  0F60(500); without a tab DS:3FB6 = item, seg1:7272, VK_RETURN, 0F60(1000)
+  (4A85–4AAF); with the item's tab open nothing. Item 2: Return on Karte has set
+  DS:3FC2 = 3, Plopp02 and opened the card window (seg1:549E–54C1; seg3:10D7 only for a
+  human, 54CD–54DE), then seg3:4161(slot) (focus, 0F60(1500), Space, as above) and a pump
+  with seg2:1C37 until DS:3FC6 ≠ 0xFF (4ADC–4AF2), 0F60(900) (4AF6). Otherwise the row:
+  while DS:3FBE ≠ value, at most 20 times ([bp−6], 4B22), VK_DOWN when value > DS:3FBE
+  else VK_UP (4B3B–4B65), each followed by seg6:0EDE(250) (4B6A); 20 steps end the plan
+  as the terminator does (4B78–4B80); else 0F60(250) (4B86), VK_RETURN (4B8E–4B9B, the
+  human's Enter: buy or sell, a success sends VK_DOWN, seg1:55A5), 0F60(500) (4BA3). The
+  terminator: seg6:0EDE(1000) (4BB4), DestroyWindow (4BC9). No seg2:5C02 test in
+  seg1:49D4: a takeover does not stop it. *Rebuilt:* `Game::setComputerTownWindow` (the
+  game window): computerAdvance plans at the stop and leaves the plan pending
+  (`Game::computerTown`); the frame opens ESTATES for it as for a human's stop
+  (`townDialogMayOpen`), and `GameWindow::updateComputerTown`
+  (src/game_window_computer_town.cpp) runs `TownDialogReplay` (src/town_replay.{hpp,cpp},
+  no SDL), which reads the dialog's DS:3FC2 / 3FBC / 3FBE / 3FC6 afresh before each step
+  and returns the keys above with their waits. The keys go to the view behind
+  computerTurnFilter (`EstatesView::focusHeader` for DS:3FB6); the Return on the planned
+  row and the Space on the card call `Game::pressComputerTownAction`, which applies the
+  next plan entry (playCard / buyProperty, as the immediate path does), and the
+  DestroyWindow `Game::closeComputerTown`, after which the stop goes on (Dr. Drago, the
+  announcement, forced sale, player change). `tests/computer_town_test.cpp` checks the
+  keys and waits against a model of the dialog and compares the save state turn by turn
+  with the immediate path. Messages of the replay wait (the modal message loop runs
+  inside SendMessage); the Escape menu holds it. *Recomp choices (not traced further):*
+  when no card window opens (cards blocked: text 1020 instead) or the card does not
+  play, rally.exe would wait at seg1:4ADC for DS:3FC6; the rebuild drops that entry and
+  goes on. When a human who took over moved the selection, the Return acts on the row
+  reached and the planned entry is dropped. *Open decision:* the extension's plans
+  (ComputerExtraCards: Verkaufen in debt, Kredit; `AiTownPlan::extension`) have no
+  original sequence and stay immediate without the dialog.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is

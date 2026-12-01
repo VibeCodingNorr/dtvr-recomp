@@ -216,6 +216,13 @@ void GameWindow::openEstateCards() {
     }
 }
 
+void GameWindow::estatesRowDone(bool done) {
+    sound_.play(2, done ? 2 : 7); // seg1:5598 / 55D0 (5633 / 566B): Plopp02 or Zaehler2
+    if (!done) return;
+    screen_.estates().afterAction(int(screen_.estateRows().size())); // seg1:55A5 / 5646: VK_DOWN
+    report();
+}
+
 bool GameWindow::handleEstates(const SDL_Event& event) {
     EstatesView& estates = screen_.estates();
     if (!estates.isOpen() || cards_.isOpen()) return false;
@@ -223,13 +230,7 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     using Kind = EstatesView::Action::Kind;
     Game& g = play_.game();
     if (action.kind == Kind::Row) {
-        const bool done = estates.tab() == EstatesTab::Sell ? g.sellProperty(action.entry)
-                                                            : g.buyProperty(action.entry);
-        sound_.play(2, done ? 2 : 7); // seg1:5598 / 55D0 (5633 / 566B): Plopp02 or Zaehler2
-        if (done) {
-            estates.afterAction(int(screen_.estateRows().size()));
-            report();
-        }
+        estatesRowDone(estates.tab() == EstatesTab::Sell ? g.sellProperty(action.entry) : g.buyProperty(action.entry));
     } else if (action.kind == Kind::Tab) {
         sound_.play(2, 2); // seg1:5436 / 546D: Plopp02
     } else if (action.kind == Kind::Cards) {

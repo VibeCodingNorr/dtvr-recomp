@@ -50,6 +50,10 @@ public:
     int sort() const { return sort_; }
     int town() const { return town_; }
     EstatesTab tab() const { return tab_; }
+    int selected() const { return selected_; } // DS:3FBE (-1 = 0xFF)
+    // seg1:49D4 (the computer's town plan): DS:3FB6 = item and seg1:7272 repaints the
+    // header with that focus, without a key and without a sound (seg1:4A54 / 4A92).
+    void focusHeader(int item) { if (isOpen() && !statistics_ && item >= 0 && item <= 3) focus_ = item; }
 
     struct Action {
         enum class Kind { None, Tab, Row, Cards, Close, ForcedSell } kind = Kind::None;

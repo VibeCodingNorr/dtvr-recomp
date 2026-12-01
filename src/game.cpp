@@ -830,6 +830,8 @@ void Game::beginTurn(int player) {
     // from the card choice, computerAdvance with aiTurn_ false).
     aiTurn_ = false;
     aiCard_ = ComputerCard{};
+    aiTown_ = ComputerTown{};
+    aiTownDone_ = false;
     aiCarry_.clear();
     aiSteerless_ = false;
     aiRoute_.clear();
