@@ -306,13 +306,14 @@ multiplayer.
 Next: finish the game window as in the original (agreed with the user: it must
 look like rally.exe; `--game`, src/game_screen.cpp): compare each window, message
 and its input and timing with rally.exe and close the remaining deviations, with
-all art and text loaded from the installation. The window-gap list of
-2026-11-29 (info panel start label, ONFIELD for computers, palette effects on
-sprites, investment and Flugzeug windows, Drago placement after the announcement,
-waits for Dr. Drago's travels) is merged; still open in docs/formats.md: the pause
-unit of seg6:0F60 (about 0.625 · n ms, not n ms; the computer's Return pause
-seg2:0D2D is not rebuilt), the season wipe timing, the destination announcement's
-mode-3 order, a computer's drive at a barrier and Dr. Drago's trail approximations. Keep `kSaveFormat` /
+all art and text loaded from the installation. Merged since the window-gap list of
+2026-11-29: the pause unit of seg6:0F60 and the computer's Return pause (seg2:0D2D),
+the season wipe, the announcement's mode 3, a computer at a barrier, Dr. Drago's trail,
+Steuerlos (DS:10), the input filter seg1:00D2, the Tschüss / Flugzeug balloon and the
+computers operating the original windows (ONFIELD, card window, SELPLAYER, town dialog,
+card shop, forced sale; PRs #96–#98). The remaining gaps are ranked in the newest gap
+sweep of the private analysis directory and marked in docs/formats.md (*Open*, *Not
+modelled*, *Assumption*). Keep `kSaveFormat` /
 `kRulesRevision` in src/save.hpp current when the state changes. The viewer is a
 debugging aid only; put effort into the simulation and the game window. The port
 remains a manual reconstruction; a static translator is not in use.
