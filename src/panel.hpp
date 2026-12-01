@@ -34,12 +34,36 @@ struct PlayerInfo {
 // argument (driver name, amount formatted as formatMoney, or text).
 std::string formatNotice(const std::string& pattern, const Notice& notice, const Game& game);
 
+// The field whose distance PLINFO's slot 3 shows (round panel-distance): seg5:6AB2 reads
+// DS:22[+0x3E], and +0x3E is the last field the vehicle stood on — written when the
+// drive aligns on a field (seg2:1DDE), not when a step starts — and the slot is repainted
+// at that arrival (seg2:20E8) and at the departure (1E8C), so while a step is driven it
+// still shows the field left. A placement writes +0x3E without a repaint (seg2:04AD at
+// 0577); after Flugzeug's (seg3:3302, no seg5:607B in seg3:3277-3361) the old distance
+// stays until the full repaint after the stop's town dialog (seg2:1592 / 1424 ->
+// seg5:607B(-1)) or the next turn start (seg2:0462). No SDL.
+class PanelDistance {
+public:
+    void reset() { *this = PanelDistance{}; }
+    void reached(int player, int field);           // the drawn vehicle reached `field`
+    void placed(int player, int field, bool held); // put there directly; `held`: no repaint yet
+    void repaintAll();                             // seg5:607B(-1): every slot shows +0x3E again
+    // The field to read DS:22 at; `live` (the game's field) until the vehicle stood anywhere.
+    int field(int player, int live) const;
+
+private:
+    std::array<int, kPlayerSlots> shown_{-1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<int, kPlayerSlots> actual_{-1, -1, -1, -1, -1, -1, -1, -1};
+};
+
 // `texts` are the language strings (id -> UTF-8). `labelField` is the field of DS:B632
 // (slots 6 and 7), -1 when empty: the drive sets it to each field a vehicle reaches
 // (seg2:20CF -> seg2:5AA8) and clears it when the vehicle leaves its field (seg2:1F36);
 // nothing else writes it, so a player change keeps it. `player` < 0: the current player
 // (DS:94E2; a message of the player change shows its candidate, Notice::candidate).
+// `distanceField` >= 0: the field of slot 3 (PanelDistance), else the player's field.
 PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
-                      const std::map<int, std::string>& texts, int labelField, int player = -1);
+                      const std::map<int, std::string>& texts, int labelField, int player = -1,
+                      int distanceField = -1);
 
 } // namespace dtvr

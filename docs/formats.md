@@ -821,7 +821,19 @@ dialog.
     panel window (DS:3C = 0) it creates PLINFO (seg5:6119, class DS:39F6), with
     0xFFFF it sets DS:3930 = 0xFF and repaints the whole panel (seg5:614D..6173),
     otherwise the item's rectangle (seg5:6176 ff., mask table DS:3920). No rule
-    effect; the rebuild draws the panel from the state every frame. ZIEL's keys
+    effect; the rebuild draws the panel from the state every frame. **Info panel
+    slots** (round panel-distance): the calls with a slot are 1 (cash, e.g. seg2:5A34 /
+    5A95 in the money functions), 3 / 5 (distance / steps: the drive's departure
+    seg2:1E82 / 1E8C and arrival 20E8 / 20F2, the counter seg2:2304, the shortening
+    6281, the movement cards seg2:7F5F and seg3:3A4C ff.), 6 / 7 (field label: departure
+    seg2:1F3D / 1F47 and arrival 20D4 / 20DE), each right after the value changes, so a
+    live panel shows the same — except slot 3: seg5:6AB2 reads DS:22[+0x3E], the field
+    the vehicle last stood on (written when the drive aligns on a field, seg2:1DDE), so
+    while a step is driven it shows the field left, and a placement (seg2:04AD, 0577)
+    is not repainted at once. The rebuild showed the distance of the step's target from
+    the departure on; `PanelDistance` (src/panel.hpp, tests/panel_test.cpp) now keeps
+    the field the drawn vehicle reached and holds Flugzeug's landing until the full
+    repaint after the town dialog or at the next turn start (seg2:0462). ZIEL's keys
     (seg7:4D22 / 4D37) call it too; where the finish and announcement voices really
     stop is traced in "Finish" and "Destination announcement" (round R4).
 - **Status cards** set a bit in the target's +0x40 flags and then post
@@ -1441,9 +1453,13 @@ round 13; Nebel is unused in rally.exe, see "Risiko, Nebel and the player setup"
   what it painted before the card while the balloon flies, Tschüss included
   (`GameScreen::panelShown_`). Computers never play Flugzeug in rally.exe (round 98);
   the recomp extension (`--computer-cards`) waits for the same Return and plans no
-  route meanwhile (`Game::computerAdvance`). Not traced: when rally.exe next repaints
-  the distance and field slots after an arrival without reward (a town that is not the
-  destination); the rebuild draws them live from the arrival on. A flight in the game's
+  route meanwhile (`Game::computerAdvance`). *Traced (round panel-distance):* the next
+  full repaint after the flight is the field action's seg5:607B(−1) after the town dialog
+  (seg2:1592 for a town that is not the destination, seg2:1424 at the destination; the
+  reward's seg2:59E6 → 5A34 repaints only the cash, slot 1). Slot 3 reads DS:22[+0x3E]
+  (seg5:6AB2), which seg2:04AD wrote at seg3:3302 (seg2:0577) without a repaint, so the
+  pre-flight distance stays until then (`PanelDistance`, see "Info panel slots" in the
+  panel section). A flight in the game's
   very first frame (a computer's card before the panel was ever drawn) shows the live
   values (recomp).
   *Round 54:* window TEMP (procedure seg3:3384) on `%s\f.bmp`
@@ -4414,8 +4430,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   seg4:02C9) and DS:12 is set: it counts DS:9470 down and at 0 plays sound 0x22 on
   channel 6; afterwards every second it subtracts 500 (DS:85FE) for the first ten
   seconds, 750 (DS:8606) for the next ten, then 1000 (DS:860E) from the driver's
-  cash (seg2:5A47), plays sound 0x15 on channel 6 and calls seg5:607B(1) (not
-  rebuilt). nextPlayer clears DS:12 (seg2:0716 → 3A8E); the main window's Return
+  cash (seg2:5A47), plays sound 0x15 on channel 6 and calls seg5:607B(1) (the
+  rebuild's panel draws the cash live; seg2:5A47 already repaints slot 1 at seg2:5A95,
+  so the result is the same). nextPlayer clears DS:12 (seg2:0716 → 3A8E); the main window's Return
   kills the timer earlier (seg2:0CF1, see "Return accepts the field"). Rebuilt as
   `Game::timeLimitSecond`, driven by the game window while it has the input focus;
   the timer is not saved.
@@ -4542,7 +4559,10 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (the counts are cleared both ways and restored when backing out); a field that is
   already on the path returns 0x1E at once (a cycle), as does a depth of 0x1E;
   otherwise the deepest depth. Rebuilt as `reachableSteps` (src/ai.cpp, tested)
-  and `Game::startMove`; rules revision 33. seg5:607B(5) is not rebuilt.
+  and `Game::startMove`; rules revision 33. seg5:607B(5) (seg2:6281) follows the write
+  of DS:A778 (seg2:627E) and precedes the message (seg2:628B ff.), so the panel shows the
+  shortened count with the message, as the rebuild's live panel does (round
+  panel-distance: no deviation).
 
 ### Planes (round 85)
 

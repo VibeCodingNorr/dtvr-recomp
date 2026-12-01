@@ -290,6 +290,8 @@ private:
     // handler seg3:28ED or Flugzeug's seg3:3277-3361 does, so the panel keeps what it
     // showed before the card while the balloon flies (game_screen_panel.cpp).
     PlayerInfo panelShown_;
+    PanelDistance panelDistance_; // the field of slot 3 (+0x3E, repainted as rally.exe does)
+    bool estatesSeen_ = false;    // the town dialog was open in the last panel paint
     bool panelPainted_ = false; // panelShown_ belongs to this game (reset by loadDriverSprites)
     void drawBackground(SDL_Texture* background); // butt/<n>/bk.bmp, stretched between its edges when wide
 

@@ -90,8 +90,13 @@ void GameScreen::drawPlayerInfo() {
     SDL_RenderCopy(renderer_, info, nullptr, &target);
     // While the balloon flies the panel shows what it painted before (no seg5:607B in
     // seg3:28ED or seg3:3277-3361); afterwards it follows the game again.
+    // seg2:1592 / 1424: seg5:607B(-1) after the stop's town dialog.
+    if (estatesSeen_ && !estates_.isOpen()) panelDistance_.repaintAll();
+    estatesSeen_ = estates_.isOpen();
     if (!carrying() || !panelPainted_) { // a flight in the game's first frame: the live values
-        panelShown_ = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
+        const int shown = shownPlayer();
+        const int live = shown >= 0 ? game_.playerField(shown) : -1;
+        panelShown_ = playerInfo(game_, board_, towns_, texts_, labelField_, shown, panelDistance_.field(shown, live));
         panelPainted_ = true;
     }
     const PlayerInfo& pi = panelShown_;

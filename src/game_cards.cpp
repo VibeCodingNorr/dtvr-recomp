@@ -65,7 +65,7 @@ int Game::timeLimitSecond() {
     const double fine = timeLimitOver_ < 10 ? 500.0 : timeLimitOver_ < 20 ? 750.0 : 1000.0;
     economy_.addMoney(current_, -fine); // seg2:5A47
     ++timeLimitOver_;
-    return 0x15; // seg2:3BDF; seg5:607B(1) is not rebuilt
+    return 0x15; // seg2:3BDF; its seg5:607B(1) repaints the cash the panel draws live
 }
 
 bool Game::playCard(int handSlot, int target) {

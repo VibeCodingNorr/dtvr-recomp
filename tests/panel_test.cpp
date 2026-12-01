@@ -71,6 +71,22 @@ int main() {
         CHECK(formatNotice("Du verlierst %Fs!", money, solo) == "Du verlierst $7.500!");
     }
 
+    { // Slot 3 reads DS:22[+0x3E] (seg5:6AB2): the field the vehicle last stood on.
+        PanelDistance d;
+        CHECK(d.field(0, 7) == 7);              // nothing stood anywhere yet: the game's field
+        d.placed(0, 4, false);                  // the start (seg2:0166)
+        CHECK(d.field(0, 5) == 4);              // a step to 5 is driven: still 4 (seg2:1E8C)
+        d.reached(0, 5);                        // aligned on 5 (seg2:1DDE), repainted (20E8)
+        CHECK(d.field(0, 5) == 5);
+        d.placed(0, 9, true);                   // Flugzeug lands in 9 (seg3:3302), no repaint
+        CHECK(d.field(0, 9) == 5);
+        d.repaintAll();                         // after the town dialog (seg2:1592 / 1424)
+        CHECK(d.field(0, 9) == 9);
+        d.placed(1, 3, true);                   // a first placement is shown at once
+        CHECK(d.field(1, 3) == 3 && d.field(-1, 2) == 2 && d.field(8, 2) == 2);
+        d.reset();
+        CHECK(d.field(0, 6) == 6);
+    }
     if (failures) std::fprintf(stderr, "%d Fehler\n", failures);
     else std::puts("panel_test: OK");
     return failures != 0;
