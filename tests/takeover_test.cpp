@@ -140,7 +140,7 @@ static void takeOver() {
     }
 }
 
-// Steuerlos (card 13) on the computer: DS:10 holds a status, seg1:024A refuses.
+// Steuerlos (card 13) on the computer: from its spin DS:10 holds a status, seg1:024A refuses.
 static void steerless() {
     std::vector<Town> towns;
     const Board board = ring(4, towns);
@@ -156,7 +156,13 @@ static void steerless() {
         if (g.phase() == Game::Phase::Roll && g.currentPlayer() == 0) driveRight(g);
         while (g.phase() == Game::Phase::Move) g.step(Direction::Right);
         if (g.phase() != Game::Phase::Arrived || !g.endTurn() || g.currentPlayer() != 1) continue;
+        // Before its spin DS:10 is still 0 (seg2:0A2F runs after the spin): the takeover
+        // is possible; seg1:024A refuses it only once the move has started.
         CHECK(g.players()[1].flags & kFlagSteerless);
+        CHECK(g.steerlessSavedStatus() == 0 && g.computerEscapeAction() == Game::EscapeAction::TakeOver);
+        CHECK(g.computerAdvance()); // card choice and spin, then seg2:0A2F
+        if (g.phase() != Game::Phase::Move) continue;
+        CHECK(!(g.players()[1].flags & kFlagSteerless) && g.steerlessSavedStatus() == 2);
         CHECK(g.computerEscapeAction() == Game::EscapeAction::None && !g.takeOverComputer());
         CHECK(g.isComputer(1));
         return;

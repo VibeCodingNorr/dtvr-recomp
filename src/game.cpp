@@ -233,7 +233,7 @@ bool Game::roll() {
 
 void Game::moveAfterSpin(int allowance) {
     if (spinPresentation_) pendingAllowance_ = allowance;
-    else startMove(allowance);
+    else if (startMove(allowance)) steerlessTakesWheel(); // seg2:66B9 -> 61B7, then 66D1
 }
 
 bool Game::finishSpin() {
@@ -242,7 +242,8 @@ bool Game::finishSpin() {
     const int allowance = pendingAllowance_;
     pendingAllowance_ = -1;
     rollUndo_.clear();
-    startMove(allowance); // seg2:66B9 -> seg2:61B7
+    // seg2:66B9 -> seg2:61B7; once the move has started seg2:66D1 -> seg2:0A2F (Steuerlos).
+    if (startMove(allowance)) steerlessTakesWheel();
     return true;
 }
 
@@ -433,12 +434,18 @@ bool Game::pressReturn(bool aligned) { // seg2:0BC3
 void Game::returnEffects() {
     // seg2:0CE8: DS:2EB0 = 0, Verdoppeln ends unused (its only other clear is the card
     // handler seg3:0E9F). seg2:0CEE: seg8:0362 kills the TimeOut timer DS:A7C8, which
-    // only seg2:3ABD starts again. DS:10 (Steuerlos status, seg2:0CF9) is not modelled
-    // that way here. seg2:0D1E-0D30: for a computer (seg2:5C02) seg6:0F60(1000), 31
+    // only seg2:3ABD starts again. seg2:0CF9-0D15: a Steuerlos driver's status byte
+    // comes back from DS:10 (into DS:94E2's slot) and DS:10 = 0, before the computer
+    // test, so a human under Steuerlos arrives as a human (no pause, his own windows).
+    // seg2:0D1E-0D30: for a computer (seg2:5C02) seg6:0F60(1000), 31
     // game passes of 20 ms, before the field (0D38); none once a demo ends (DS:16,
     // seg6:0F74). Presentation only: a pause cue in the sound order.
     doubleNext_ = false;
     timeLimitActive_ = false;
+    if (steerSaved_) {
+        if (current_ >= 0 && current_ < kPlayerSlots) players_[size_t(current_)].status = steerSaved_;
+        steerSaved_ = 0;
+    }
     if (computerControls() && !demoEnd_)
         sounds_.push_back({-1, 0, 0, nextNotice_, passWaitPasses(1000) * 20});
 }

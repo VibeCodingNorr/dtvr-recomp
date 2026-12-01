@@ -18,7 +18,7 @@ void GameScreen::drawPortrait() {
     // PORTRAIT (seg2:2E38): bmp/<n>/P<status>/<letter>p.bmp, "pd" while the driver
     // carries Dr. Drago (seg2:2FCC); the window is the bitmap plus 16 (seg2:2EEC).
     const int p = shownPlayer();
-    const int status = game_.players()[size_t(p)].status;
+    const int status = game_.portraitStatus(p); // seg2:2F50: P1 while DS:10 = 1
     const bool drago = game_.drago().holder == p;
     const std::string name = std::string(1, kPortraitLetters[p]) + (drago ? "pd.bmp" : "p.bmp");
     SDL_Texture* portrait = art(fs::path("bmp") / std::to_string(layout_.artDir) / ("P" + std::to_string(status)) / name);

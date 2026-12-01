@@ -455,8 +455,8 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   ends Verdoppeln and the time limit and runs a due arrival; the arrivals at once
   (computers, `--play`, Flugzeug) apply the same effects. `GameWindow::
   mainWindowReturn` serves the keyboard, the pad and MCTRL alike and opens the
-  sights without an arrival. Not modelled: the DS:10 status swap (the rebuild
-  keeps Steuerlos as a flag). *Round pass-wait:* for a computer (seg2:5C02)
+  sights without an arrival. The DS:10 status swap is rebuilt since round
+  steuerlos-ds10 (see Steuerlos below). *Round pass-wait:* for a computer (seg2:5C02)
   seg2:0D2D waits seg6:0F60(1000), 31 passes ≈ 620 ms, before its field (seg2:0D38;
   none once a demo ends); `Game::returnEffects` puts a pause cue into the sound order
   (`SoundCue::pauseMs`), and the game window holds later sounds, notices and the
@@ -1459,10 +1459,44 @@ Risiko, card fields, Nebel, computer players.
   random draws (seg8:82DA); like all ambient draws these depend on presentation
   timing and are not reproduced (seg8:7F7D, see `src/ambient.hpp`).
 - **Steuerlos** (card 13, seg3:1994): sets bit 0x20 of the target's +0x40 and
-  spins (WM_COMMAND 10000). At the target's turn seg2:0A6F/0AB8 saves its status
-  byte in DS:10, sets it to 2 (computer) and clears the bit; seg5:7509 (computer
-  driving) tests the bit. The effect is a computer-driven turn (round 16:
-  seg5:A1CD also sets DS:8D2A = 1, so the route is scored with random(1000)).
+  spins (WM_COMMAND 10000). *Round steuerlos-ds10 (correction):* the swap is not at
+  the target's turn start. seg2:0A2F(DS:94E2) has only two kinds of callers, both
+  after the move has started: the spin's end seg2:66D1 (after seg7:672A = DS:54A4,
+  Risiko not running, a human's DS:A778 ≠ 0 at seg2:66A6 and seg2:61B7 ≠ 0, i.e. not
+  shut in) and the "n Felder" cards seg3:3ABA / 3B8D / 3C60 / 3D33 / 3E06 / 3ED9 (after
+  seg2:61B7 ≠ 0 at seg3:3A3C and the TimeOut timer seg2:3ABD at seg3:3AB1). The move of
+  Risiko (seg7:6BCE → seg2:61B7) does not call it, so the bit then waits for the next
+  spin. With bit 0x20 set seg2:0A2F stores the status byte in DS:10 (seg2:0A7F /
+  0AC8), sets it to 2 and clears the bit (0A8F–0AA0 / 0AD8–0AE9); for a human (seg2:5C02
+  false at 0A60, before the change) seg5:6BF2 restarts the state machine (6CE8,
+  state 1), then for both seg5:A1CD: state 5 (route plan) and DS:8D2A = 1, so the route
+  over the spun fields is scored with random(1000) (seg5:87BC). It returns 1, so after a
+  spin neither seg5:71B3(5) nor seg2:3ABD follows (seg2:66DC). Until then the victim is
+  a human as before: he plays his cards and spins himself (a computer victim chooses
+  its own card; seg5:7509 reads the still set bit and skips the Walzen scores). The
+  computer then drives his move; its Return (state 7, 0x7EF) reaches seg2:0BC3, where
+  seg2:0CF9–0D15 writes DS:10 back into DS:94E2's status byte and clears DS:10 before
+  the computer test seg2:0D1E: a human victim gets no pause and handles his field as a
+  human (town dialog, card shop, forced sale: seg5:6D20 does nothing more, seg2:5C02
+  fails). Other DS:10 accesses: seg1:024A (no takeover while ≠ 0), seg2:2F50 (the
+  portrait of DS:94E2 is P1 while DS:10 = 1, so a human keeps his portrait; otherwise
+  P<status>, format DS:1ACF / 1ADD `%s\%d\P%d\%cp`), and clears at seg4:05F6 /
+  067B (Spiel fortsetzen / laden), seg4:0DBD (new game) and seg8:03C5 (seg8:03AB). No
+  other direct access to DS:10, and to bit 0x20 of +0x40 only seg3:19C4 (set) and
+  seg5:7509 (test), in the disassembly of all segments (byte and word operands).
+  While DS:10 ≠ 0 seg1:00D2 drops the human's keys and buttons (seg2:5C02 holds).
+  **Rebuild before this round:** the flag made the whole turn computer-controlled from
+  the card choice on (the computer chose cards and spun for a human victim, kept him
+  out of Risiko, and made his town purchases, card shop and forced sale after the
+  arrival), the bit was cleared after any roll (also after Risiko or a shut-in end),
+  the portrait stayed P1 only by not changing the status, and an "n Felder" card that
+  ended the turn (shut in) still started the time limit for the next player. **Now**
+  (`Game::steerlessTakesWheel`, src/game_ai.cpp; `returnEffects`, src/game.cpp):
+  status byte and DS:10 as traced, `computerControls` is the status byte alone,
+  `Game::portraitStatus`, and the game window drops the user's Return while the
+  current player has status 2 (seg1:00D2). DS:10 is not saved: rally.exe saves only
+  at a turn start (DS:10 = 0) and the rebuild's save dialog and autosave are reached
+  only then as well; loading clears it (seg4:05F6 / 067B). Rules revision 59.
 - **Risiko** (card 26, seg7:674D): opens its own window with a reaction game;
   rebuilt in round 19 (seg10:1DDE is `rand()`, not a clock as first noted).
 
@@ -1502,8 +1536,8 @@ Rebuilt in `src/cards.cpp` (`Deck::giveBack`, `swapWithPointer`,
 
 - **Status byte** +0x00: 1 = human, 2 = computer. seg2:5E93 toggles a slot,
   seg2:5C02 is true for status 2 while DS:94C4 ≠ 0, the game ends when no slot
-  has status 1 (seg2:5C5A). Steuerlos makes the target status 2 for one turn
-  (status saved in DS:10).
+  has status 1 (seg2:5C5A). Steuerlos makes the target status 2 from the start of
+  his move to its Return (status saved in DS:10, seg2:0A2F / 0CF9).
 - **State machine** seg5:6D20, run from the game loop (seg2:1C67) for computers;
   state DS:8CDC (previous DS:8CDE) is set through seg5:71B3, which forces 0 for
   humans. seg5:6BF2 starts a computer turn in state 1; seg5:6CE8 resets.
@@ -1821,9 +1855,10 @@ Round 20 (player setup and the end of computer games):
      no change of the turn's phase: seg5:6D20 does nothing more for this player
      (seg2:5C02 fails), so the human goes on from where the computer stood (spinning,
      driving with the remaining steps, at a window).
-  3. DS:10 holds the status of a Steuerlos driver from his turn start (seg2:0A7F /
-     0AC8, the status is then 2) until the Return of the arrival restores it
-     (seg2:0CF9–0D15): no takeover during such a turn.
+  3. DS:10 holds the status of a Steuerlos driver from the start of his move (seg2:0A7F /
+     0AC8 after the spin or an "n Felder" card, the status is then 2) until the Return of
+     the arrival restores it (seg2:0CF9–0D15): no takeover during that drive. Before the
+     spin a computer under Steuerlos can be taken over (DS:10 = 0).
 - **Keys.** Only Escape and the right button; the joystick's button 2 posts WM_KEYDOWN
   VK_ESCAPE (seg2:8BC6) and passes the same filter. Backspace is not handled.
 - **Rebuilt** (`Game::computerEscapeAction` / `takeOverComputer`, `src/game_ai.cpp`;
@@ -1836,7 +1871,7 @@ Round 20 (player setup and the end of computer games):
   on channel 0 (also for the demo end, which the rebuild had played without it). The
   pad's B is the original button 2 and takes over; View (Backspace) does not.
   Approximations: the rebuild's computer arrives at once, so its arrival phase counts as
-  after the Return (DS:10 restored); a takeover after the computer has arrived ends the
+  after the Return (DS:10 restored, `Game::steerlessTakesWheel` / `returnEffects`); a takeover after the computer has arrived ends the
   turn as a human's arrival does (the computer's town purchases do not run); during STAT
   DS:94E2 is the sheet's player (`Game::escapePlayer`); the year balance's own loop
   (BILANZ) is not traced and left out. Not saved state: save format and rules revision

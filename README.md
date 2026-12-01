@@ -230,7 +230,8 @@ is claimed.
 149. (PR #71) The volcano event at the crater cell (seg8:38FE).
 150. (PR #73) The options window without a stop button (seg1:ACE7 ff.).
 151. (PR #74) The current player's vehicle on top, as the sprite list's entry order (seg2:1A0F, 3EB0).
-152. *Next:* remaining presentation details (compare windows with rally.exe).
+152. Steuerlos as traced (round steuerlos-ds10): the victim plays his cards and spins himself; once his move has started (seg2:0A2F) his status goes to DS:10 and the computer drives it with random route scores, the Return gives it back (seg2:0CF9), so a human handles his field himself; his portrait stays (seg2:2F50); rules revision 59.
+153. *Next:* remaining presentation details (compare windows with rally.exe).
 
 </details>
 
@@ -359,7 +360,7 @@ number of stages (1–300).
 | Slot machine: Escape, Backspace | Before the reels stop: take back the Würfeln of a human (the turn menu opens again) |
 | Arrow keys | Steer field by field (in front of a barrier the vehicle stops on the road; only the reversing key returns it); in windows move the focus |
 | Left click on the map | Mouse steering cross (MCTRL) |
-| Escape | On a computer's turn (also with a window open): take the computer over as a human, with the Elefant sound (seg1:01D7; not during his Steuerlos turn); in the demo: end it and return to the title (seg1:021D). Otherwise on the map: recomp menu (pause, graphics, audio, game, controls; recomp; rally.exe opens RIGHTBTN, seg4:01D1, which Backspace still does); in a turn menu without a checked item (ONFIELD) and in the title menu: recomp menu; in windows: back |
+| Escape | On a computer's turn (also with a window open): take the computer over as a human, with the Elefant sound (seg1:01D7; not during a Steuerlos drive); in the demo: end it and return to the title (seg1:021D). Otherwise on the map: recomp menu (pause, graphics, audio, game, controls; recomp; rally.exe opens RIGHTBTN, seg4:01D1, which Backspace still does); in a turn menu without a checked item (ONFIELD) and in the title menu: recomp menu; in windows: back |
 | Right click on a computer's turn | Like Escape there (seg1:01D7): takeover, or the end of the demo |
 | Backspace / right click | Menu RIGHTBTN (cards, statistics, overview, save, main menu); in windows: back |
 | Space | Centre the map on the current driver |
@@ -389,7 +390,7 @@ there (deliberate deviation), Backspace and the menu's "Originales Spielmenü" k
 RIGHTBTN. In the original turn menu ONFIELD Escape did nothing; the recomp opens its
 menu there too. On a computer's turn Escape or a right click go to seg1:01D7 before any window
 or menu: they make that computer a human (Elefant sound; not in the demo, not during
-his Steuerlos turn), and in the demo they end it and return to the title (seg1:021D).
+a Steuerlos drive), and in the demo they end it and return to the title (seg1:021D).
 A game of computers set up in the player window is taken over, not ended. Dialogs keep their Escape. In the title
 menu MAIN rally.exe's Escape chooses the checked item "Neues Spiel" (seg5:543D);
 the recomp opens its menu there instead (deliberate deviation). MAIN1 and RIGHTBTN

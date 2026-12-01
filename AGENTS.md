@@ -309,8 +309,7 @@ sprites, investment and Flugzeug windows, Drago placement after the announcement
 waits for Dr. Drago's travels) is merged; still open in docs/formats.md: the pause
 unit of seg6:0F60 (about 0.625 · n ms, not n ms; the computer's Return pause
 seg2:0D2D is not rebuilt), the season wipe timing, the destination announcement's
-mode-3 order, a computer's drive at a barrier, Dr. Drago's trail approximations and
-the Steuerlos DS:10 swap. Keep `kSaveFormat` /
+mode-3 order, a computer's drive at a barrier and Dr. Drago's trail approximations. Keep `kSaveFormat` /
 `kRulesRevision` in src/save.hpp current when the state changes. The viewer is a
 debugging aid only; put effort into the simulation and the game window. The port
 remains a manual reconstruction; a static translator is not in use.

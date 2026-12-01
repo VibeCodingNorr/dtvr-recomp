@@ -409,6 +409,9 @@ void GameWindow::handleRecompMenu(const SDL_Event& event) {
 void GameWindow::mainWindowReturn() {
     Game& g = play_.game();
     if (screen_.title() || g.phase() == Game::Phase::Risiko) return;
+    // seg1:00D2 drops WM_KEYDOWN while seg2:5C02 holds (a computer, or a Steuerlos driver
+    // between seg2:0A2F and the Return): the user's Return never reaches seg2:0BC3 then.
+    if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) return;
     const bool arrived = g.pressReturn(!moving_);
     if (!arrived && screen_.viewStopped()) { // stopped on the (aligned) view point cell
         const SDL_Point c = screen_.viewStopCell();

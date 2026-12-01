@@ -132,13 +132,19 @@ bool Game::playCard(int handSlot, int target) {
         if (type >= 29 && type <= 34) notice(11001 + type, {playerArg(current_)}); // "n Felder": 11030-11035
         messages_.push_back(std::to_string(allowance) + " Felder");
         rollUndo_.clear(); // reel cards are not taken back (DS:9AD8 = 0)
-        if (move.reels) moveAfterSpin(allowance); // seg2:6426 -> 66B9 -> 61B7 after the window
-        else startMove(allowance); // seg3:3A2B ff.: no slot window
-        if (type >= 29 && type <= 34 && timeLimitOn_) { // seg3:3AB1 ff. -> seg2:3ABD
+        if (move.reels) { // seg2:6426 -> 66B9 -> 61B7 after the window, then 66D1 -> 0A2F
+            moveAfterSpin(allowance);
+            return true;
+        }
+        // seg3:3A2B ff.: no slot window. seg3:3A3C: when seg2:61B7 ended the turn (shut
+        // in) the handler returns at once (3AD3), without the timer and seg2:0A2F.
+        if (!startMove(allowance)) return true;
+        if (timeLimitOn_) { // seg3:3AB1 ff. -> seg2:3ABD (types 29-34 only reach here)
             timeLimitLeft_ = (allowance + 2) * 5;
             timeLimitOver_ = 0;
             timeLimitActive_ = true;
         }
+        steerlessTakesWheel(); // seg3:3ABA (… 3ED9) -> seg2:0A2F after the timer
         return true;
     }
     case CardKind::Fiskus: { // card texts are 11001 + type (DS:9C71, seg3:1524)
