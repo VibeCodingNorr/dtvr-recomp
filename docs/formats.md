@@ -2092,6 +2092,27 @@ Round 20 (player setup and the end of computer games):
   arrival, its message. Escape during a computer's turn therefore stays the takeover as in
   rally.exe; the recomp menu stays reachable then through F8 (its Audio page) and the
   pad's Start, which are recomp keys outside the filter.
+- **Escape probe of every window** (round computer-escape-probe; a temporary probe, not
+  in the source: Escape every ten frames without the takeover, logging the window in
+  front and the filter's decision; 6 and 8 computers, seeds 3 / 5 / 8 / 11 / 13, about
+  10 000 presses). Filtered, so Escape is the takeover as at seg1:00D2 → 01D7: ONFIELD,
+  the card window, the slot machine, SELPLAYER, the drive, the arrival and its messages,
+  the town dialog, the card shop and STAT (whose own input handler hands Escape on,
+  `handleStatementEvent`). Not filtered, as in rally.exe: the finish and the
+  announcement (ZIEL clears DS:94C4 in WM_CREATE, seg7:4DD7, and sets it again in
+  WM_DESTROY, seg7:4E1C; its WM_KEYDOWN ends the scene on 0x1B / 0x20 / 0x0D, seg7:4D0A),
+  where Escape skips the scene and takes nobody over; the rebuild does the same. The
+  forced sale and the year balance did not occur in the runs: the forced statistics are
+  no filter-off window (dropped as the town dialog), BILANZ is one (seg8:9A5E) and takes
+  Escape itself (seg8:99AC), as the rebuild's `FilterWindows` has them. **Deviation found
+  and fixed:** a computer's stage announcement (and Dr. Drago's message or placement after
+  a stop) ran only after the player change, because `computerAdvance` settled the stop's
+  follow-ups and called `endTurn` in one call; the next computer's ONFIELD (or STAT) was
+  then open behind the announcement, and Escape, unfiltered during ZIEL, reached that menu
+  and opened the recomp menu. rally.exe runs them inside the field action before seg2:1618
+  / 161D. computerAdvance now returns after each follow-up step that shows something, so
+  the window presents it while the computer is still the current player (same draws, same
+  order; `tests/stop_order_test.cpp`).
 - **Keys.** Only Escape and the right button; the joystick's button 2 posts WM_KEYDOWN
   VK_ESCAPE (seg2:8BC6) and passes the same filter. Backspace is not handled.
 - **Where the filter is off** (round input-filter). seg2:5C02 also needs DS:94C4 ≠ 0

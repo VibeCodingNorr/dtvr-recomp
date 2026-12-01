@@ -415,7 +415,9 @@ bool Game::computerAdvance() {
     if (phase_ == Phase::Arrived) {
         // State 13 (seg5:7079): the town plan of seg5:8F01, executed by seg1:49D4.
         const int field = players_[size_t(aiPlayer_)].field;
-        if (aiTownDone_ || aiShopDone_) { // the window has replayed the plan: the stop goes on
+        if (aiFollowUps_) {
+            // the stop's follow-ups are running (below)
+        } else if (aiTownDone_ || aiShopDone_) { // the window has replayed the plan: the stop goes on
             aiTownDone_ = aiShopDone_ = false;
         } else if (atCardField()) { // state 12: seg5:7D85 / 7E4F, executed by seg3:4266 (sales first)
             const std::vector<AiAction> plan =
@@ -451,8 +453,18 @@ bool Game::computerAdvance() {
             }
         }
         // seg2:15A6 / 15B8 / 1438 ff.: Dr. Drago's action, or the announcement and his
-        // placement at a reached destination, follow the dialog and precede seg2:1618.
-        settleFieldFollowUp();
+        // placement at a reached destination, follow the dialog and precede seg2:1618. One
+        // step per call when it has something to show (its message, the announcement
+        // seg7:372F): the window presents it before nextPlayer, as rally.exe runs it inside
+        // the field action (round computer-escape-probe; the same draws in the same order).
+        aiFollowUps_ = true;
+        while (followUp_ != FollowUp::None)
+            if (followUpStep()) {
+                aiTurn_ = true;
+                collect();
+                return finish(true);
+            }
+        aiFollowUps_ = false;
         collect();
         // seg1:4E39 -> seg1:4EA8: state 14 (seg5:70B5) sells by the plan of seg5:962A,
         // executed through the statistics window (seg1:50D1).

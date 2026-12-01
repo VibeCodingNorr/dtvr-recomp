@@ -719,6 +719,7 @@ private:
     bool computerShopWindow_ = false;       // the game window replays a computer's shop plan
     ComputerSale aiSale_;                   // the forced sale the statistics replay (not saved)
     bool aiSaleDone_ = false;               // the forced sale has run: the turn ends
+    bool aiFollowUps_ = false;              // the stop's follow-ups run one step per call
     bool computerSaleWindow_ = false;       // the game window replays a computer's forced sale
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
