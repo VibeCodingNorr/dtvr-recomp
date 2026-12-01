@@ -203,7 +203,13 @@ int main() {
         CHECK(roundTrip(PendingMessage{12, ClockKind::SettleLastField}, towns, out)
               && std::get<PendingMessage>(out).kind == ClockKind::SettleLastField);
         corpus.push_back(ProtocolCodec::encode(PendingMessage{12, ClockKind::SettleLastField}));
+        const uint64_t hostBefore = SnapshotCodec::hash(g);
+        const uint32_t rngBefore = g.sessionRandom().state();
         const std::string mirrorText = SnapshotCodec::encodeFor(g, 0, 7);
+        // The mirror's deck positions come from its own generator: the host's game and its
+        // generator are untouched.
+        CHECK(SnapshotCodec::hash(g) == hostBefore && g.sessionRandom().state() == rngBefore);
+        CHECK(SnapshotCodec::encodeFor(g, 0, 7) == mirrorText && SnapshotCodec::encodeFor(g, 0, 8) != mirrorText);
         CHECK(roundTrip(MirrorMessage{9, mirrorText}, towns, out) && std::get<MirrorMessage>(out).text == mirrorText);
         CHECK(mirrorText.size() > 1000 && !roundTrip(MirrorMessage{9, "bad\tbyte"}, towns, out));
         CuesMessage cues;

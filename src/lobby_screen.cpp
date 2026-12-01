@@ -34,6 +34,7 @@ std::string LobbyScreen::title() const {
     switch (mode_) {
     case Mode::Host: return english_ ? "Network game: host" : "Netzwerkspiel: Spiel eröffnen";
     case Mode::Address: case Mode::Client: return english_ ? "Network game: join" : "Netzwerkspiel: Spiel beitreten";
+    case Mode::Paused: return english_ ? "Network game: a player is gone" : "Netzwerkspiel: ein Spieler fehlt";
     case Mode::Closed: break;
     }
     return {};
@@ -59,6 +60,12 @@ std::vector<LobbyScreen::Row> LobbyScreen::rows(const LobbyHost* host, const Lob
     std::vector<Row> out;
     using K = Row::Kind;
     const std::string driver = english_ ? "Driver " : "Fahrer ";
+    if (mode_ == Mode::Paused) {
+        out.push_back({K::Info, pausedSlot_, pausedName_ + (english_ ? " has lost the connection." : " hat die Verbindung verloren."), {}, false});
+        out.push_back({K::GiveComputer, pausedSlot_, english_ ? "A computer drives on" : "Ein Computer fährt weiter", {}, true});
+        out.push_back({K::GiveHost, pausedSlot_, english_ ? "I drive on for him" : "Ich fahre für ihn weiter", {}, true});
+        return out;
+    }
     if (mode_ == Mode::Address) {
         out.push_back({K::Address, 0, english_ ? "Address" : "Adresse", address_, true});
         out.push_back({K::Connect, 0, english_ ? "Connect" : "Verbinden", {}, !address_.empty()});
@@ -91,6 +98,9 @@ std::vector<LobbyScreen::Row> LobbyScreen::rows(const LobbyHost* host, const Lob
 }
 
 std::string LobbyScreen::status(const LobbyHost* host, const LobbyClient* client) const {
+    if (mode_ == Mode::Paused)
+        return english_ ? "The game waits. A computer can take a driver over only at the start of his turn."
+                        : "Das Spiel wartet. Ein Computer übernimmt einen Fahrer nur am Anfang seines Zuges.";
     if (host) {
         const std::string port = std::to_string(host->port());
         return english_ ? "Waiting for players on port " + port + ". Left / Right: who plays a driver."
@@ -159,7 +169,7 @@ LobbyScreen::Result LobbyScreen::input(Input in, LobbyHost* host, const LobbyCli
         else if (row.kind == K::Joiner && host) host->approve(row.index, false, nowMs);
         return r;
     case Input::Back:
-        r.kind = Result::Kind::Close;
+        if (mode_ != Mode::Paused) r.kind = Result::Kind::Close; // the paused game needs an answer
         return r;
     case Input::Accept:
         if (!row.enabled) return r;
@@ -174,6 +184,8 @@ LobbyScreen::Result LobbyScreen::input(Input in, LobbyHost* host, const LobbyCli
             else note(english_ ? "This is no address." : "Das ist keine Adresse.");
             return r;
         case K::Info: return r;
+        case K::GiveComputer: r.kind = Result::Kind::GiveComputer; r.slot = row.index; return r;
+        case K::GiveHost: r.kind = Result::Kind::GiveHost; r.slot = row.index; return r;
         }
     }
     return r;

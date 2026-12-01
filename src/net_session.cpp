@@ -219,6 +219,19 @@ std::vector<PendingMessage> NetClientSession::takePending() {
     return out;
 }
 
+void NetClientSession::requestSnapshot() {
+    net_.send(0, ProtocolCodec::encode(SnapshotRequestMessage{revision_}));
+}
+
+void NetClientSession::proposed(ClockKind kind) {
+    for (auto it = pending_.begin(); it != pending_.end(); ++it)
+        if (it->kind == kind) {
+            presentationDone(it->pending);
+            pending_.erase(it);
+            return;
+        }
+}
+
 void NetClientSession::presentationDone(uint64_t pending) {
     net_.send(0, ProtocolCodec::encode(PresentationDoneMessage{PresentationDone{pending, peer_}}));
 }

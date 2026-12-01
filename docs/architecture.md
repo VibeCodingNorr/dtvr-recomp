@@ -492,6 +492,33 @@ that each mirror shows the slot's PublicState, the own hand, placeholders for th
 a deck of the offer's size and another generator, and that messages and sounds arrived;
 `tests/protocol_test.cpp` covers Pending, Mirror and Cues.
 
+### Stand B4b2 (2026-12-01): the client's window, the host's pause
+
+- Client: when the lobby says the game starts, the window becomes the mirror's window
+  (`game_window_net.cpp`): `NetClientSession` keeps `play_.game()` as the host's mirror;
+  `LocalInput` sends the own slot's inputs to the host and drops the others'
+  (`setRemote`); the clock runs with the Mirror policy (a proposed step only answers the
+  host's Pending for it, the game never steps itself). Every slot but the own one counts
+  as played elsewhere (`GameWindow::elsewhere`, where the window asked
+  `Game::isComputer` before): no input, no dialogs of their stops, their messages close
+  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`), and
+  their hand stack is drawn as card backs with the count (`setHiddenHands`). A client
+  saves nothing. A lost connection returns to the title.
+- Host: the clock runs with the Network policy, `NetHostSession` runs every frame, the
+  network players' slots count as played elsewhere and their slot machines run by
+  themselves (the keys are pressed at the client, whose view the host waits for). A lost
+  client opens the question in the lobby window's style: "Ein Computer fährt weiter"
+  (only at the start of a turn) or "Ich fahre für ihn weiter"; the game waits meanwhile.
+- Bandwidth, measured with the German retail data (700 fields, 115 towns, a computer
+  game of four, every 50th step): a Mirror frame about 47 KB, a PublicSnapshot frame
+  about 16 KB, per change and client; the host sends at most one of each per frame.
+- Smoke with two real processes (dummy video driver, `--press` scripts, private analysis
+  directory): the host opens the lobby, the client joins at 127.0.0.1 by the pad's
+  address wheel, the host confirms him, gives him driver 1 and starts; the client rolls
+  (Würfeln, the lever, the reels), the host's clock waits for his slot window, the move
+  starts and he drives; both windows show the same panel (destination, 3 steps left,
+  the field). When the client process ends, the host shows the pause question.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

@@ -85,6 +85,11 @@ public:
     std::vector<Notice> takeNotices();
     std::vector<PendingMessage> takePending();
     void presentationDone(uint64_t pending);
+    // The client's window reached `kind` (HostClock's mirror hook): the host's Pending for
+    // it, if any, is answered.
+    void proposed(ClockKind kind);
+    // Asks the host for its current state again (after the lobby, which took the stream).
+    void requestSnapshot();
 
 private:
     NetTransport& net_;

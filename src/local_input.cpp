@@ -17,6 +17,15 @@ CommandResult LocalInput::submit(CommandKind kind, int a, int b) {
 }
 
 bool LocalInput::act(CommandKind kind, int a, int b) {
+    if (remote_) {
+        const Game& g = authority_.game();
+        const int acting = Authority::actingSlot(g);
+        if (acting != remoteSlot_ || g.isComputer(acting)) return false; // not this client's to say
+        remote_(kind, a, b);
+        // The card window opens at once unless the cards are blocked (seg2:0B08); every
+        // other result comes with the host's next mirror.
+        return kind == CommandKind::OpenCardWindow && !(g.players()[size_t(acting)].flags & kFlagCardsBlocked);
+    }
     const bool escape = kind == CommandKind::TakeOverComputer || kind == CommandKind::RequestDemoEnd;
     const Game& g = authority_.game();
     if (!escape && g.isComputer(Authority::actingSlot(g))) {

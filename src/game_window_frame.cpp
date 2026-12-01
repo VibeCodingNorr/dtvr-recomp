@@ -52,6 +52,7 @@ void GameWindow::updateFrame(int frame) {
     // after FinishSpin, the drive after the last field) are the remote play round's (B4).
     for (const ClockEvent& made : play_.hostClock().advanceTo(SDL_GetTicks()))
         if (made.changed) report();
+    updateNet(); // the network game's session (recomp, B4b)
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
         && play_.hostClock().propose(ClockKind::FinishSpin).event.result)
@@ -196,7 +197,7 @@ void GameWindow::updateFrame(int frame) {
     // seg3:1057: after text 403 the card window opens in discard mode (seg3:0887(0)) and
     // stays until a card is dropped (a computer's through updateComputerCard).
     if (!screen_.title() && !moving_ && play_.game().yellowCardPending() && !screen_.messages().open() && !cards_.isOpen()
-        && !play_.game().isComputer(play_.game().currentPlayer()) && cards_.open(play_.game(), -1))
+        && !elsewhere(play_.game().currentPlayer()) && cards_.open(play_.game(), -1))
         cardWindowState_ = turnState();
     // The town dialog belongs to a stop in a town (seg2:1588 / 141A -> seg1:4BDD): once per
     // stop, at a destination after the finish and the reward's message. A computer's opens
@@ -206,7 +207,7 @@ void GameWindow::updateFrame(int frame) {
     {
         const Game& g = play_.game();
         const int p = g.currentPlayer();
-        const int town = p >= 0 && g.phase() == Game::Phase::Arrived && (!g.isComputer(p) || g.computerTown().pending)
+        const int town = p >= 0 && g.phase() == Game::Phase::Arrived && (!elsewhere(p) || g.computerTown().pending)
             ? g.townAt(g.playerField(p)) : -1;
         const bool shown = estatesStopSerial_ == g.turnSerial() && estatesStopTown_ == town;
         townDialogDue = town >= 0 && !shown && !estates.statistics() && options_.openEstates < 0;
@@ -229,7 +230,8 @@ void GameWindow::updateFrame(int frame) {
         if (!menu_.isOpen() && !saveDialog.isOpen() && !screen_.setup().isOpen() && !screen_.stages().isOpen() && !screen_.options().isOpen()
             && !screen_.pictureShown() && !screen_.messages().open())
             openTitle();
-    } else if (autosaveDue({gameRunning_, play_.game().demo(), play_.game().humansLeft(),
+    } else if (remoteSlot_ < 0 /* a network client saves nothing (B4b) */
+               && autosaveDue({gameRunning_, play_.game().demo(), play_.game().humansLeft(),
                             play_.game().computerTurnRunning(),
                             play_.game().phase() == Game::Phase::Balance || play_.game().phase() == Game::Phase::Statement
                                 || play_.game().investmentOffer() != EventKind::None, // seg2:07EF (offer inside) before 0837
@@ -245,7 +247,7 @@ void GameWindow::updateFrame(int frame) {
     const Game& cur = play_.game();
     const Notice* shown = screen_.messages().front(); // DS:94E2 then: a sleeper's own (Notice::candidate)
     const int asked = shown && shown->candidate >= 0 ? shown->candidate : cur.currentPlayer();
-    const bool computerWaits = asked >= 0 && cur.isComputer(asked);
+    const bool computerWaits = asked >= 0 && elsewhere(asked);
     if (!screen_.title() && (computerWaits || !cur.humansLeft()) && screen_.messages().open()
         && !screen_.film().active()) {
         const Uint32 wait = cur.demoEnding() ? 100 : Uint32(2500 * screen_.settings().pauseFactor())
@@ -264,7 +266,7 @@ void GameWindow::updateFrame(int frame) {
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
         && stopSequencesDone(stopSequences())
-        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending))
+        && (!elsewhere(play_.game().currentPlayer()) || play_.game().computerSale().pending))
         estates.openForcedSale(play_.game().currentPlayer());
     updateComputerSale(); // a computer's forced sale (seg1:50D1): game_window_computer_sale.cpp
     // The card shop of a stop on a card field (seg2:15AE -> seg3:4437); a computer's opens
@@ -272,7 +274,7 @@ void GameWindow::updateFrame(int frame) {
     {
         const Game& g = play_.game();
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
-                             && (!g.isComputer(g.currentPlayer()) || g.computerShop().pending);
+                             && (!elsewhere(g.currentPlayer()) || g.computerShop().pending);
         if (!shopDue && !options_.cardShop) screen_.cardShop().close();
         else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
                  && shopSerial_ != g.turnSerial()) {
@@ -385,7 +387,7 @@ void GameWindow::updateFrame(int frame) {
         const int p = g.currentPlayer();
         // A follow-up of the stop (Game::endTurn false) runs first: its message, the
         // announcement and Dr. Drago's placement are shown before the next call.
-        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !g.isComputer(p) && g.phase() == Game::Phase::Arrived
+        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !elsewhere(p) && g.phase() == Game::Phase::Arrived
             && !estates.isOpen() && !townDialogDue && !g.hasNotices() && stopSequencesDone(stopSequences())
             && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && play_.hostClock().propose(ClockKind::AutoEndTurn).event.result)
             report();
@@ -418,7 +420,7 @@ void GameWindow::updateFrame(int frame) {
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
-        && !play_.game().isComputer(play_.game().currentPlayer()) && mainWindowCommand(heldArrow_))
+        && !elsewhere(play_.game().currentPlayer()) && mainWindowCommand(heldArrow_))
         report();
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)

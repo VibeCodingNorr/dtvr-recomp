@@ -18,16 +18,17 @@ namespace dtvr {
 
 class LobbyScreen {
 public:
-    enum class Mode { Closed, Address, Host, Client };
+    enum class Mode { Closed, Address, Host, Client, Paused };
     enum class Input { Up, Down, Left, Right, Accept, Back, Erase };
     struct Row {
-        enum class Kind { Slot, Joiner, Start, Address, Connect, Cancel, Info } kind = Kind::Info;
+        enum class Kind { Slot, Joiner, Start, Address, Connect, Cancel, Info, GiveComputer, GiveHost } kind = Kind::Info;
         int index = 0;       // Slot: the slot; Joiner: the peer
         std::string label, value;
         bool enabled = true;
     };
     struct Result {
-        enum class Kind { None, Close, Connect, Start } kind = Kind::None;
+        enum class Kind { None, Close, Connect, Start, GiveComputer, GiveHost } kind = Kind::None;
+        int slot = -1; // GiveComputer / GiveHost
         std::string address;
         uint16_t port = kDefaultPort;
     };
@@ -38,6 +39,15 @@ public:
     void openJoin(const std::string& address);
     void showClient() { mode_ = Mode::Client; focus_ = 0; } // after Connect
     void close() { mode_ = Mode::Closed; }
+    // The host's question when a network player's connection is gone (stage B4b): a
+    // computer takes his driver over, or the host's user plays it on.
+    void openPause(int slot, const std::string& name) {
+        mode_ = Mode::Paused;
+        pausedSlot_ = slot;
+        pausedName_ = name;
+        notes_.clear();
+        focus_ = 1;
+    }
     Mode mode() const { return mode_; }
     bool isOpen() const { return mode_ != Mode::Closed; }
 
@@ -67,6 +77,8 @@ private:
     int focus_ = 0;
     std::string address_;
     std::vector<std::string> notes_;
+    int pausedSlot_ = -1;
+    std::string pausedName_;
 };
 
 } // namespace dtvr

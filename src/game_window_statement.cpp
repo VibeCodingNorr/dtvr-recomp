@@ -26,7 +26,7 @@ void GameWindow::updateStatement() {
     // WM_KEYDOWN VK_BACK, which destroys STAT (seg1:98E2).
     if (statementShown_ && stat.isOpen()) {
         const int p = g.statementPlayer();
-        if (p >= 0 && g.isComputer(p)) {
+        if (p >= 0 && elsewhere(p)) {
             const Uint32 wait = g.demoEnding() ? 2 * 100
                                                : 2 * Uint32(2500 * screen_.settings().pauseFactor())
                                                      / Uint32(screen_.settings().computerTempo); // recomp: Computerzüge
@@ -65,7 +65,7 @@ bool GameWindow::handleStatementEvent(const SDL_Event& event) {
     }
     const Game& g = play_.game();
     const int p = g.statementPlayer();
-    if (statementShown_ && p >= 0 && g.isComputer(p)) {
+    if (statementShown_ && p >= 0 && elsewhere(p)) {
         // seg1:00D2 drops keys and buttons while a computer is the current player; only
         // seg1:01D7's Escape / right button reaches the game window (GameWindow::computerTurnFilter:
         // the end of a demo or the takeover of the computer).

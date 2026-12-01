@@ -17,11 +17,14 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <vector>
 
 namespace dtvr {
 
-enum class AckPolicy : uint8_t { Local, Network };
+// Mirror: a network client's window (stage B4b). Its game is the host's mirror and never
+// steps itself: a proposed step only answers the host's Pending for it (the hook).
+enum class AckPolicy : uint8_t { Local, Network, Mirror };
 
 struct PendingStep {
     uint64_t id = 0;          // named by the PresentationDone answer
@@ -46,6 +49,8 @@ public:
         : authority_(authority), policy_(policy), timeout_(ackTimeoutMs) {}
 
     AckPolicy policy() const { return policy_; }
+    void setPolicy(AckPolicy policy) { policy_ = policy; }
+    void setMirrorHook(std::function<void(const ClockStep&)> hook) { mirrorHook_ = std::move(hook); }
     uint64_t now() const { return now_; }
 
     // The client whose view a step waits for: the acting human's owner for FinishSpin,
@@ -80,6 +85,7 @@ private:
     uint64_t now_ = 0;
     uint64_t nextId_ = 1;
     std::deque<PendingStep> pending_;
+    std::function<void(const ClockStep&)> mirrorHook_;
 };
 
 } // namespace dtvr

@@ -52,11 +52,16 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
         break;
     }
     case LobbyScreen::Result::Kind::Start: startNetworkGame(); break;
+    case LobbyScreen::Result::Kind::GiveComputer:
+    case LobbyScreen::Result::Kind::GiveHost: answerPause(r); break;
     }
 }
 
 void GameWindow::updateLobby() {
+    if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
+    if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
+        startClientSession(*client);
 }
 
 // The host starts: a new game with the lobby's slots ([Player] P0..P7: open, human,
@@ -79,6 +84,7 @@ void GameWindow::startNetworkGame() {
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);
+    startHostSession(*host);
     lobby_.screen().close(); // the network side stays for the game (B4)
 }
 

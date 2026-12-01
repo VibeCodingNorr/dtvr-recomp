@@ -249,7 +249,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             // seg2:69AD: only the Würfeln of a human (DS:9AD8, seg2:5C02) is taken back.
             Game& g = play_.game();
             bool reelsDrawn = false;
-            if (g.rollCancellable() && !g.isComputer(g.currentPlayer()) && screen_.slotCancel(now, reelsDrawn)
+            if (g.rollCancellable() && !elsewhere(g.currentPlayer()) && screen_.slotCancel(now, reelsDrawn)
                 && play_.input().act(CommandKind::CancelRoll, reelsDrawn))
                 report(); // the turn menu opens again (seg2:068F)
         }
@@ -407,7 +407,7 @@ bool GameWindow::computerInputFiltered() {
     w.balance = screen_.balance().active();
     const Notice* shown = screen_.messages().open() ? screen_.messages().front() : nullptr;
     const int p = shown && shown->candidate >= 0 ? shown->candidate : g.escapePlayer();
-    return filterApplies(w, p >= 0 && g.isComputer(p));
+    return filterApplies(w, p >= 0 && elsewhere(p));
 }
 
 // The Yes / No message window: obstacle question (seg2:2404, text 600) or the quit
@@ -488,7 +488,7 @@ void GameWindow::mainWindowReturn() {
     if (screen_.title() || g.phase() == Game::Phase::Risiko) return;
     // seg1:00D2 drops WM_KEYDOWN while seg2:5C02 holds (a computer, or a Steuerlos driver
     // between seg2:0A2F and the Return): the user's Return never reaches seg2:0BC3 then.
-    if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) return;
+    if (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer())) return;
     const bool arrived = play_.input().act(CommandKind::PressReturn, !moving_);
     if (!arrived && screen_.viewStopped()) { // stopped on the (aligned) view point cell
         const SDL_Point c = screen_.viewStopCell();
@@ -519,7 +519,7 @@ void GameWindow::handleKey(const SDL_Event& event) {
         const ScreenRect map = screen_.layout().mapClient(); // WM_LBUTTONDOWN of the client
         const bool onMap = event.button.x >= map.x && event.button.x < map.x + map.w && event.button.y >= map.y
                            && event.button.y < map.y + map.h;
-        if (onMap && !screen_.surroundings() && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer())
+        if (onMap && !screen_.surroundings() && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer())
             && (g.phase() == Game::Phase::Move || g.phase() == Game::Phase::Arrived))
             screen_.mouseControl().open(event.button.x, event.button.y);
         return;

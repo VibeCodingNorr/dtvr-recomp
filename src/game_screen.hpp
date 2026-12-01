@@ -159,6 +159,13 @@ public:
     // redraws them at 16CB-16D7 before an event's message).
     int turnPlayer() const;
     int shownPlayer() const;
+    // A network client's window (recomp, stage B4b): another player's hand stack is
+    // drawn as card backs with their count (hands are hidden, user decision 2026-12-01);
+    // -1: every hand as in hotseat play.
+    void setHiddenHands(int ownSlot) { hiddenHands_ = ownSlot; }
+    // Slots whose player sits at another machine (recomp, stage B4b): their slot machine
+    // runs by itself here like a computer's (seg2:664E); the keys are pressed there.
+    void setAutomaticSlots(const std::array<bool, kPlayerSlots>& slots) { automaticSlots_ = slots; }
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -307,6 +314,8 @@ private:
     const Game& game_;
     std::map<int, std::string> texts_;   // language file, UTF-8
     TextRenderer text_;
+    int hiddenHands_ = -1;
+    std::array<bool, kPlayerSlots> automaticSlots_{};
     SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)
     std::array<SpriteSet, 3> dragoSprites_; // F_BIKE / F_CAR / F_BLIMP.sbs by form (seg2:9BAE, DS:3DB6 ff.)

@@ -351,7 +351,7 @@ bool GameWindow::computerTurnMenuDue() {
 
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
-    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer());
+    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer());
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
