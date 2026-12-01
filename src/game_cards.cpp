@@ -222,7 +222,16 @@ bool Game::playCard(int handSlot, int target) {
         counter_ = MoveCounter(0);
         phase_ = Phase::Move;
         messages_.push_back("Flug nach " + townName(fieldOfTown(target)));
-        returnEffects(); // seg3:3361 posts VK_RETURN to the main window: seg2:0BC3
+        // seg3:3326-335C: DS:9592 / +0x3C / +0x3E = the town's field, A778 = 9D40 = 0;
+        // seg3:3361 posts VK_RETURN to the main window, so seg2:0BC3 (its Return effects,
+        // the arrival seg2:0D38 and the field action) runs only after the handler, the
+        // flight included, has returned. With a game window (setArrivalConfirm) the window
+        // delivers it after the balloon (flightReturnPending); without one at once.
+        if (arrivalConfirm_) {
+            flightReturn_ = true;
+            return true;
+        }
+        returnEffects();
         arrive();
         return true;
     }

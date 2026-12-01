@@ -49,6 +49,9 @@ void GameWindow::updateFrame(int frame) {
     screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
     screen_.advanceVehicles(screen_.presentationNow());
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
+    // seg3:3361: the Return Flugzeug posted is the first message after its handler, i.e.
+    // after the balloon (seg3:3272) and the setting down in the town (seg3:3302).
+    if (!screen_.carrying() && play_.game().flightReturnPending() && play_.game().pressReturn(true)) report();
     // The original handles a field when the vehicle has reached it (the arrival
     // runs after the drive), so its message waits for the drawn car like its sounds.
     // seg7:6A79: a CHANCE press blinks for 2.4 s before its result and the next level.

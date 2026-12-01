@@ -424,6 +424,7 @@ bool Game::arrivalDue() const {
 
 bool Game::pressReturn(bool aligned) { // seg2:0BC3
     messages_.clear();
+    flightReturn_ = false; // the Return Flugzeug posted (seg3:3361) is this one
     if (phase_ != Phase::Roll && phase_ != Phase::Move) return false;
     returnEffects();
     if (!aligned || !arrivalDue()) return false; // seg2:0D38-0D6F, else the view point (window)

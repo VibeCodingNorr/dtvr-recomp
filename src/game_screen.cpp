@@ -110,6 +110,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
 void GameScreen::loadDriverSprites() {
     dragoVehicle_.reset(); // a started or loaded game places Dr. Drago anew (seg2:9C97)
     dragoTrailFeed_.clear();
+    panelPainted_ = false;
     balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
     for (int p = 0; p < kPlayerSlots; ++p) {

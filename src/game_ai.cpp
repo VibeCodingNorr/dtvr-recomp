@@ -192,6 +192,7 @@ bool Game::computerAdvance() {
     auto collect = [&] { log.insert(log.end(), messages_.begin(), messages_.end()); };
     auto finish = [&](bool result) { messages_ = log; return result; };
     if (spinPending()) return false; // the window finishes the spin (finishSpin)
+    if (flightReturn_) return false; // Flugzeug (recomp extension for computers): the window's Return
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
     if (!aiTurn_) {
         if (phase_ != Phase::Roll || !computerControls()) return false;
@@ -209,6 +210,7 @@ bool Game::computerAdvance() {
         aiTurn_ = true;
         aiRoute_.clear();
         aiRoutePlanned_ = false;
+        if (flightReturn_) return finish(true); // the arrival follows the posted Return (seg3:3361)
         if (phase_ == Phase::Move) planComputerRoute(); // the move started at once (no slot window)
         return finish(true);
     }

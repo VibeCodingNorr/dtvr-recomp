@@ -88,7 +88,13 @@ void GameScreen::drawPlayerInfo() {
     const ScreenRect panel = layout_.playerInfo();
     const SDL_Rect target = toSdl(panel);
     SDL_RenderCopy(renderer_, info, nullptr, &target);
-    const PlayerInfo pi = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
+    // While the balloon flies the panel shows what it painted before (no seg5:607B in
+    // seg3:28ED or seg3:3277-3361); afterwards it follows the game again.
+    if (!carrying() || !panelPainted_) { // a flight in the game's first frame: the live values
+        panelShown_ = playerInfo(game_, board_, towns_, texts_, labelField_, shownPlayer());
+        panelPainted_ = true;
+    }
+    const PlayerInfo& pi = panelShown_;
     const int res = layout_.resolution();
     static constexpr int kItalic[3] = {24, 19, 16}, kRegular[3] = {18, 15, 12}; // seg5:622F
     auto slot = [&](int i) {

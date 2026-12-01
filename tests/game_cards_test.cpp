@@ -304,6 +304,26 @@ int main() {
         CHECK(!g->playCard(slot, 99));
         CHECK(g->playCard(slot, 1) && g->playerField(0) == 12 && g->phase() == Game::Phase::GameOver);
     } else CHECK(false);
+    // seg3:3361: the field action belongs to the Return posted after the flight. With a
+    // game window (setArrivalConfirm) the card leaves it pending: the player stands in the
+    // town, the cash is unchanged until pressReturn; the random draws and the result are
+    // those of the windowless path (arrival at once).
+    {
+        int s1 = -1, s2 = -1;
+        auto a = gameWithCard(board, towns, 1, 0, 27, s1);
+        auto b = gameWithCard(board, towns, 1, 0, 27, s2);
+        if (a && b && s1 == s2) {
+            b->setArrivalConfirm(true);
+            const double cash = b->cash(0);
+            CHECK(a->playCard(s1, 1) && !a->flightReturnPending());
+            CHECK(b->playCard(s2, 1) && b->flightReturnPending());
+            CHECK(b->playerField(0) == 12 && b->phase() == Game::Phase::Move && b->cash(0) == cash);
+            CHECK(b->carryEvent().serial == a->carryEvent().serial && b->carryEvent().to == a->carryEvent().to);
+            CHECK(b->pressReturn(true) && !b->flightReturnPending());
+            CHECK(b->phase() == Game::Phase::GameOver && b->cash(0) == a->cash(0));
+            CHECK(b->sessionRandom().state() == a->sessionRandom().state());
+        } else CHECK(false);
+    }
 
     // Verdoppeln (40): the next card stays in the hand.
     if (auto g = gameWithCard(board, towns, 1, 0, 40, slot)) {

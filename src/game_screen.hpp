@@ -13,6 +13,7 @@
 #include "vehicle_air.hpp"
 #include "vehicle_anim.hpp"
 #include "carry_flight.hpp"
+#include "panel.hpp"
 #include "drago_vehicle.hpp"
 #include "presentation_clock.hpp"
 #include "sight_view.hpp"
@@ -285,6 +286,11 @@ private:
     void drawHandStack(); // seg3:0EE8: the hand under the portrait while the card window is closed
     SDL_Rect portraitWindow_{}; // the PORTRAIT window of the last drawPortrait
     void drawPlayerInfo();
+    // PLINFO paints only when seg5:607B invalidates it; nothing inside the balloon's
+    // handler seg3:28ED or Flugzeug's seg3:3277-3361 does, so the panel keeps what it
+    // showed before the card while the balloon flies (game_screen_panel.cpp).
+    PlayerInfo panelShown_;
+    bool panelPainted_ = false; // panelShown_ belongs to this game (reset by loadDriverSprites)
     void drawBackground(SDL_Texture* background); // butt/<n>/bk.bmp, stretched between its edges when wide
 
     SDL_Renderer* renderer_;

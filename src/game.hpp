@@ -147,6 +147,10 @@ public:
     // it runs a due arrival. Returns true when the field's action ran. Other phases are
     // inside seg2:0BC3 already (DS:1A2A) or belong to another window (Risiko).
     bool pressReturn(bool aligned = true);
+    // seg3:3361: Flugzeug posts VK_RETURN to the main window after its flight; with a game
+    // window the card leaves the field action to that Return, which the window delivers
+    // through pressReturn() once the balloon has flown (presentation order, not saved).
+    bool flightReturnPending() const { return flightReturn_; }
     bool spinPending() const { return pendingAllowance_ >= 0; }
     bool finishSpin();
     bool step(Direction d);      // one field; reversing undoes the last step
@@ -632,6 +636,7 @@ private:
     int pendingAllowance_ = -1;             // a spin waiting for its window (not saved)
     bool spinPresentation_ = false;         // a slot window shows the spins
     bool arrivalConfirm_ = false;           // a human accepts the field with Return
+    bool flightReturn_ = false;             // Flugzeug's posted Return (seg3:3361), not saved
     bool investmentWindow_ = false;         // a window answers the offers, also a computer's
     int dragoPlacements_ = 0;               // seg2:9C97 calls, see dragoPlacements()
     int dragoFormChanges_ = 0, dragoStartSide_ = 0;   // presentation only, not saved

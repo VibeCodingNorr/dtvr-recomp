@@ -453,7 +453,8 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   `Game::pressReturn(aligned)` (Roll and Move phases only: Arrived and the
   statement phases are inside seg2:0BC3, Risiko has its own window seg7:718A)
   ends Verdoppeln and the time limit and runs a due arrival; the arrivals at once
-  (computers, `--play`, Flugzeug) apply the same effects. `GameWindow::
+  (computers, `--play`, Flugzeug without a window) apply the same effects; with the
+  game window Flugzeug's posted Return goes through `pressReturn` after the balloon. `GameWindow::
   mainWindowReturn` serves the keyboard, the pad and MCTRL alike and opens the
   sights without an arrival. The DS:10 status swap is rebuilt since round
   steuerlos-ds10 (see Steuerlos below). *Round pass-wait:* for a computer (seg2:5C02)
@@ -1374,6 +1375,36 @@ the types 0x400/0x800 follow in round 13).
   +0x1E = 0); if that player carries Dr. Drago, seg2:9C97 places him anew.
 - **Flugzeug** (card 27, seg3:31D5): a window (resource 0x3381) chooses a target
   town; the flight ends with the town's field action.
+  *Round flugzeug-arrival:* seg3:31D5–3380 after the booking window (seg6:0FB4,
+  seg3:3264): DS:2EAE = 1 (326C), the balloon seg3:28ED (3272; it ends with
+  seg5:71B3(0xB), which forces state 0 for a human, seg5:71CB–71DA, and keeps
+  states 1 / 4 / 5 / 6 of a computer, 71E7–720B), then LOADSTRING 5602 + DS:A2A2
+  (3277–328B) only to find the field of kind 4 / 6 whose name matches (_fstricmp
+  over seg2:271C / OEMTOANSI, 32A5–32F7; no message, no sound, no "Flug nach" text —
+  the rebuild's line is the terminal log only), seg2:04AD(DS:94E2, field) (3302),
+  seg2:3216 centring and seg2:05A8(1) redraw (3314 / 331E: map, sprites,
+  seg6:2BD9 → InvalidateRect of the map window DS:A6F0 and seg5:3C79; no PLINFO
+  seg5:607B), DS:9592 = +0x3C = +0x3E = field, DS:A778 = DS:9D40 = 0 (3326–335C),
+  PostMessage(DS:42, WM_KEYDOWN, VK_RETURN) (3361) and seg6:1508 (UnregisterClass,
+  3373). The handler draws no random number of its own: the draws are the balloon's
+  (seg2:47D2, random(3), Dr. Drago's placements in seg2:04AD → 9C97). Only the posted
+  Return, the first message after the handler, runs seg2:0BC3: its effects
+  (seg2:0CE2–0D35, a computer's seg6:0F60(1000)), the arrival seg2:0D38 and the field
+  action with its draws (finish seg2:11C5 / 136F, reward seg2:59E6 whose seg5:607B at
+  seg2:5A36 repaints the cash). **Rebuilt:** with a game window
+  (`setArrivalConfirm`) `playCard` leaves the arrival pending
+  (`Game::flightReturnPending`); the window delivers `pressReturn` in the first frame
+  after the balloon (src/game_window_frame.cpp), so cash, reward and the stop's windows
+  follow the flight. Without a window (`--play`, tests) the arrival runs at once; the
+  random draws are the same in both (tests/game_cards_test.cpp). The PLINFO panel keeps
+  what it painted before the card while the balloon flies, Tschüss included
+  (`GameScreen::panelShown_`). Computers never play Flugzeug in rally.exe (round 98);
+  the recomp extension (`--computer-cards`) waits for the same Return and plans no
+  route meanwhile (`Game::computerAdvance`). Not traced: when rally.exe next repaints
+  the distance and field slots after an arrival without reward (a town that is not the
+  destination); the rebuild draws them live from the arrival on. A flight in the game's
+  very first frame (a computer's card before the panel was ever drawn) shows the live
+  values (recomp).
   *Round 54:* window TEMP (procedure seg3:3384) on `%s\f.bmp`
   (butt); heading text 5601 (Arial 20 weight 600), rows 5602 + i (London,
   Brüssel, Berlin, Rom, Oslo, Madrid, Athen, Moskau; Arial 18), click rows
@@ -1507,7 +1538,8 @@ ADAB / 4766 / 04AD, seg6:2BD9, seg2:06FC, seg5:71B3).
   inclusive).
 - Then seg2:04AD sets the player down on the hidden field, +0x40 &= ~0x10, the zoom
   comes back when seg6:2E54(2) had raised it (seg6:2E54 itself never moves the origin),
-  DS:96A0 = 1 and nextPlayer (Tschüss) or seg5:71B3(0xB) (Flugzeug).
+  DS:96A0 = 1 and nextPlayer (Tschüss) or seg5:71B3(0xB) (Flugzeug, whose handler then
+  sets the player down in the booked town and posts Return: see "Flugzeug").
 - Rebuilt: `Game::carryEvent` keeps the flight (player, the player whose turn it was,
   fields, the drawn corner, the first notice after it; presentation only, the random
   order unchanged); `CarryFlight` (src/carry_flight.cpp) the start, approach and flight;
