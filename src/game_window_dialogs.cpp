@@ -128,24 +128,30 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
         return true;
     }
     if (handleCardWindow(event)) return true;
-    if (screen_.cardShop().isOpen()) { // seg3:4640
-        const auto action = screen_.cardShop().handle(event, play_.game());
-        using Kind = CardShopView::Action::Kind;
-        Game& g = play_.game();
-        if (action.sound >= 0) sound_.play(2, action.sound);
-        if (action.kind == Kind::Buy || action.kind == Kind::Sell) {
-            const bool done = action.kind == Kind::Buy ? g.buyCard(action.value) : g.sellCard(action.value);
-            sound_.play(2, done ? 2 : 7); // seg3:4782 / 4850: Plopp02 or Zaehler2
-            if (done && action.kind == Kind::Sell) screen_.cardShop().afterSale(g);
-            if (done) report();
-        } else if (action.kind == Kind::Close) { // Beenden: the stop ends the turn
-            screen_.cardShop().close();
-            g.endTurn();
-            report();
-        }
-        return true;
-    }
+    if (screen_.cardShop().isOpen()) return handleCardShop(event);
     return handleEstates(event);
+}
+
+bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
+    const auto action = screen_.cardShop().handle(event, play_.game());
+    using Kind = CardShopView::Action::Kind;
+    Game& g = play_.game();
+    if (action.sound >= 0) sound_.play(2, action.sound);
+    if (action.kind == Kind::Buy || action.kind == Kind::Sell) {
+        cardShopDone(action.kind == Kind::Sell,
+                     action.kind == Kind::Buy ? g.buyCard(action.value) : g.sellCard(action.value));
+    } else if (action.kind == Kind::Close) { // Beenden: the stop ends the turn
+        screen_.cardShop().close();
+        g.endTurn();
+        report();
+    }
+    return true;
+}
+
+void GameWindow::cardShopDone(bool sale, bool done) {
+    sound_.play(2, done ? 2 : 7); // seg3:4782 / 4850: Plopp02 or Zaehler2
+    if (done && sale) screen_.cardShop().afterSale(play_.game());
+    if (done) report();
 }
 
 bool GameWindow::handleCardWindow(const SDL_Event& event) {

@@ -6,7 +6,7 @@
 //   game_window_frame.cpp    what happens every frame (notices, films, scenes, automatics)
 //   game_window_input.cpp    input of overlays, menus, scenes, map and keys
 //   game_window_dialogs.cpp  input of the game's dialogs (cards, towns, flight, Risiko ...)
-//   game_window_computer*.cpp a computer driving the windows (card press, town dialog)
+//   game_window_computer*.cpp a computer driving the windows (card press, town dialog, card shop)
 #pragma once
 
 #include "busy_cursor.hpp"
@@ -21,6 +21,7 @@
 #include "scripted_input.hpp"
 #include "settings.hpp"
 #include "stop_order.hpp"
+#include "shop_replay.hpp"
 #include "town_replay.hpp"
 
 #include <array>
@@ -29,6 +30,15 @@
 #include <vector>
 
 namespace dtvr {
+
+// A key a computer's executor sends with SendMessage (the replays feed the views with it).
+inline SDL_Event keyDownEvent(SDL_Keycode key, SDL_Scancode scancode) {
+    SDL_Event e{};
+    e.type = SDL_KEYDOWN;
+    e.key.keysym.sym = key;
+    e.key.keysym.scancode = scancode;
+    return e;
+}
 
 // The resources runGameWindow owns; GameWindow keeps references to them.
 struct GameWindowResources {
@@ -126,6 +136,13 @@ private:
     void performTownOp(const TownReplayOp& op);
     TownDialogReplay townReplay_;
     int townReplayTurn_ = -1; // the turn serial of the running replay
+    // game_window_computer_shop.cpp: a computer's card shop plan in the card shop (seg3:4266)
+    void updateComputerShop();
+    void performShopOp(const CardShopOp& op);
+    CardShopReplay shopReplay_;
+    int shopReplayTurn_ = -1; // the turn serial of the running replay
+    bool handleCardShop(const SDL_Event& event);
+    void cardShopDone(bool sale, bool done); // a purchase / sale: sounds, the list, report
     bool handleEstates(const SDL_Event& event);
     void estatesRowDone(bool done); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)

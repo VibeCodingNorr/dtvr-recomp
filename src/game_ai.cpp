@@ -265,11 +265,66 @@ void Game::closeComputerTown() {
     messages_.clear();     // reported with each key; the rest of the stop starts a new log
 }
 
+int Game::shopIndex(const AiAction& a) const {
+    // seg3:5813(choice) builds DS:A0F6: Kaufen the first deck position of every card type
+    // (seg3:584E-58F4, cardShopOffers), Verkaufen the occupied hand slots (seg3:58FA ff.).
+    std::vector<int> list;
+    if (a.kind == 0) {
+        for (const CardOffer& o : cardShopOffers(deck_)) list.push_back(o.type);
+    } else {
+        for (uint8_t slot : hands_[size_t(current_)])
+            if (deck_.typeOfSlot(slot) >= 0) list.push_back(deck_.typeOfSlot(slot));
+    }
+    if (list.empty()) return -1; // seg3:42CD: nothing listed, the plan ends
+    // seg3:420D: the index of the type in the list, 0 when it is missing; for Kaufen a 0
+    // ends the plan (seg3:42FB), so the first offer is never bought this way.
+    int index = 0;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i] == a.value) { index = int(i); break; }
+    if (a.kind == 0 && index == 0) return -1;
+    return index;
+}
+
+bool Game::applyShopAction(const AiAction& a) {
+    const int index = shopIndex(a);
+    if (index < 0) return false;
+    if (a.kind == 0) return buyCard(a.value); // the offer at that index is of this type
+    int n = 0;                                // Verkaufen: the hand card at that index
+    for (int k = 0; k < 8; ++k)
+        if (deck_.typeOfSlot(hands_[size_t(current_)][size_t(k)]) >= 0 && n++ == index) return sellCard(k);
+    return false;
+}
+
+int Game::computerShopIndex() const {
+    if (!aiShop_.pending || aiShop_.next >= aiShop_.actions.size()) return -1;
+    return shopIndex(aiShop_.actions[aiShop_.next]);
+}
+
+bool Game::pressComputerShopAction() {
+    // seg3:43E8's Return on the chosen card; no seg2:5C02 test in seg3:4266.
+    if (!aiShop_.pending || aiShop_.next >= aiShop_.actions.size()) return false;
+    const AiAction a = aiShop_.actions[aiShop_.next++];
+    const ActingScope acting(aiActing_);
+    return applyShopAction(a);
+}
+
+void Game::skipComputerShopAction() {
+    if (aiShop_.pending && aiShop_.next < aiShop_.actions.size()) ++aiShop_.next;
+}
+
+void Game::closeComputerShop() {
+    if (!aiShop_.pending) return;
+    aiShop_ = ComputerShop{};
+    aiShopDone_ = aiTurn_;
+    messages_.clear();
+}
+
 bool Game::computerAdvance() {
     const ActingScope acting(aiActing_);
     if (spinPending()) return false; // the window finishes the spin (finishSpin)
     if (aiCard_.slot >= 0) return false; // the card window presses the card (pressComputerCard)
     if (aiTown_.pending) return false;   // the town dialog replays the plan (pressComputerTownAction)
+    if (aiShop_.pending) return false;   // the card shop replays the plan (pressComputerShopAction)
     if (flightReturn_) return false; // Flugzeug (recomp extension for computers): the window's Return
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
     std::vector<std::string> log;
@@ -335,14 +390,22 @@ bool Game::computerAdvance() {
     if (phase_ == Phase::Arrived) {
         // State 13 (seg5:7079): the town plan of seg5:8F01, executed by seg1:49D4.
         const int field = players_[size_t(aiPlayer_)].field;
-        if (aiTownDone_) { // the dialog has replayed the plan (closeComputerTown): the stop goes on
-            aiTownDone_ = false;
+        if (aiTownDone_ || aiShopDone_) { // the window has replayed the plan: the stop goes on
+            aiTownDone_ = aiShopDone_ = false;
         } else if (atCardField()) { // state 12: seg5:7D85 / 7E4F, executed by seg3:4266 (sales first)
-            for (const AiAction& a : aiCardShopPlan(aiState(aiSteerless_), aiPlayer_, cardShopOffers(deck_), rng_)) {
-                if (a.kind == 1) {
-                    for (int k = 0; k < 8; ++k)
-                        if (deck_.typeOfSlot(hands_[size_t(aiPlayer_)][size_t(k)]) == a.value) { sellCard(k); break; }
-                } else buyCard(a.value);
+            const std::vector<AiAction> plan =
+                aiCardShopPlan(aiState(aiSteerless_), aiPlayer_, cardShopOffers(deck_), rng_);
+            // seg2:15AE opens the shop at every card field stop (no seg2:5C02 test).
+            if (computerShopWindow_) {
+                aiShop_ = ComputerShop{true, plan, 0};
+                aiTurn_ = true;     // the stop goes on after the shop
+                aiCarry_.swap(log); // reported with the rest of the stop
+                messages_.clear();
+                return false;
+            }
+            for (const AiAction& a : plan) {
+                if (shopIndex(a) < 0) break; // seg3:42CD / 42FD: the plan ends
+                applyShopAction(a);
                 collect();
             }
         } else if (townAt(field) >= 0) {

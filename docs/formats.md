@@ -2689,8 +2689,8 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   `Settings::pauseFactor()` and DS:16. *Recomp (user decision 2026-12-01):*
   "Computerzüge" (`Settings::computerTempo` 1 / 2 / 4) divides these waits, the ONFIELD
   hold included, as it divides the message waits (`ReplayTiming::tempo`); 1 keeps
-  rally.exe's timing. The windows follow round by round (card window, SELPLAYER and
-  ESTATES below; card shop and forced sale open).
+  rally.exe's timing. The windows follow round by round (card window, SELPLAYER, ESTATES
+  and the card shop below; the forced sale open).
 - **Card window** (round computer-card-window): state 3 (seg5:6F4F) sets state 8 and
   seg6:1532 posts WM_COMMAND 0x407 after the ONFIELD hold; the main window's 0x407
   (seg4:0930) opens the card window as for a human (seg2:0B08, seg3:0887(2)) and runs
@@ -2792,6 +2792,42 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   reached and the planned entry is dropped. *Open decision:* the extension's plans
   (ComputerExtraCards: Verkaufen in debt, Kredit; `AiTownPlan::extension`) have no
   original sequence and stay immediate without the dialog.
+- **Card shop for a computer** (round computer-card-shop): seg2:15AE calls seg3:4437 at
+  every card field stop without a seg2:5C02 test. After ShowWindow / UpdateWindow /
+  SetFocus (seg3:45A3–45CA) a computer (seg3:45D3 → 5C02) gets state 12 (seg3:45E4) and a
+  pump with seg2:1C37 until DS:94D6 = 0 (seg3:45EC–4602). State 12 (seg5:7016) plans the
+  sales seg5:7D85 and purchases seg5:7E4F (its random draws) into [bp−0x30], ends it with
+  0xFF (seg5:7065) and calls **seg3:4266(plan)**, entries {choice 0 Kaufen / 1 Verkaufen,
+  card type}. An empty plan: seg6:0EDE(1000) (seg3:42A1). Per entry: seg3:5813(choice)
+  rebuilds the list DS:A0F6 (Kaufen: the first deck position of every card type in table
+  order, seg3:584E–58F4; Verkaufen: the occupied hand slots, 58FA ff.) and must list
+  something (42C5–42D3); for Kaufen seg3:420D(type) must return non-zero (42F3–4301).
+  seg3:420D returns the index of the type in DS:A0F6, **or 0 when it is missing**
+  (4226–425A), so a purchase of the first offered card type ends the plan just as a
+  missing one does — rally.exe's computers never buy the first offer this way. Either
+  failure ends the whole plan (440B). With a mode open (DS:9C82 ≠ 0) and another choice
+  than DS:3FBC (set when a mode opens, seg3:473A / 4792): SendMessage VK_BACK (431F–432C,
+  back to the header without a sound, seg3:46D6), seg6:0F60(250), DS:9C9A = choice,
+  seg3:5231, VK_RETURN (434F–435C), 0F60(250); with that mode open nothing; without a
+  mode DS:9C9A = choice, seg3:5231, VK_RETURN, 0F60(250) (4378–43A0). The Return opens
+  the mode with Plopp02 and DS:A0EA = 0 (seg3:4712–472A / 476A–4782). Then seg3:517A
+  repaints the old card, DS:A0EA = seg3:420D(type), seg3:517A the new one and seg3:553C
+  the info line (43A8–43D8), 0F60(250) (43DD), VK_RETURN (43E8–43F5: buy or sell as a
+  human's Enter), seg6:0EDE(500) (43FA). The end: 0F60(400) (440E), DestroyWindow
+  (4423). No seg2:5C02 test in seg3:4266. *Rebuilt:* `Game::setComputerShopWindow`;
+  computerAdvance plans at the stop and leaves the plan pending (`Game::computerShop`);
+  the frame opens the shop as for a human, `GameWindow::updateComputerShop`
+  (src/game_window_computer_shop.cpp) runs `CardShopReplay` (src/shop_replay.{hpp,cpp},
+  no SDL) with the shop's DS:9C82 / 3FBC and `Game::computerShopIndex` (seg3:4266's checks
+  and seg3:420D's index, `Game::shopIndex`); `CardShopView::chooseHeader` /
+  `chooseCard` set DS:9C9A / DS:A0EA; the Return on the card calls
+  `Game::pressComputerShopAction`, the DestroyWindow `Game::closeComputerShop`. The
+  immediate path (`--play`, runComputerTurn) follows the same list checks now and stops
+  where seg3:4266 stops (rules revision 61; before, it bought the first offer and went
+  on). `tests/computer_shop_test.cpp` checks keys and waits against a model of the shop,
+  seg3:420D's index rule and the save state turn by turn against the immediate path.
+  *Recomp deviation:* when a human who took over chose another card before the Return,
+  the Return acts on that card and the planned entry is dropped.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is

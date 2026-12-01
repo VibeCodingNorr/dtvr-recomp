@@ -313,7 +313,7 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
-    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending; }
+    bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending; }
     // seg3:4161: a computer plays its card through the card window (round
     // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
     // (seg3:1128, the card of seg5:7CD2) set the focus on the chosen card's SBBUTTON, wait
@@ -350,6 +350,28 @@ public:
     bool pressComputerTownAction();   // applies actions[next] (also after a takeover)
     void skipComputerTownAction();    // the window could not press it: dropped, not applied
     void closeComputerTown();         // DestroyWindow: actions not reached are dropped
+    // seg2:15AE -> seg3:4437 -> state 12 (seg5:7016) -> seg3:4266: a computer's card shop
+    // plan (seg5:7D85 sales, seg5:7E4F purchases) played in the card shop (round
+    // computer-card-shop). With setComputerShopWindow computerAdvance plans at the stop
+    // (the purchases' random draws) and leaves the plan pending; the window replays
+    // seg3:4266 (shop_replay.hpp), calls pressComputerShopAction at each Return on a card
+    // and closeComputerShop at the DestroyWindow. computerShopIndex is seg3:4266's check
+    // and card index for the next entry (-1: the plan ends there), the same rule the
+    // immediate path follows.
+    void setComputerShopWindow(bool on) { computerShopWindow_ = on; }
+    struct ComputerShop {
+        bool pending = false;
+        std::vector<AiAction> actions; // {0 Kaufen / 1 Verkaufen, card type}
+        size_t next = 0;
+    };
+    const ComputerShop& computerShop() const { return aiShop_; }
+    int computerShopIndex() const;
+    // seg3:4266's check for an entry {choice 0 Kaufen / 1 Verkaufen, card type} of the
+    // current player: seg3:420D's index in seg3:5813(choice)'s list, -1 when the plan ends.
+    int shopIndex(const AiAction& a) const;
+    bool pressComputerShopAction();
+    void skipComputerShopAction();
+    void closeComputerShop();
     // seg2:5C5A: whether any slot is human. A game of computers runs until
     // requestDemoEnd (Escape / right click, seg1:0211 -> seg2:5CAD sets DS:16 = 1);
     // it ends at the next player change.
@@ -620,6 +642,7 @@ private:
     // State 1's card (or the spin) played and the turn's state machine started (game_ai.cpp).
     void computerPlayChoice(int slot, int target, std::vector<std::string>& log);
     bool applyTownAction(const AiAction& a); // one entry of seg5:8F01's plan (game_ai.cpp)
+    bool applyShopAction(const AiAction& a); // one entry of the card shop plan
 
     const Board& board_;
     const std::vector<Town>& towns_;
@@ -654,6 +677,9 @@ private:
     ComputerTown aiTown_;                   // the town plan the dialog replays (not saved)
     bool aiTownDone_ = false;               // the stop's town dialog has run: the stop goes on
     bool computerTownWindow_ = false;       // the game window replays a computer's town plan
+    ComputerShop aiShop_;                   // the card shop plan the shop replays (not saved)
+    bool aiShopDone_ = false;               // the stop's card shop has run: the stop goes on
+    bool computerShopWindow_ = false;       // the game window replays a computer's shop plan
     bool yellowPending_ = false;            // yellow field waits for a discard
     ObstacleQuestion question_;             // transient: not saved, asked again after loading
     bool obstacleConfirmed_ = false;

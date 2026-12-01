@@ -39,6 +39,13 @@ public:
     // view posts Backspace to itself, i.e. returns silently to the header.
     void afterSale(const Game& game);
     void draw(const Game& game);
+    // seg3:4266 (the computer's plan) reads and sets these without arrow keys:
+    bool modeOpen() const { return mode_ != 0; }                        // DS:9C82
+    int activeChoice() const { return mode_ == 1 ? 0 : mode_ == 2 ? 1 : 0xFF; } // DS:3FBC
+    // DS:9C9A = choice and seg3:5231 repaints the header (seg3:4347 / 4383).
+    void chooseHeader(int choice) { if (open_ && mode_ == 0 && choice >= 0 && choice <= 2) choice_ = choice; }
+    // DS:A0EA = index, seg3:517A repaints the old and new card, seg3:553C the info line.
+    void chooseCard(int index) { if (open_ && mode_ != 0) selected_ = index; }
 
 private:
     struct Item { int type; int value; }; // offer: deck position; hand: slot
