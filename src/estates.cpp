@@ -9,7 +9,7 @@
 
 namespace dtvr {
 
-std::vector<EstateRow> estateRows(const Game& game, int town, EstatesTab tab) {
+std::vector<EstateRow> estateRows(const TableState& game, int town, EstatesTab tab) {
     std::vector<EstateRow> rows;
     const Economy& economy = game.economy();
     if (town < 0 || size_t(town) >= game.towns().size()) return rows;
@@ -90,7 +90,7 @@ std::string estateCategoryIcon(int category, bool marked) {
     return std::string(1, kLetters[category]) + (marked ? "M" : "N");
 }
 
-std::vector<EstateRow> statisticsRows(const Game& game, int player, int category, int sort, bool withRented) {
+std::vector<EstateRow> statisticsRows(const TableState& game, int player, int category, int sort, bool withRented) {
     std::vector<EstateRow> rows;
     const Economy& economy = game.economy();
     for (int town = 0; town < int(game.towns().size()); ++town) {

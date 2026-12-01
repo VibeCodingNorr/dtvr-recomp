@@ -28,7 +28,7 @@ std::string CardShopView::text(int id) const {
     return it == texts_.end() ? std::string() : it->second;
 }
 
-void CardShopView::open(const Game& game) {
+void CardShopView::open(const TableState& game) {
     if (frames_.empty()) { // %s\%c\bcards.sbs (DS:3261) and the strips of ls.sbs
         Surface palette = loadBmp(findCaseInsensitive(root_, fs::path("butt") / "ziel.bmp"));
         const SDL_Palette* pal = palette && palette->format->palette ? palette->format->palette : nullptr;
@@ -46,7 +46,7 @@ SDL_Rect CardShopView::box() const {
     return SDL_Rect{(layout_.width - kWidth) / 2, (layout_.height - kHeight) / 2, kWidth, kHeight};
 }
 
-std::vector<CardShopView::Item> CardShopView::items(const Game& game) const {
+std::vector<CardShopView::Item> CardShopView::items(const TableState& game) const {
     std::vector<Item> list;
     // seg3:5813(choice): the header previews its choice (seg3:4A79 / 4AEF): Kaufen
     // the offers, Verkaufen the hand, Beenden nothing (seg3:5997).
@@ -54,16 +54,16 @@ std::vector<CardShopView::Item> CardShopView::items(const Game& game) const {
     if (mode_ == 2 || (mode_ == 0 && choice_ == 1)) { // seg3:5813(1): the own hand slots
         const int p = game.currentPlayer();
         for (int s = 0; s < 8; ++s) {
-            const int type = game.deck().typeOfSlot(game.hand(p)[size_t(s)]);
+            const int type = game.cardTypeOfSlot(game.hand(p)[size_t(s)]);
             if (type >= 0) list.push_back({type, s});
         }
     } else { // seg3:5813(0): the first deck position of every card type
-        for (const CardOffer& o : cardShopOffers(game.deck())) list.push_back({o.type, o.position});
+        for (const CardOffer& o : game.shopOffers()) list.push_back({o.type, o.position});
     }
     return list;
 }
 
-CardShopView::Action CardShopView::enter(const Game& game) {
+CardShopView::Action CardShopView::enter(const TableState& game) {
     Action a;
     if (mode_ == 0) { // seg3:4701
         a.sound = 2;
@@ -82,13 +82,13 @@ CardShopView::Action CardShopView::enter(const Game& game) {
     return a;
 }
 
-bool CardShopView::afterSale(const Game& game) {
+bool CardShopView::afterSale(const TableState& game) {
     const int count = int(items(game).size());
     if (selected_ >= count) selected_ = count - 1;   // seg3:49EB
     return game.handCount(game.currentPlayer()) == 0; // seg3:4A1B: Backspace (seg3:46D6)
 }
 
-CardShopView::Action CardShopView::handle(const SDL_Event& event, const Game& game) {
+CardShopView::Action CardShopView::handle(const SDL_Event& event, const TableState& game) {
     Action a;
     if (!open_) return a;
     const auto list = items(game);
@@ -146,7 +146,7 @@ CardShopView::Action CardShopView::handle(const SDL_Event& event, const Game& ga
     }
 }
 
-void CardShopView::draw(const Game& game) {
+void CardShopView::draw(const TableState& game) {
     if (!open_) return;
     const SDL_Rect b = box();
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);

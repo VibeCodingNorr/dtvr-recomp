@@ -10,6 +10,7 @@
 #include "events.hpp"
 #include "obstacles.hpp"
 #include "rules.hpp"
+#include "table_state.hpp"
 
 #include <array>
 #include <climits>
@@ -73,14 +74,14 @@ struct FilmCue { int film = 0; int loops = 1; const char* sound = ""; };
 
 struct SDL_PointLike { int x = -1, y = -1; }; // a map cell, without SDL
 
-class Game {
+class Game : public TableState {
     friend class SaveCodec; // src/save.cpp reads and restores the complete state
     friend class SnapshotCodec; // src/snapshot.cpp: the host's exact copy of every phase
 public:
     // Balance (round 144): the year balance's show is running inside the player change;
     // Statement (round R1): the monthly statement STAT is open. Neither is saved (rally.exe's
     // windows are modal), so the save format keeps 0..Risiko.
-    enum class Phase { Roll, Move, Arrived, GameOver, Risiko, Balance, Statement };
+    using Phase = GamePhase; // Roll, Move, Arrived, GameOver, Risiko, Balance, Statement
 
     // `map` and `props` are optional; without them border barriers and the sea
     // route test of the robbers are not applied. A single human gets a computer
@@ -491,6 +492,8 @@ public:
     // Sell an own entry of the town the player stopped in (seg1:832A, full value).
     bool sellProperty(int entry);
     const Hand& hand(int player) const { return hands_[size_t(player)]; }
+    int cardTypeOfSlot(int deckSlot) const { return deck_.typeOfSlot(deckSlot); }
+    std::vector<CardOffer> shopOffers() const { return cardShopOffers(deck_); }
     const Deck& deck() const { return deck_; }
     std::string cardName(int deckSlot) const;
     // Town dialog subset: buy a free entry of the town the player stopped in

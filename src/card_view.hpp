@@ -23,7 +23,7 @@ public:
     // `mask` is DS:18 of seg3:0887(mask): a card is enabled when (category & mask) ==
     // category (seg3:0701, otherwise message 0x7ED(1) to its SBBUTTON); a negative
     // mask enables every card (the discard choice of seg3:1057).
-    bool open(const Game& game, int mask);
+    bool open(const TableState& game, int mask);
     void close() { buttons_.clear(); types_.clear(); }
     bool isOpen() const { return !buttons_.buttons().empty(); }
     // SBBUTTON input (seg1:0E78); the id of an activated button is the hand slot.

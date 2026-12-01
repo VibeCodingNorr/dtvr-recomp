@@ -119,7 +119,7 @@ bool OverviewView::handle(const SDL_Event& event) {
     return false;
 }
 
-void OverviewView::draw(const Game& game, SDL_Point drago) {
+void OverviewView::draw(const TableState& game, SDL_Point drago) {
     if (!open_) return;
     if (!map_) { // seg1:A263: "%s\%d\map.bmp" in the butt directory
         const fs::path path = findCaseInsensitive(root_, fs::path("butt") / std::to_string(layout_.artDir) / "map.bmp");
@@ -157,10 +157,10 @@ void OverviewView::draw(const Game& game, SDL_Point drago) {
         SDL_RenderSetClipRect(renderer_, &client);
         SDL_RenderCopy(renderer_, layer_.get(), &source, &destination);
     }
-    mouse_.draw(game.moveComplete() || game.phase() == Game::Phase::Arrived); // M1: DS:9D40 = DS:A778 (seg4:1305)
+    mouse_.draw(game.moveComplete() || game.phase() == GamePhase::Arrived); // M1: DS:9D40 = DS:A778 (seg4:1305)
 }
 
-void OverviewView::compose(const Game& game, SDL_Point drago) {
+void OverviewView::compose(const TableState& game, SDL_Point drago) {
     LayerTarget target(renderer_, layer_.get());
     // Source bitmap of the map window (DS:8C4E..8C54); compose all marks before zoom.
     // map.bmp is drawn at (0, 0) (seg1:A263 ff.); in the widescreen extension the

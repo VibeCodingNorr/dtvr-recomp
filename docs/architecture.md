@@ -318,6 +318,30 @@ including random kinds and arguments) leaving hash and revision unchanged. Multi
 saves (delivery step 4) can store this snapshot with the log; their file format is not
 defined yet.
 
+### Stand A5 (2026-12-01): what a viewer may know
+
+`TableState` (`src/table_state.hpp`, no SDL) is what the views read of a game: the panel
+(`playerInfo`, `formatNotice`), the card window and its play path, the card shop, the
+town dialog's and statistics' rows, STAT, the year balance's board, the overview map and
+the message window. They take a `const TableState&`; the host's `Game` is one (its
+accessors, plus `cardTypeOfSlot` and `shopOffers` in place of the deck), so the local game
+window passes its Game as before and nothing changes locally.
+
+`PublicState` (`src/public_state.hpp`, no SDL) is the other: built by the host for a viewer
+slot (-1 a spectator). It has no random generator, no deck order but the card shop's
+offer, no event countdown, Dr. Drago's countdown reads 0, no computer plans; the viewer's
+own hand with its card types, every other hand only as its count (user decision
+2026-12-01: hands hidden, played cards and card films public as in hotseat). The obstacle
+question (seg2:24A6, text 600 with the card picture) is in the acting player's state only,
+and `noticesFor` filters the messages per recipient the same way (the Yes / No question
+for the acting player, every other message for all). `tests/public_state_test.cpp`
+compares, during a played game and for every viewer, the views' results (STAT, the town
+and statistics rows, the panel, the card window's choices) from a PublicState with those
+from the Game, checks the hidden hands and countdowns, and that another generator state
+gives the same PublicState. The views that still read the Game directly (the game screen,
+the window's dialogs) and the encoding of a PublicState for the wire belong to the remote
+play and protocol rounds (B1, B4).
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

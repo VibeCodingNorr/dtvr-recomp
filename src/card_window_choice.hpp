@@ -5,7 +5,7 @@
 
 namespace dtvr {
 
-class Game;
+class TableState;
 
 // What a click on an enabled card in the card window leads to (no SDL). The card
 // window procedure sends every enabled card through the same dispatcher, whatever
@@ -27,6 +27,6 @@ struct CardWindowChoice {
     std::vector<int> candidates; // ChooseTarget: the players SELPLAYER offers
 };
 
-CardWindowChoice cardWindowChoice(const Game& game, int slot);
+CardWindowChoice cardWindowChoice(const TableState& game, int slot);
 
 } // namespace dtvr

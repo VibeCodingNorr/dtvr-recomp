@@ -32,7 +32,7 @@ struct PlayerInfo {
 
 // wsprintf of the language texts (seg6:51EA callers): %Fs / %s / %d take the next
 // argument (driver name, amount formatted as formatMoney, or text).
-std::string formatNotice(const std::string& pattern, const Notice& notice, const Game& game);
+std::string formatNotice(const std::string& pattern, const Notice& notice, const TableState& game);
 
 // The field whose distance PLINFO's slot 3 shows (round panel-distance): seg5:6AB2 reads
 // DS:22[+0x3E], and +0x3E is the last field the vehicle stood on — written when the
@@ -62,7 +62,7 @@ private:
 // nothing else writes it, so a player change keeps it. `player` < 0: the current player
 // (DS:94E2; a message of the player change shows its candidate, Notice::candidate).
 // `distanceField` >= 0: the field of slot 3 (PanelDistance), else the player's field.
-PlayerInfo playerInfo(const Game& game, const Board& board, const std::vector<Town>& towns,
+PlayerInfo playerInfo(const TableState& game, const Board& board, const std::vector<Town>& towns,
                       const std::map<int, std::string>& texts, int labelField, int player = -1,
                       int distanceField = -1);
 

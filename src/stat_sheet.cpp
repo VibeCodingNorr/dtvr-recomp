@@ -3,7 +3,7 @@
 
 namespace dtvr {
 
-StatSheet statSheet(const Game& game) {
+StatSheet statSheet(const TableState& game) {
     StatSheet sheet;
     sheet.monthText = 301 + int(unsigned(game.calendar().month) % 12);
     // seg1:972F calls seg1:8EE1 first: DS:957A..9581 = 0xFF, then the slots in play by
