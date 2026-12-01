@@ -42,6 +42,8 @@ void GameWindow::updateFrame(int frame) {
     music_.tick();
     for (const auto& cue : play_.game().takeMusic()) if (!screen_.title()) music_.interrupt(cue);
     screen_.tickPresentation(SDL_GetTicks(), recompMenu_.isOpen());
+    replayClock_.setPaused(recompMenu_.isOpen(), SDL_GetTicks()); // the replay waits stand still
+    replayClock_.update(SDL_GetTicks());
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
         && play_.game().finishSpin())
@@ -234,15 +236,19 @@ void GameWindow::updateFrame(int frame) {
     } else {
         messageShown_ = 0;
     }
-    // seg1:4E39: the forced sale of a human whose cash is negative after the stop.
+    // seg1:4E39: the forced sale of a driver whose cash is negative after the stop; a
+    // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
-        && stopSequencesDone(stopSequences()) && !play_.game().isComputer(play_.game().currentPlayer()))
+        && stopSequencesDone(stopSequences())
+        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending))
         estates.openForcedSale(play_.game().currentPlayer());
-    // The card shop of a human player's stop on a card field (seg2:15AE -> seg3:4437).
+    updateComputerSale(); // a computer's forced sale (seg1:50D1): game_window_computer_sale.cpp
+    // The card shop of a stop on a card field (seg2:15AE -> seg3:4437); a computer's opens
+    // once its plan is pending (Game::computerShop) and closes by the plan's replay.
     {
         const Game& g = play_.game();
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
-                             && !g.isComputer(g.currentPlayer());
+                             && (!g.isComputer(g.currentPlayer()) || g.computerShop().pending);
         if (!shopDue && !options_.cardShop) screen_.cardShop().close();
         else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
                  && shopSerial_ != g.turnSerial()) {
@@ -250,6 +256,7 @@ void GameWindow::updateFrame(int frame) {
             screen_.cardShop().open(g);
         }
     }
+    updateComputerShop(); // a computer's card shop plan (seg3:4266): game_window_computer_shop.cpp
     screen_.intro().update(SDL_GetTicks());
     finishIntro();
     // The finish sequence (seg2:131D / 11DF -> seg7:2628) when the car has arrived.
@@ -337,7 +344,7 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && SDL_GetTicks() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
+        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
         menu_.close();
     modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
@@ -381,7 +388,7 @@ void GameWindow::updateFrame(int frame) {
         openMenu("ONFIELD");
         computerMenuTurn_ = play_.game().turnSerial();
         computerMenuFrame_ = frame;
-        computerMenuAt_ = SDL_GetTicks();
+        computerMenuAt_ = replayNow();
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move

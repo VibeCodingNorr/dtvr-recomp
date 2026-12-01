@@ -211,7 +211,8 @@ int main() {
         CHECK(key(view, single, SDLK_RETURN).sound == 2);           // sell mode
         const auto sale = key(view, single, SDLK_RETURN);
         CHECK(sale.kind == Kind::Sell && single.sellCard(sale.value) && single.handCount(0) == 0);
-        view.afterSale(single);
+        CHECK(view.afterSale(single));                               // the hand is empty: VK_BACK posted
+        CHECK(idle(key(view, single, SDLK_BACKSPACE)));              // the posted key: silently to the header
         CHECK(idle(key(view, single, SDLK_RETURN)));                 // header: Verkaufen is disabled now
         CHECK(key(view, single, SDLK_ESCAPE).kind == Kind::Close);   // from the header Escape closes
     }

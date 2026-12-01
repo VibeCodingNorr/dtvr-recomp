@@ -6,7 +6,7 @@
 //   game_window_frame.cpp    what happens every frame (notices, films, scenes, automatics)
 //   game_window_input.cpp    input of overlays, menus, scenes, map and keys
 //   game_window_dialogs.cpp  input of the game's dialogs (cards, towns, flight, Risiko ...)
-//   game_window_computer*.cpp a computer driving the windows (card press, town dialog)
+//   game_window_computer*.cpp a computer driving the windows (card press, town dialog, card shop, forced sale)
 #pragma once
 
 #include "busy_cursor.hpp"
@@ -17,10 +17,13 @@
 #include "logo_view.hpp"
 #include "music_player.hpp"
 #include "osk_view.hpp"
+#include "presentation_clock.hpp"
 #include "recomp_menu_view.hpp"
 #include "scripted_input.hpp"
 #include "settings.hpp"
 #include "stop_order.hpp"
+#include "sale_replay.hpp"
+#include "shop_replay.hpp"
 #include "town_replay.hpp"
 
 #include <array>
@@ -29,6 +32,15 @@
 #include <vector>
 
 namespace dtvr {
+
+// A key a computer's executor sends with SendMessage (the replays feed the views with it).
+inline SDL_Event keyDownEvent(SDL_Keycode key, SDL_Scancode scancode) {
+    SDL_Event e{};
+    e.type = SDL_KEYDOWN;
+    e.key.keysym.sym = key;
+    e.key.keysym.scancode = scancode;
+    return e;
+}
 
 // The resources runGameWindow owns; GameWindow keeps references to them.
 struct GameWindowResources {
@@ -92,6 +104,12 @@ private:
     // game_window_frame.cpp
     void updateFrame(int frame);
     ReplayTiming replayTiming() const; // computer_replay.hpp: pause factor, DS:16
+    // Recomp: the clock of the computer's replay waits (ONFIELD hold, card press, SELPLAYER,
+    // town dialog, card shop, forced sale). Real time at rate 1, but it stands still while
+    // the recomp Escape menu is open (rally.exe has no such menu), so no wait fires at once
+    // when it closes. Not the presentation clock: the animation tempo must not scale these.
+    PresentationClock replayClock_;
+    Uint32 replayNow() const { return replayClock_.now(); }
     bool gameWindowOpen(); // a window of rally.exe other than its menus (part of modal_)
     // The INTRO window has gone (its own end or a skip): the title follows at once.
     void finishIntro();
@@ -126,6 +144,21 @@ private:
     void performTownOp(const TownReplayOp& op);
     TownDialogReplay townReplay_;
     int townReplayTurn_ = -1; // the turn serial of the running replay
+    // game_window_computer_shop.cpp: a computer's card shop plan in the card shop (seg3:4266)
+    void updateComputerShop();
+    void performShopOp(const CardShopOp& op);
+    CardShopReplay shopReplay_;
+    int shopReplayTurn_ = -1; // the turn serial of the running replay
+    // game_window_computer_sale.cpp: a computer's forced sale in the statistics (seg1:50D1)
+    void updateComputerSale();
+    void performSaleOp(const ForcedSaleOp& op);
+    ForcedSaleReplay saleReplay_;
+    int saleReplayTurn_ = -1; // the turn serial of the running replay
+    // A forced sale's result: sounds, the list, report; true when it lifted the lock
+    // (seg1:5896 then waits seg6:0F60(0x2EE) inside the window procedure).
+    bool forcedSellDone(bool sold);
+    bool handleCardShop(const SDL_Event& event);
+    void cardShopDone(bool sale, bool done); // a purchase / sale: sounds, the list, report
     bool handleEstates(const SDL_Event& event);
     void estatesRowDone(bool done); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)

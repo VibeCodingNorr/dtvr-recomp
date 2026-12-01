@@ -2689,8 +2689,11 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   `Settings::pauseFactor()` and DS:16. *Recomp (user decision 2026-12-01):*
   "Computerzüge" (`Settings::computerTempo` 1 / 2 / 4) divides these waits, the ONFIELD
   hold included, as it divides the message waits (`ReplayTiming::tempo`); 1 keeps
-  rally.exe's timing. The windows follow round by round (card window, SELPLAYER and
-  ESTATES below; card shop and forced sale open).
+  rally.exe's timing. *Recomp:* the window measures these waits on its own clock
+  (`GameWindow::replayClock_`, a `PresentationClock` at rate 1, not scaled by the animation
+  tempo) that stands still while the recomp Escape menu is open, so no wait fires at once
+  when the menu closes (rally.exe has no such menu). The windows follow round by round (card window, SELPLAYER, ESTATES,
+  the card shop and the forced sale below).
 - **Card window** (round computer-card-window): state 3 (seg5:6F4F) sets state 8 and
   seg6:1532 posts WM_COMMAND 0x407 after the ONFIELD hold; the main window's 0x407
   (seg4:0930) opens the card window as for a human (seg2:0B08, seg3:0887(2)) and runs
@@ -2792,6 +2795,83 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   reached and the planned entry is dropped. *Open decision:* the extension's plans
   (ComputerExtraCards: Verkaufen in debt, Kredit; `AiTownPlan::extension`) have no
   original sequence and stay immediate without the dialog.
+- **Card shop for a computer** (round computer-card-shop): seg2:15AE calls seg3:4437 at
+  every card field stop without a seg2:5C02 test. After ShowWindow / UpdateWindow /
+  SetFocus (seg3:45A3–45CA) a computer (seg3:45D3 → 5C02) gets state 12 (seg3:45E4) and a
+  pump with seg2:1C37 until DS:94D6 = 0 (seg3:45EC–4602). State 12 (seg5:7016) plans the
+  sales seg5:7D85 and purchases seg5:7E4F (its random draws) into [bp−0x30], ends it with
+  0xFF (seg5:7065) and calls **seg3:4266(plan)**, entries {choice 0 Kaufen / 1 Verkaufen,
+  card type}. An empty plan: seg6:0EDE(1000) (seg3:42A1). Per entry: seg3:5813(choice)
+  rebuilds the list DS:A0F6 (Kaufen: the first deck position of every card type in table
+  order, seg3:584E–58F4; Verkaufen: the occupied hand slots, 58FA ff.) and must list
+  something (42C5–42D3); for Kaufen seg3:420D(type) must return non-zero (42F3–4301).
+  seg3:420D returns the index of the type in DS:A0F6, **or 0 when it is missing**
+  (4226–425A), so a purchase of the first offered card type ends the plan just as a
+  missing one does — rally.exe's computers never buy the first offer this way. Either
+  failure ends the whole plan (440B). With a mode open (DS:9C82 ≠ 0) and another choice
+  than DS:3FBC (set when a mode opens, seg3:473A / 4792): SendMessage VK_BACK (431F–432C,
+  back to the header without a sound, seg3:46D6), seg6:0F60(250), DS:9C9A = choice,
+  seg3:5231, VK_RETURN (434F–435C), 0F60(250); with that mode open nothing; without a
+  mode DS:9C9A = choice, seg3:5231, VK_RETURN, 0F60(250) (4378–43A0). The Return opens
+  the mode with Plopp02 and DS:A0EA = 0 (seg3:4712–472A / 476A–4782). Then seg3:517A
+  repaints the old card, DS:A0EA = seg3:420D(type), seg3:517A the new one and seg3:553C
+  the info line (43A8–43D8), 0F60(250) (43DD), VK_RETURN (43E8–43F5: buy or sell as a
+  human's Enter), seg6:0EDE(500) (43FA). The end: 0F60(400) (440E), DestroyWindow
+  (4423). No seg2:5C02 test in seg3:4266. *Rebuilt:* `Game::setComputerShopWindow`;
+  computerAdvance plans at the stop and leaves the plan pending (`Game::computerShop`);
+  the frame opens the shop as for a human, `GameWindow::updateComputerShop`
+  (src/game_window_computer_shop.cpp) runs `CardShopReplay` (src/shop_replay.{hpp,cpp},
+  no SDL) with the shop's DS:9C82 / 3FBC and `Game::computerShopIndex` (seg3:4266's checks
+  and seg3:420D's index, `Game::shopIndex`); `CardShopView::chooseHeader` /
+  `chooseCard` set DS:9C9A / DS:A0EA; the Return on the card calls
+  `Game::pressComputerShopAction`, the DestroyWindow `Game::closeComputerShop`. The
+  immediate path (`--play`, runComputerTurn) follows the same list checks now and stops
+  where seg3:4266 stops (rules revision 61; before, it bought the first offer and went
+  on). `tests/computer_shop_test.cpp` checks keys and waits against a model of the shop,
+  seg3:420D's index rule and the save state turn by turn against the immediate path.
+  A sale that empties the hand makes the shop **post** WM_KEYDOWN VK_BACK to itself
+  (seg3:4A1B–4A35); seg1:00D2 drops it on a computer's turn, so the Verkaufen mode stays
+  open and the next purchase leaves it with the executor's VK_BACK. The rebuild now queues
+  that Backspace as an event (computerTurnFilter drops it likewise; a human's shop returns
+  to the header as before). *Recomp deviation:* when a human who took over chose another
+  card before the Return, the Return acts on that card and the planned entry is dropped.
+- **Forced sale of a computer** (round computer-forced-sale): seg1:4E39 → seg1:4EA8(0)
+  has no seg2:5C02 test; after ShowWindow / SetFocus (seg1:5041–5071) a computer
+  (seg1:507A → 5C02) gets state 14 (seg1:508B) and a pump with seg2:1C37 until DS:44 = 0
+  (seg1:5093–50A9). State 14 (seg5:70B5) sets state 15, lists seg5:962A ({town, entry}
+  words, 8 bytes per entry, 0xFFFF-terminated) and calls **seg1:50D1(list)**: an empty
+  list seg6:0EDE(1000) (510D), then the end. Otherwise seg6:0EDE(1000) (511B) and a fixed
+  opening, each key by SendMessage WM_KEYDOWN to DS:44: VK_RIGHT 0x27, 0F60(400), VK_RIGHT,
+  0F60(400), VK_RETURN, 0F60(900), VK_RETURN, 0F60(800), **VK_LEFT 0x25** (not VK_UP),
+  0F60(400), VK_LEFT, 0F60(400), VK_RETURN, 0F60(1200) (5123–51E6). In the window
+  procedure (key switch seg1:5BE5: 0x25 → 58EF, 0x27 → 591B, 0x0D → 5406 → 5545 / 55DB →
+  5676) this means: with DS:3FC2 & 0xF = 0 (the forced 0x10) Right moves the header
+  focus DS:3FB6 0 → 1 → 2 (seg1:591B, wrap after 3); Return on item 2 steps the sort
+  DS:8C4A by (x + 1) % 3 with Plopp02, scroll 0 and the list rebuilt (seg1:5702–5740),
+  1 (seg1:4F63) → 2 → 0, so the list ends sorted by value; Left moves the focus back to 0
+  (seg1:58EF); Return on item 0 enters the sale mode 0x12 with DS:3FBE = DS:8C4C when the
+  list is not empty, Plopp02 either way (seg1:5687–56B1). Per entry: the row with that
+  {town, entry} in DS:3FC8 (4 bytes per row) among DS:3FC4 rows (520F–525B; none → the
+  end); while DS:3FBE ≠ the row and DS:3FC4 + 5 > steps: VK_DOWN when the row is greater,
+  else VK_UP (528B–52B7), 0F60(350) each (52BC); too many steps → the end (52CA–52D7);
+  0F60(600) (52DA), VK_RETURN (52E5: the sale, seg1:57A4), 0F60(700) (52F7). The end:
+  seg6:0EDE(500) (530B), DestroyWindow when DS:44 ≠ 0 (5313–5320). When a sale lifts the
+  lock, the window procedure itself waits seg6:0F60(0x2EE) and **posts** WM_KEYDOWN
+  VK_BACK twice (seg1:5896–58BB); on a computer's turn seg1:00D2 drops both (0x100), so the
+  executor's own DestroyWindow closes the window. *Rebuilt:* `Game::setComputerSaleWindow`;
+  computerAdvance leaves seg5:962A's list pending after the stop (`Game::computerSale`,
+  `forcedSale()` set); the frame opens the forced sale as for a human,
+  `GameWindow::updateComputerSale` (src/game_window_computer_sale.cpp) runs
+  `ForcedSaleReplay` (src/sale_replay.{hpp,cpp}, no SDL) with DS:3FBE, DS:3FC4 and the
+  entry's row of the current rows; the keys go to the view behind computerTurnFilter, the
+  Return on the planned row calls `Game::pressComputerSaleAction`, the lock's inner wait is
+  added to the executor's (`ForcedSaleReplay::addWait`), the two posted Backspace events
+  pass computerTurnFilter and are dropped as rally.exe drops them, and the DestroyWindow
+  calls `Game::closeComputerSale`, after which the turn ends. `tests/computer_sale_test.cpp`
+  checks the opening, waits and row walk against a model of the window and the save state
+  turn by turn against the immediate path. *Recomp deviation:* when a human who took
+  over moved the selection, the Return sells the row reached and the planned entry is
+  dropped.
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is
@@ -5075,7 +5155,10 @@ a recomp element and now reads the pad itself:
 - **Call** 1036 / 1042 → seg1:4DE5: when the current player stands on a field
   (+0x3C ≠ 0xFF), seg1:4EA8(1) opens the ESTATES window in its statistics
   variant (bit 0x10 in DS:3FC2), then seg5:607B(−1). Start: category DS:8C48 = 0,
-  DS:8C4A = argument + 1, scroll 0, list seg1:4504.
+  DS:8C4A = argument + 1 (seg1:4F5F–4F63), scroll 0, list seg1:4504: the menu's
+  statistics (argument 1, seg1:4E10) start sorted by town, the forced sale (argument 0,
+  seg1:4E95) by yield. *Round computer-forced-sale:* the rebuild started both with sort 0
+  (by value); `EstatesView::openStatistics` / `openForcedSale` now start with 2 / 1.
 - **List** seg1:4504(category, player, with rented): all towns × ten entries with
   a name, owner = player, landlord free unless the third argument is set, and,
   for a category ≠ 0, entry +0x1E = category. *Round 107:* the sort at seg1:4735
@@ -5122,7 +5205,7 @@ a recomp element and now reads the pad itself:
   seg1:4E39 checks the driver's cash < 0.0 (DS:8696 = 0.0) and seg1:4302 > 0 — the
   sum of the values of his own entries that are not rented out and not of category
   3 (entry +0x1E). Then seg1:4EA8(0) opens the statistics with DS:3FC2 =
-  (0 << 5) + 0x10 (the menu's statistics, argument 1, are 0x30), sort 0, without
+  (0 << 5) + 0x10 (the menu's statistics, argument 1, are 0x30), sort 1, without
   rented entries (seg1:4504's third argument), and DS:3FB8 = 3 while the cash is
   negative and something is sellable (seg1:4FEB ff.). Header item 0 then reads 360
   Verkaufen; Enter on it switches to the sale mode 0x12 when the list is not

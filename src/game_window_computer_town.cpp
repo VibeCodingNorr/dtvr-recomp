@@ -4,17 +4,6 @@
 #include "game_window.hpp"
 
 namespace dtvr {
-namespace {
-
-SDL_Event keyEvent(SDL_Keycode key, SDL_Scancode scancode) {
-    SDL_Event e{};
-    e.type = SDL_KEYDOWN;
-    e.key.keysym.sym = key;
-    e.key.keysym.scancode = scancode;
-    return e;
-}
-
-} // namespace
 
 // seg1:4BDD opens ESTATES for the computer as for a human (the frame's town block opens
 // it once the stop's plan is pending); for a computer it sets state 13 and pumps until
@@ -34,7 +23,7 @@ void GameWindow::updateComputerTown() {
         std::vector<TownDialogReplay::Entry> entries;
         for (const AiAction& a : plan.actions) entries.push_back({a.kind, a.value});
         townReplayTurn_ = g.turnSerial();
-        townReplay_.start(std::move(entries), replayTiming(), SDL_GetTicks());
+        townReplay_.start(std::move(entries), replayTiming(), replayNow());
         return;
     }
     if (townReplayTurn_ != g.turnSerial() || !estates.isOpen() || estates.statistics()) {
@@ -52,7 +41,7 @@ void GameWindow::updateComputerTown() {
     d.row = estates.selected() < 0 ? 0xFF : estates.selected();
     d.cardModeSet = g.propertyMode() != 0xFF;
     d.cardWindowOpen = cards_.isOpen();
-    performTownOp(townReplay_.poll(SDL_GetTicks(), d));
+    performTownOp(townReplay_.poll(replayNow(), d));
 }
 
 void GameWindow::performTownOp(const TownReplayOp& op) {
@@ -61,15 +50,15 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
     using Op = TownReplayOp;
     switch (op.kind) {
     case Op::None: break;
-    case Op::Back: handleEstates(keyEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE)); break; // Plopp02
+    case Op::Back: handleEstates(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE)); break; // Plopp02
     case Op::Header: // DS:3FB6, seg1:7272, then VK_RETURN: a tab (Plopp02) or Karte's card window
         estates.focusHeader(op.value);
-        handleEstates(keyEvent(SDLK_RETURN, SDL_SCANCODE_RETURN));
+        handleEstates(keyDownEvent(SDLK_RETURN, SDL_SCANCODE_RETURN));
         break;
-    case Op::Down: handleEstates(keyEvent(SDLK_DOWN, SDL_SCANCODE_DOWN)); break;
-    case Op::Up: handleEstates(keyEvent(SDLK_UP, SDL_SCANCODE_UP)); break;
+    case Op::Down: handleEstates(keyDownEvent(SDLK_DOWN, SDL_SCANCODE_DOWN)); break;
+    case Op::Up: handleEstates(keyDownEvent(SDLK_UP, SDL_SCANCODE_UP)); break;
     case Op::RowReturn: { // seg1:5583: the purchase of the selected row, as a human's Enter
-        const auto action = estates.handle(keyEvent(SDLK_RETURN, SDL_SCANCODE_RETURN), screen_.estateRows());
+        const auto action = estates.handle(keyDownEvent(SDLK_RETURN, SDL_SCANCODE_RETURN), screen_.estateRows());
         if (action.kind != EstatesView::Action::Kind::Row) {
             g.skipComputerTownAction();
             break;
