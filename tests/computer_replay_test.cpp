@@ -61,6 +61,24 @@ int main() {
     clock.update(30420);
     CHECK(waiting.take(clock.now()) == 1);
 
+    // A message during an executor (seg1:49D4 / seg3:4266 / seg1:50D1) holds the clock: the
+    // executor's next wait starts after it has closed (modal inside the SendMessage).
+    CHECK(replayClockStands(true, false, false) && replayClockStands(false, true, true));
+    CHECK(!replayClockStands(false, true, false) && !replayClockStands(false, false, true));
+    {
+        PresentationClock c;
+        c.update(0);
+        ReplayCursor step;
+        step.start({{passWait(500), 1}}, t, c.now()); // 300 ms after the key
+        c.setPaused(replayClockStands(false, true, true), 0); // its message opens at once
+        c.update(4000);
+        c.setPaused(replayClockStands(false, false, true), 4000); // closed after 4 s
+        c.update(4299);
+        CHECK(step.take(c.now()) == -1);
+        c.update(4300);
+        CHECK(step.take(c.now()) == 1);
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::puts("computer-replay-test: OK");
     return failures ? 1 : 0;

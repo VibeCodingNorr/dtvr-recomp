@@ -2686,6 +2686,13 @@ professor, club), all rebuilt (`Notice::picture`, `cardPicture`).
   random(2) (seg2:090A), Schlafen clears bit 2 and shows 1010 + random(2)
   (seg2:09A8). Opening the card window (seg4:0930) with blocked cards shows
   1020 + random(2) (seg2:0B08). A full hand shows text 403 (no random number).
+  *Round computer-escape-probe:* seg2:0B08 is called only from seg4:0934 (the turn
+  menu's Karte einsetzen); it is the only test of the bit (player +0x40 & 8, seg2:0B29).
+  The town dialog's Karte opens the card window directly (seg1:54C1 → seg3:0887(1), for a
+  human then seg3:10D7(0)) and the card dispatch seg3:0E11 does not test it either, so a
+  blocked player still plays his property cards in a town, without text 1020 and its
+  random draw. The rebuild asked `openCardWindow` there too (`openEstateCards`,
+  `Game::playCard` in a town); now only before the spin (rules revision 62).
 - **Investments**: the offer window (procedure from seg8:7098) draws its text on
   creation, 5321 + random(2) (professor) or 5401 + random(2) (football club),
   i.e. only when the offer appears (cash > 10,000). Results: professor 5341 win
@@ -2922,10 +2929,18 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   announcement, forced sale, player change). `tests/computer_town_test.cpp` checks the
   keys and waits against a model of the dialog and compares the save state turn by turn
   with the immediate path. Messages of the replay wait (the modal message loop runs
-  inside SendMessage); the Escape menu holds it. *Recomp deviations (not traced further):*
-  when no card window opens (cards blocked: text 1020 instead) or the card does not
-  play, rally.exe would wait at seg1:4ADC for DS:3FC6; the rebuild drops that entry and
-  goes on. When a human who took over moved the selection, the Return acts on the row
+  inside SendMessage); the Escape menu holds it. *Round computer-escape-probe:* no key
+  of the three executors shows a message in rally.exe: the row's Return (seg1:5545–5676),
+  the purchase seg1:7DC5, the forced sale seg1:8327 / 57A4, the shop's buy / sell
+  (seg3:47E8–4A40), the property card handlers (seg3:134D–14AC) and the helpers they call
+  (seg2:59E6 / 5A47 / 3C00 / 3CF1 / 4327, seg3:03B5 / 0847 / 0EE8 / 4121 / 59AA,
+  seg5:607B) contain no seg6:51EA or MessageBox. Should one appear (it would run modally
+  inside the SendMessage), the replay clock stands while it is open
+  (`replayClockStands`), so the executor's next wait starts after it has closed. *Recomp deviations (not traced further):*
+  when no card window opens or the card does not play, rally.exe would wait at
+  seg1:4ADC for DS:3FC6; the rebuild drops that entry and goes on. (Blocked cards no
+  longer keep the window shut in a town, see "Turn start" under the card texts; so this
+  needs an empty hand or a card the window disables.) When a human who took over moved the selection, the Return acts on the row
   reached and the planned entry is dropped. *Open decision:* the extension's plans
   (ComputerExtraCards: Verkaufen in debt, Kredit; `AiTownPlan::extension`) have no
   original sequence and stay immediate without the dialog.

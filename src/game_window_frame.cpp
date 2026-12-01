@@ -42,7 +42,9 @@ void GameWindow::updateFrame(int frame) {
     music_.tick();
     for (const auto& cue : play_.game().takeMusic()) if (!screen_.title()) music_.interrupt(cue);
     screen_.tickPresentation(SDL_GetTicks(), recompMenu_.isOpen());
-    replayClock_.setPaused(recompMenu_.isOpen(), SDL_GetTicks()); // the replay waits stand still
+    replayClock_.setPaused(replayClockStands(recompMenu_.isOpen(), screen_.messages().open(),
+                                             townReplay_.active() || shopReplay_.active() || saleReplay_.active()),
+                           SDL_GetTicks()); // the replay waits stand still
     replayClock_.update(SDL_GetTicks());
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
