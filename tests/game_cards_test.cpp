@@ -540,6 +540,9 @@ int main() {
         const int steps = g->risiko().steps;
         CHECK(steps >= 1 && steps <= 6 && g->risiko().level == 2 && g->risiko().light == 2);
         CHECK(g->risikoTickMs() == 250); // the level's first pause (400 - 150) / 10 (seg7:6888)
+        // The creation paint (seg7:6829, DS:9CA0 = 0) drew no frame; nothing repaints before
+        // the first toggle, so level 2's first wait shows it.
+        CHECK(g->risiko().shownLight == Game::RisikoState::kUnpainted && g->risiko().shownButton == 0);
         // The key only sets DS:A29E (seg7:6C0D): nothing is scored before the wait ends.
         CHECK(g->risikoPress() && g->risiko().pending == 1 && g->risiko().steps == steps);
         CHECK(g->risiko().shownButton == 0); // 6C0D does not repaint: the press is not drawn yet

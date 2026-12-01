@@ -47,6 +47,8 @@ public:
     bool blinking(Uint32 now) const { return blinkStart_ != 0 && now - blinkStart_ < kBlinkMs; }
     // While the game runs a level the window shows its last repaint (Game::RisikoState
     // shownLight / shownButton); the blink draws CHANCE pressed over its own steps.
+    // kUnpaintedLight (RisikoState::kUnpainted): the creation paint, index 0 without a frame.
+    static constexpr int kUnpaintedLight = -1;
     void draw(int light, int pressed, Uint32 now) { draw(light, now, blinking(now) ? 1 : pressed); }
     // seg7:69D1 / 6AD6 / 6B3D: the result texts 41001-41003 are shown before the window
     // is destroyed (seg7:6A35 / 6B32 / 6BA1): it stays with the light and button pressed.
@@ -67,6 +69,7 @@ private:
     Uint32 blinkStart_ = 0;
     int blinkLight_ = 0;
     int heldLight_ = 0;
+    SDL_Colour blank_{0, 0, 0, 255}; // palette index 0 of the frames' palette
 };
 
 } // namespace dtvr

@@ -17,6 +17,8 @@
 namespace fs = std::filesystem;
 
 namespace dtvr {
+
+static_assert(RisikoView::kUnpaintedLight == Game::RisikoState::kUnpainted, "the Risiko creation paint");
 namespace {
 
 constexpr int kVehicleWidth = 48, kVehicleHeight = 32;     // frames of sbs/<letter>.sbs

@@ -10,10 +10,10 @@ void Game::startRisiko() {
     int sum = 0;
     sum = spin(1, 5);
     risiko_.steps = sum;
-    // The window's creation paint (seg7:6829) runs with DS:9CA0 = 0 (seg7:677E), which
-    // skips the frame (seg7:6DAF); the rebuild shows level 2 lit until the first toggle
-    // (not rebuilt: what the unpainted client shows).
-    risiko_.shownLight = 2;
+    // The window's creation paint (UpdateWindow seg7:6829) runs with DS:9CA0 = 0
+    // (seg7:677E, set to 1 only at 6857): seg7:6DAF skips the frame, 703B-709C fills the
+    // DIB with index 0 and 70CB blits it. Nothing repaints before level 2's first toggle.
+    risiko_.shownLight = RisikoState::kUnpainted;
     risiko_.shownButton = 0;
     phase_ = Phase::Risiko;
     messages_.push_back("Risiko: " + std::to_string(sum) + " Felder - druecken, wenn das Licht leuchtet");

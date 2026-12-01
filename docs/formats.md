@@ -1965,10 +1965,14 @@ choose it (round 98, "Card choice" above); with the recomp extension
   window draws its last repaint (`RisikoState::shownLight` / `shownButton`): the toggle's
   repaint 6961 with a computer's press, the notice 69B9, and after a CHANCE the blink's
   last step (6AAD: the light met, CHANCE pressed), which stays through the next level's
-  first wait because 6874 clears the flags without a repaint. Not rebuilt: the
-  creation paint (seg7:6829) runs with DS:9CA0 = 0 (seg7:677E), which skips the frame
-  (seg7:6DAF), so level 2's first wait shows no frame in rally.exe; the rebuild shows
-  level 2 lit until the first toggle.
+  first wait because 6874 clears the flags without a repaint. *Round risiko-first-frame:*
+  the creation paint (UpdateWindow seg7:6829) runs with DS:9CA0 = 0 (seg7:677E; 1 only
+  from 6857 on), so seg7:6DAF skips the frame: 703B–709C fill the DIB (0x80B0 bytes,
+  232 × 142) with index 0 and 70CB blits it, no buttons. Nothing repaints before level
+  2's first toggle (6961), so its first wait shows that block. Rebuilt:
+  `RisikoState::kUnpainted` as `shownLight` from `Game::startRisiko`, drawn by
+  `RisikoView` as palette index 0 of the frames' palette (`butt\ziel.bmp`, black) over
+  the frame area (tests/game_cards_test.cpp); before, the rebuild showed level 2 lit.
   *Round 64 (texts and sounds):* a press plays sound 0x17 on channel 2 in the
   dark and 0x18 while lit (seg7:6A46); stop shows text 41001 (seg7:69DE), a press
   in the dark 41002 (seg7:6AE3) and the win after level 4 text 41003 (seg7:6B52),
