@@ -12,6 +12,8 @@
 #include "film_view.hpp"
 #include "vehicle_air.hpp"
 #include "vehicle_anim.hpp"
+#include "carry_flight.hpp"
+#include "panel.hpp"
 #include "drago_vehicle.hpp"
 #include "presentation_clock.hpp"
 #include "sight_view.hpp"
@@ -215,6 +217,9 @@ public:
         return (dragoVehicle_.travelling() && !dragoVehicle_.handingOver())
                || (dragoVehicle_.placed() && game_.dragoFormChanges() != dragoFormChangesSeen_);
     }
+    // seg3:28ED: the balloon of Tschüss / Flugzeug flies (DS:96A0 = 0: input and the game
+    // wait), also while a flight of the game has not started yet.
+    bool carrying() const { return balloon_.active() || game_.carryEvent().serial != balloonSeen_; }
     bool dragoTravelling() const {
         return dragoVehicle_.travelling()
                || (dragoVehicle_.placed() && (game_.dragoFormChanges() != dragoFormChangesSeen_
@@ -281,6 +286,11 @@ private:
     void drawHandStack(); // seg3:0EE8: the hand under the portrait while the card window is closed
     SDL_Rect portraitWindow_{}; // the PORTRAIT window of the last drawPortrait
     void drawPlayerInfo();
+    // PLINFO paints only when seg5:607B invalidates it; nothing inside the balloon's
+    // handler seg3:28ED or Flugzeug's seg3:3277-3361 does, so the panel keeps what it
+    // showed before the card while the balloon flies (game_screen_panel.cpp).
+    PlayerInfo panelShown_;
+    bool panelPainted_ = false; // panelShown_ belongs to this game (reset by loadDriverSprites)
     void drawBackground(SDL_Texture* background); // butt/<n>/bk.bmp, stretched between its edges when wide
 
     SDL_Renderer* renderer_;
@@ -395,6 +405,17 @@ private:
     void noteDragoPass(int player, int pass, SDL_Point at);
     DragoTrailFeed dragoTrailFeed_; // seg2:1FF5 / 20C7
     void queueDragoTrail(int player, int field, int pass);
+    void animateDrago(); // his frames only (seg2:4F7D -> AF38 also runs in the balloon's passes)
+    // The balloon (seg3:28ED, game_screen_carry.cpp): the flight, the carried player, the
+    // player whose turn it was (Tschüss changes the player after it) and the zoom 1.
+    static constexpr Uint32 kBalloonFrameMs = 20; // seg6:0CDF(20)
+    CarryFlight balloon_;
+    int balloonSeen_ = 0, balloonPlayer_ = -1, balloonTurn_ = -1;
+    bool balloonZoom_ = false;
+    int balloonAnimKey_ = -1; // the carried vehicle's animation +0x20, kept while it flies
+    uint32_t balloonPass_ = 0;
+    void advanceBalloon();
+    void drawBalloon(const SDL_Rect& target, SDL_Point origin, int z);
     bool dragoPlacementHold_ = false;
     void drawDrago(const SDL_Rect& target, SDL_Point origin, int z, const std::vector<DragoVehicle::Sprite>& sprites);
     Uint32 lastAdvance_ = 0;

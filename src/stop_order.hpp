@@ -22,6 +22,10 @@ struct StopSequences {
     // seg2:B454) before the code that follows makes its messages.
     bool dragoHandOverDue = false, dragoFormChangeDue = false;
     int dragoHandOverNotice = 0, dragoFormChangeNotice = 0;
+    // The balloon of Tschüss / Flugzeug (seg3:28ED): the player change and the Flugzeug's
+    // town come after the flight.
+    bool carryDue = false;
+    int carryNotice = 0;
 };
 
 // Notices numbered at or above the result wait for the sequence that precedes them.
@@ -31,6 +35,7 @@ inline int noticeLimit(const StopSequences& s) {
     if (s.announcementDue && s.announceNotice < limit) limit = s.announceNotice;
     if (s.dragoHandOverDue && s.dragoHandOverNotice < limit) limit = s.dragoHandOverNotice;
     if (s.dragoFormChangeDue && s.dragoFormChangeNotice < limit) limit = s.dragoFormChangeNotice;
+    if (s.carryDue && s.carryNotice < limit) limit = s.carryNotice;
     return limit;
 }
 
@@ -40,6 +45,9 @@ struct ModalState {
     bool messageOpen = false;   // the message window (seg6:51EA -> 0FB4)
     bool noticesQueued = false; // notices (or films) the window has not shown yet
     bool filmDue = false;       // a FLIC queued or running (seg7:62AA)
+    // The balloon of Tschüss / Flugzeug (seg3:28ED) flies: nothing after the handler runs
+    // before it returns (seg3:2D16), e.g. Flugzeug's arrival at seg3:3277 ff.
+    bool carrying = false;
 };
 
 // seg2:131D / 11DF: the finish starts when the vehicle stands on the destination and the
@@ -58,7 +66,9 @@ bool announcementMayStart(bool due, const StopSequences& s, const ModalState& m,
 // Windows that follow the stop (the year balance seg8:88C6 and STAT seg1:972F inside
 // nextPlayer, the forced sale seg1:4E39 at seg2:1618, the victory seg7:71C4) wait until
 // the finish and the announcement have run.
-inline bool stopSequencesDone(const StopSequences& s) { return !s.finishDue && !s.announcementDue; }
+inline bool stopSequencesDone(const StopSequences& s) {
+    return !s.finishDue && !s.announcementDue && !s.carryDue; // nextPlayer follows the flight (seg3:2CFC)
+}
 
 // Music of a stop (seg1:2A30 plays a cue, seg1:275E starts the next background piece;
 // neither draws a random number). The cues the window starts with the windows are

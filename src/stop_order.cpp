@@ -5,7 +5,7 @@
 namespace dtvr {
 
 namespace {
-bool modalFree(const ModalState& m) { return !m.moving && !m.messageOpen && !m.filmDue; }
+bool modalFree(const ModalState& m) { return !m.moving && !m.messageOpen && !m.filmDue && !m.carrying; }
 } // namespace
 
 bool finishMayStart(bool due, const ModalState& m, bool noticesBeforeFinish) {

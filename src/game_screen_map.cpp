@@ -33,8 +33,13 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         if (shownField_[size_t(p)] >= 0) at = shown_[size_t(p)];
         const VehicleAir& air = air_[size_t(p)]; // seg2:2318: plane frames ?f… unless on the ground
         // Every vehicle animates on every pass, standing ones too (mode 2, src/vehicle_anim.hpp).
-        const int facing = std::clamp(game_.facing(p), 1, 4);
-        anim_[size_t(p)].select(VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing), tick);
+        int facing = std::clamp(game_.facing(p), 1, 4);
+        int key = VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing);
+        if (balloon_.active() && p == balloonPlayer_ && balloonAnimKey_ >= 0) { // game_screen_carry.cpp
+            key = balloonAnimKey_;
+            facing = std::clamp(key % 8, 1, 4);
+        }
+        anim_[size_t(p)].select(key, tick);
         const int frameNo = anim_[size_t(p)].frame(tick) + 1;
         const std::string name = std::string(1, kPortraitLetters[p]) + (air.plane() ? "F" : "")
                                  + kFacing[facing] + std::to_string(frameNo);
@@ -45,12 +50,15 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         const SDL_Rect box{target.x + (at.x - origin.x - kSpriteShift) * z,
                            target.y + (at.y + 2 - air.height - origin.y - kSpriteShift) * z, w * z, h * z};
         SDL_RenderCopy(renderer_, vehicle, nullptr, &box);
-        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (Tschuess, not modelled): the foreground over it.
-        foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
+        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (seg3:2B88, carried by the balloon): the
+        // foreground over it.
+        if (!(balloon_.carried() && p == balloonPlayer_))
+            foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
                             target, z);
     }
     if (dragoAbove) drawDrago(target, origin, z, dragoVehicle_.sprites());
     drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
+    drawBalloon(target, origin, z);     // seg3:2A6A / 2BDC after seg2:4F7D
     if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
         const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);
         const SceneStep& step = sceneSteps_[std::min(pass, sceneSteps_.size() - 1)];

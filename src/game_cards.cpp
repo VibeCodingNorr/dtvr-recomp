@@ -222,7 +222,16 @@ bool Game::playCard(int handSlot, int target) {
         counter_ = MoveCounter(0);
         phase_ = Phase::Move;
         messages_.push_back("Flug nach " + townName(fieldOfTown(target)));
-        returnEffects(); // seg3:3361 posts VK_RETURN to the main window: seg2:0BC3
+        // seg3:3326-335C: DS:9592 / +0x3C / +0x3E = the town's field, A778 = 9D40 = 0;
+        // seg3:3361 posts VK_RETURN to the main window, so seg2:0BC3 (its Return effects,
+        // the arrival seg2:0D38 and the field action) runs only after the handler, the
+        // flight included, has returned. With a game window (setArrivalConfirm) the window
+        // delivers it after the balloon (flightReturnPending); without one at once.
+        if (arrivalConfirm_) {
+            flightReturn_ = true;
+            return true;
+        }
+        returnEffects();
         arrive();
         return true;
     }
@@ -348,8 +357,14 @@ int Game::carryAway(int player) {
     const Field& at = board_.fields[size_t(players_[size_t(player)].field)];
     const int field = pickHiddenField(board_, routeMask(), carryView(at, mapCanvas_), rng_);
     if (field < 0) return -1;
-    rng_.random(3); // seg3:2A0A: start corner of the carrier (presentation only)
-    setPosition(player, field);
+    carry_.corner = rng_.random(3); // seg3:2A0A: where the balloon enters (0..3)
+    carry_.player = player;
+    carry_.turn = current_;
+    carry_.from = players_[size_t(player)].field;
+    carry_.to = field;
+    carry_.notice = nextNotice_;
+    ++carry_.serial;
+    setPosition(player, field); // seg3:2CBC after the flight
     return field;
 }
 

@@ -110,6 +110,8 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
 void GameScreen::loadDriverSprites() {
     dragoVehicle_.reset(); // a started or loaded game places Dr. Drago anew (seg2:9C97)
     dragoTrailFeed_.clear();
+    panelPainted_ = false;
+    balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
     for (int p = 0; p < kPlayerSlots; ++p) {
         if (!game_.players()[size_t(p)].status) continue;
@@ -166,12 +168,14 @@ const Notice* GameScreen::nextNotice() const {
 }
 
 int GameScreen::turnPlayer() const {
+    if (balloon_.active()) return balloonTurn_; // seg3:2CFC: nextPlayer after the flight
     if (wipeTurn_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeTurn_; // seg2:0407 comes after the wipe
     const Notice* n = nextNotice();
     return n && n->started >= 0 ? n->started : game_.currentPlayer();
 }
 
 int GameScreen::shownPlayer() const {
+    if (balloon_.active()) return balloonTurn_;
     if (wipeShown_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeShown_;
     const Notice* n = nextNotice();
     return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
@@ -276,8 +280,9 @@ void GameScreen::advanceVehicles(Uint32 now) {
     const int ticks = int(carry_ / kVehicleTickMs);
     carry_ %= kVehicleTickMs;
     dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
+    advanceBalloon(); // seg3:28ED runs its own frames: no drive, no Dr. Drago (seg2:1C37)
     for (int p = 0; p < kPlayerSlots; ++p) {
-        if (!game_.players()[size_t(p)].status) continue;
+        if (!game_.players()[size_t(p)].status || balloon_.active()) continue;
         const int field = game_.playerField(p);
         const Field& f = board_.fields[size_t(field)];
         const SDL_Point target = vehicleTarget(p);
@@ -370,9 +375,12 @@ void GameScreen::advanceVehicles(Uint32 now) {
             }
         }
     }
-    advanceDrago(ticks);
+    // The balloon's passes (seg3:2A41 / 2BB3) call seg2:4F7D, so Dr. Drago's frames go on
+    // (seg2:AF38), but nothing drives him (seg2:1C37 does not run).
+    if (!balloon_.active()) advanceDrago(ticks);
+    else animateDrago();
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
-    if (!wiping && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
+    if (!wiping && !balloon_.active() && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
                     || (turnPlayer() != centredTurn_ && !focus_.active))) {
         if (game_.turnSerial() != seenTurn_) {
             viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
@@ -476,7 +484,7 @@ void GameScreen::toggleZoom() {
 int GameScreen::zoomFactor() const {
     // DS:9C70 + 1: the zoom of the player of the last turn start, as the centring uses
     // (turnPlayer), or 1 at an event place (eventFocus).
-    return viewZoomFactor(zoom_.data(), int(zoom_.size()), turnPlayer(), focus_.active);
+    return viewZoomFactor(zoom_.data(), int(zoom_.size()), turnPlayer(), focus_.active || balloonZoom_);
 }
 
 void GameScreen::startSurroundings() {

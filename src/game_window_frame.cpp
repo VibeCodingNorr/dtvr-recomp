@@ -49,6 +49,9 @@ void GameWindow::updateFrame(int frame) {
     screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
     screen_.advanceVehicles(screen_.presentationNow());
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
+    // seg3:3361: the Return Flugzeug posted is the first message after its handler, i.e.
+    // after the balloon (seg3:3272) and the setting down in the town (seg3:3302).
+    if (!screen_.carrying() && play_.game().flightReturnPending() && play_.game().pressReturn(true)) report();
     // The original handles a field when the vehicle has reached it (the arrival
     // runs after the drive), so its message waits for the drawn car like its sounds.
     // seg7:6A79: a CHANCE press blinks for 2.4 s before its result and the next level.
@@ -237,7 +240,8 @@ void GameWindow::updateFrame(int frame) {
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
                              && !g.isComputer(g.currentPlayer());
         if (!shopDue && !options_.cardShop) screen_.cardShop().close();
-        else if (shopDue && !moving_ && !screen_.cardShop().isOpen() && shopSerial_ != g.turnSerial()) {
+        else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
+                 && shopSerial_ != g.turnSerial()) {
             shopSerial_ = g.turnSerial(); // once per stop
             screen_.cardShop().open(g);
         }
@@ -391,6 +395,8 @@ StopSequences GameWindow::stopSequences() {
     s.dragoHandOverNotice = g.dragoHandOverNotice();
     s.dragoFormChangeDue = screen_.dragoFormChangeDue();
     s.dragoFormChangeNotice = g.dragoFormChangeNotice();
+    s.carryDue = screen_.carrying();
+    s.carryNotice = g.carryEvent().notice;
     return s;
 }
 
@@ -400,6 +406,7 @@ ModalState GameWindow::modalState() {
     m.messageOpen = screen_.messages().open();
     m.noticesQueued = play_.game().hasNotices();
     m.filmDue = !pendingFilms_.empty() || screen_.film().active();
+    m.carrying = screen_.carrying();
     return m;
 }
 
@@ -414,6 +421,7 @@ bool GameWindow::gameWindowOpen() {
            || screen_.nails().isOpen() || screen_.invest().isOpen() || screen_.film().active()
            || screen_.sight().isOpen() || screen_.intro().active()
            || screen_.dragoTravelling() // seg2:B454 / B55E wait for Dr. Drago
+           || screen_.carrying()        // seg3:28ED: the balloon's loops run before the rest
            || screen_.seasonWipeActive() // seg8:1682 / 169F inside the player change
            // the slot machine and event animations run synchronously in rally.exe
            || screen_.slotActive(screen_.presentationNow()) || screen_.eventSceneActive(screen_.sceneNow())
