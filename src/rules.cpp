@@ -218,6 +218,10 @@ CellRect carryView(const Field& at, int canvasWidth) {
 
 int dragoLaugh(MsRandom& rng) { return rng.random(1) == 0 ? 3 : 29; }
 
+int waveSwitchLaugh(bool switchedOn, bool deviceOpen, MsRandom& rng) {
+    return switchedOn && deviceOpen ? dragoLaugh(rng) : -1;
+}
+
 TurnChange nextPlayer(std::vector<PlayerSlot>& players, int current, Calendar& calendar, MsRandom& rng,
                       const TurnHooks& hooks, int resumePlayer, bool afterStatement) {
     auto call = [](const std::function<void()>& f) { if (f) f(); };

@@ -159,6 +159,15 @@ int main() {
         CHECK(checked == 3);
     }
 
+    { // The options window's Wave switch (seg1:B2FC ff.): a laugh only when switched on
+      // with a working device, drawing random(1) from the game's generator.
+        MsRandom a(1234), b(1234), c(1234);
+        CHECK(waveSwitchLaugh(false, true, a) == -1 && waveSwitchLaugh(true, false, a) == -1);
+        CHECK(a.state() == b.state()); // no draw without the laugh (seg1:B31D)
+        const int laugh = waveSwitchLaugh(true, true, a);
+        CHECK(laugh == dragoLaugh(b) && (laugh == 3 || laugh == 29) && a.state() == b.state());
+        CHECK(a.state() != c.state());
+    }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

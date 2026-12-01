@@ -43,6 +43,7 @@ public:
     Result handle(const SDL_Event& event);
     // The SBBUTTON sound of the last handled event for channel 2, -1 none.
     int takeSound() { const int s = sound_; sound_ = -1; return s; }
+    int toggled() const { return toggled_; } // the switch of the last Toggled (Settings::Index)
     void draw();
 
 private:
@@ -61,6 +62,7 @@ private:
     bool open_ = false;
     SbButtonGroup buttons_; // ids: switch index, kStar
     int sound_ = -1;
+    int toggled_ = -1;
 };
 
 } // namespace dtvr

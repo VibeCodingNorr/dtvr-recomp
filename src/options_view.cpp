@@ -76,6 +76,7 @@ OptionsView::Result OptionsView::handle(const SDL_Event& event) {
     if (in.cancel || in.id == kStar) return Result::Close; // seg1:B5D4 / B5E2 -> B539
     if (in.id >= 0) {
         settings_.toggle(in.id);
+        toggled_ = in.id;
         return Result::Toggled;
     }
     return Result::None;
