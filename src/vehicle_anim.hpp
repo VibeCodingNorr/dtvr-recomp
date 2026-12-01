@@ -34,6 +34,7 @@ public:
         if (animation != key_) { key_ = animation; start_ = pass; }
     }
     int frame(uint32_t pass) const { return vehicleFrame(pass - start_); }
+    int key() const { return key_; } // -1 before the first select
 
 private:
     int key_ = -1;

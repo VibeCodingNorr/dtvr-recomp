@@ -33,8 +33,13 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         if (shownField_[size_t(p)] >= 0) at = shown_[size_t(p)];
         const VehicleAir& air = air_[size_t(p)]; // seg2:2318: plane frames ?f… unless on the ground
         // Every vehicle animates on every pass, standing ones too (mode 2, src/vehicle_anim.hpp).
-        const int facing = std::clamp(game_.facing(p), 1, 4);
-        anim_[size_t(p)].select(VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing), tick);
+        int facing = std::clamp(game_.facing(p), 1, 4);
+        int key = VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing);
+        if (balloon_.active() && p == balloonPlayer_ && balloonAnimKey_ >= 0) { // game_screen_carry.cpp
+            key = balloonAnimKey_;
+            facing = std::clamp(key % 8, 1, 4);
+        }
+        anim_[size_t(p)].select(key, tick);
         const int frameNo = anim_[size_t(p)].frame(tick) + 1;
         const std::string name = std::string(1, kPortraitLetters[p]) + (air.plane() ? "F" : "")
                                  + kFacing[facing] + std::to_string(frameNo);

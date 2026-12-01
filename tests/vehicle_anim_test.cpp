@@ -26,7 +26,10 @@ int main() {
     CHECK(vehicleFrame(20) == 0); // four frames of six passes after the first two
     // The same animation keeps its phase; another one restarts at frame 0.
     VehicleAnimation a;
+    CHECK(a.key() == -1);
     a.select(VehicleAnimation::key(2, 3), 100);
+    // The balloon keeps the carried vehicle's animation (+0x20) by this key; facing = key % 8.
+    CHECK(a.key() == VehicleAnimation::key(2, 3) && a.key() % 8 == 3);
     CHECK(a.frame(110) == vehicleFrame(10));
     a.select(VehicleAnimation::key(2, 3), 105);
     CHECK(a.frame(110) == vehicleFrame(10));

@@ -15,6 +15,10 @@ void GameScreen::advanceBalloon() {
         if (p < 0 || p >= kPlayerSlots || shownField_[size_t(p)] < 0 || e.to < 0) return; // nothing drawn yet
         balloonPlayer_ = p;
         balloonTurn_ = e.turn;
+        // seg2:04AD (with seg2:5067's start facing) runs only after the flight: the vehicle
+        // keeps its animation +0x20 while it waits and flies, and seg2:16C1 goes on
+        // advancing its frames on every pass (seg2:1941-19BD).
+        balloonAnimKey_ = anim_[size_t(p)].key();
         balloonZoom_ = true; // seg3:2978: seg6:2E54(2), zoom 1
         const SDL_Point at = shown_[size_t(p)];
         origin_ = centredOrigin(at.x, at.y, viewSize()); // seg3:29E7: seg2:3216 -> seg6:3064(+0x16, +0x18)
@@ -38,6 +42,7 @@ void GameScreen::advanceBalloon() {
     balloonZoom_ = false;
     balloonPlayer_ = -1;
     balloonTurn_ = -1;
+    balloonAnimKey_ = -1;
     origin_ = clampOrigin(origin_, viewSize());
 }
 

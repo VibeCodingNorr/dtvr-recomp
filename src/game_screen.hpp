@@ -399,12 +399,14 @@ private:
     void noteDragoPass(int player, int pass, SDL_Point at);
     DragoTrailFeed dragoTrailFeed_; // seg2:1FF5 / 20C7
     void queueDragoTrail(int player, int field, int pass);
+    void animateDrago(); // his frames only (seg2:4F7D -> AF38 also runs in the balloon's passes)
     // The balloon (seg3:28ED, game_screen_carry.cpp): the flight, the carried player, the
     // player whose turn it was (Tschüss changes the player after it) and the zoom 1.
     static constexpr Uint32 kBalloonFrameMs = 20; // seg6:0CDF(20)
     CarryFlight balloon_;
     int balloonSeen_ = 0, balloonPlayer_ = -1, balloonTurn_ = -1;
     bool balloonZoom_ = false;
+    int balloonAnimKey_ = -1; // the carried vehicle's animation +0x20, kept while it flies
     uint32_t balloonPass_ = 0;
     void advanceBalloon();
     void drawBalloon(const SDL_Rect& target, SDL_Point origin, int z);

@@ -66,7 +66,12 @@ void GameScreen::advanceDrago(int ticks) {
         dragoVehicle_.movePass(passCtx);
     }
     dragoTrailFeed_.endFrame(ticks);
-    // The frames follow the animation clock like the vehicles' (seg2:4F7D -> AF38).
+    animateDrago();
+}
+
+void GameScreen::animateDrago() {
+    // The frames follow the animation clock like the vehicles' (seg2:4F7D -> AF38, the
+    // countdown DS:9D0D at seg2:B0D9).
     const uint32_t pass = animClock_.now() / kVehicleTickMs;
     if (!dragoAnimStarted_) dragoAnimPass_ = pass, dragoAnimStarted_ = true;
     for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();

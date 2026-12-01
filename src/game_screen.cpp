@@ -110,7 +110,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
 void GameScreen::loadDriverSprites() {
     dragoVehicle_.reset(); // a started or loaded game places Dr. Drago anew (seg2:9C97)
     dragoTrailFeed_.clear();
-    balloon_.finish(), balloonZoom_ = false, balloonSeen_ = game_.carryEvent().serial;
+    balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
     for (int p = 0; p < kPlayerSlots; ++p) {
         if (!game_.players()[size_t(p)].status) continue;
@@ -374,7 +374,10 @@ void GameScreen::advanceVehicles(Uint32 now) {
             }
         }
     }
+    // The balloon's passes (seg3:2A41 / 2BB3) call seg2:4F7D, so Dr. Drago's frames go on
+    // (seg2:AF38), but nothing drives him (seg2:1C37 does not run).
     if (!balloon_.active()) advanceDrago(ticks);
+    else animateDrago();
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
     if (!wiping && !balloon_.active() && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
                     || (turnPlayer() != centredTurn_ && !focus_.active))) {

@@ -237,7 +237,8 @@ void GameWindow::updateFrame(int frame) {
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
                              && !g.isComputer(g.currentPlayer());
         if (!shopDue && !options_.cardShop) screen_.cardShop().close();
-        else if (shopDue && !moving_ && !screen_.cardShop().isOpen() && shopSerial_ != g.turnSerial()) {
+        else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
+                 && shopSerial_ != g.turnSerial()) {
             shopSerial_ = g.turnSerial(); // once per stop
             screen_.cardShop().open(g);
         }
@@ -402,6 +403,7 @@ ModalState GameWindow::modalState() {
     m.messageOpen = screen_.messages().open();
     m.noticesQueued = play_.game().hasNotices();
     m.filmDue = !pendingFilms_.empty() || screen_.film().active();
+    m.carrying = screen_.carrying();
     return m;
 }
 

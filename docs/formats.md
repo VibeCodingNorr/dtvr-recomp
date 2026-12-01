@@ -1511,10 +1511,17 @@ ADAB / 4766 / 04AD, seg6:2BD9, seg2:06FC, seg5:71B3).
 - Rebuilt: `Game::carryEvent` keeps the flight (player, the player whose turn it was,
   fields, the drawn corner, the first notice after it; presentation only, the random
   order unchanged); `CarryFlight` (src/carry_flight.cpp) the start, approach and flight;
-  the window (src/game_screen_carry.cpp) zooms in, centres, holds input, the game and
-  the notices after the flight (`GameScreen::carrying`), shows the player whose turn it
-  was, keeps the vehicles and Dr. Drago still, draws the balloon after the sprites and
-  the carried vehicle without the foreground, one frame per 20 ms of the animation clock.
+  the window (src/game_screen_carry.cpp) zooms in, centres, holds input, the game, the
+  notices after the flight and every window that follows it (`GameScreen::carrying`,
+  `ModalState::carrying` and `StopSequences::carryDue`: Flugzeug's arrival with the town
+  dialog, a finish at the booked destination, the announcement, the card shop, the
+  investment offer and the windows of nextPlayer after Tschüss), shows the player whose
+  turn it was, draws the balloon after the sprites and the carried vehicle without the
+  foreground, one frame per 20 ms of the animation clock. Nothing drives (seg2:1C37 does
+  not run), but every pass calls seg2:4F7D, so seg2:16C1 keeps advancing all vehicles'
+  frames (+0x1E / +0x2C, seg2:1941-19BD) and seg2:AF38 Dr. Drago's (DS:9D0D, seg2:B0D9).
+  The carried vehicle keeps its animation +0x20 (facing and mode) until seg2:04AD /
+  5067 set the start facing after the flight.
   Previously the vehicle jumped to the hidden field.
 - Recomp choices, not evidence: after the flight the origin is clamped to the larger view
   of the restored zoom (rally.exe's seg6:2E54(1) leaves DS:956A / 9568 unchanged; how its
