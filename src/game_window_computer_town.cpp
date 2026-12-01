@@ -23,7 +23,7 @@ void GameWindow::updateComputerTown() {
         std::vector<TownDialogReplay::Entry> entries;
         for (const AiAction& a : plan.actions) entries.push_back({a.kind, a.value});
         townReplayTurn_ = g.turnSerial();
-        townReplay_.start(std::move(entries), replayTiming(), SDL_GetTicks());
+        townReplay_.start(std::move(entries), replayTiming(), replayNow());
         return;
     }
     if (townReplayTurn_ != g.turnSerial() || !estates.isOpen() || estates.statistics()) {
@@ -41,7 +41,7 @@ void GameWindow::updateComputerTown() {
     d.row = estates.selected() < 0 ? 0xFF : estates.selected();
     d.cardModeSet = g.propertyMode() != 0xFF;
     d.cardWindowOpen = cards_.isOpen();
-    performTownOp(townReplay_.poll(SDL_GetTicks(), d));
+    performTownOp(townReplay_.poll(replayNow(), d));
 }
 
 void GameWindow::performTownOp(const TownReplayOp& op) {

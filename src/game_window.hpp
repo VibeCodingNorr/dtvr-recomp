@@ -17,6 +17,7 @@
 #include "logo_view.hpp"
 #include "music_player.hpp"
 #include "osk_view.hpp"
+#include "presentation_clock.hpp"
 #include "recomp_menu_view.hpp"
 #include "scripted_input.hpp"
 #include "settings.hpp"
@@ -103,6 +104,12 @@ private:
     // game_window_frame.cpp
     void updateFrame(int frame);
     ReplayTiming replayTiming() const; // computer_replay.hpp: pause factor, DS:16
+    // Recomp: the clock of the computer's replay waits (ONFIELD hold, card press, SELPLAYER,
+    // town dialog, card shop, forced sale). Real time at rate 1, but it stands still while
+    // the recomp Escape menu is open (rally.exe has no such menu), so no wait fires at once
+    // when it closes. Not the presentation clock: the animation tempo must not scale these.
+    PresentationClock replayClock_;
+    Uint32 replayNow() const { return replayClock_.now(); }
     bool gameWindowOpen(); // a window of rally.exe other than its menus (part of modal_)
     // The INTRO window has gone (its own end or a skip): the title follows at once.
     void finishIntro();

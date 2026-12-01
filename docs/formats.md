@@ -2689,7 +2689,10 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   `Settings::pauseFactor()` and DS:16. *Recomp (user decision 2026-12-01):*
   "Computerzüge" (`Settings::computerTempo` 1 / 2 / 4) divides these waits, the ONFIELD
   hold included, as it divides the message waits (`ReplayTiming::tempo`); 1 keeps
-  rally.exe's timing. The windows follow round by round (card window, SELPLAYER, ESTATES,
+  rally.exe's timing. *Recomp:* the window measures these waits on its own clock
+  (`GameWindow::replayClock_`, a `PresentationClock` at rate 1, not scaled by the animation
+  tempo) that stands still while the recomp Escape menu is open, so no wait fires at once
+  when the menu closes (rally.exe has no such menu). The windows follow round by round (card window, SELPLAYER, ESTATES,
   the card shop and the forced sale below).
 - **Card window** (round computer-card-window): state 3 (seg5:6F4F) sets state 8 and
   seg6:1532 posts WM_COMMAND 0x407 after the ONFIELD hold; the main window's 0x407

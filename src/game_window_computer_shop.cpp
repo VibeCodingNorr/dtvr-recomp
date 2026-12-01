@@ -22,7 +22,7 @@ void GameWindow::updateComputerShop() {
         std::vector<CardShopReplay::Entry> entries;
         for (const AiAction& a : g.computerShop().actions) entries.push_back({a.kind, a.value});
         shopReplayTurn_ = g.turnSerial();
-        shopReplay_.start(std::move(entries), replayTiming(), SDL_GetTicks());
+        shopReplay_.start(std::move(entries), replayTiming(), replayNow());
         return;
     }
     if (shopReplayTurn_ != g.turnSerial() || !shop.isOpen()) {
@@ -36,7 +36,7 @@ void GameWindow::updateComputerShop() {
     d.modeOpen = shop.modeOpen();
     d.activeChoice = shop.activeChoice();
     d.entryIndex = g.computerShopIndex();
-    performShopOp(shopReplay_.poll(SDL_GetTicks(), d));
+    performShopOp(shopReplay_.poll(replayNow(), d));
 }
 
 void GameWindow::performShopOp(const CardShopOp& op) {

@@ -42,6 +42,8 @@ void GameWindow::updateFrame(int frame) {
     music_.tick();
     for (const auto& cue : play_.game().takeMusic()) if (!screen_.title()) music_.interrupt(cue);
     screen_.tickPresentation(SDL_GetTicks(), recompMenu_.isOpen());
+    replayClock_.setPaused(recompMenu_.isOpen(), SDL_GetTicks()); // the replay waits stand still
+    replayClock_.update(SDL_GetTicks());
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
         && play_.game().finishSpin())
@@ -342,7 +344,7 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && SDL_GetTicks() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
+        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
         menu_.close();
     modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
@@ -386,7 +388,7 @@ void GameWindow::updateFrame(int frame) {
         openMenu("ONFIELD");
         computerMenuTurn_ = play_.game().turnSerial();
         computerMenuFrame_ = frame;
-        computerMenuAt_ = SDL_GetTicks();
+        computerMenuAt_ = replayNow();
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move

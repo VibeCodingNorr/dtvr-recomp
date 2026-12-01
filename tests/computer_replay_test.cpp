@@ -2,6 +2,7 @@
 // The computer's waits in the windows (src/computer_replay.hpp): seg6:0F60 / 0EDE in game
 // passes, the pause factor, DS:16 and the step cursor.
 #include "computer_replay.hpp"
+#include "presentation_clock.hpp"
 
 #include <cstdio>
 
@@ -44,6 +45,21 @@ int main() {
     CHECK(c.active() && c.take(1000) == 7);
     CHECK(c.take(1619) == -1 && c.take(1620) == 8);
     CHECK(c.take(1659) == -1 && c.take(1660) == 9 && !c.active() && c.take(5000) == -1);
+
+    // Recomp: the game window's replay clock stands still while the Escape menu is open
+    // (GameWindow::replayClock_), so a wait does not fire at once when it closes.
+    PresentationClock clock;
+    clock.update(10000);
+    ReplayCursor waiting;
+    waiting.start({{passWait(1500), 1}}, t, clock.now()); // 920 ms
+    clock.setPaused(true, 10500);                        // the menu opens after 500 ms
+    clock.update(30000);
+    CHECK(waiting.take(clock.now()) == -1);
+    clock.setPaused(false, 30000);
+    clock.update(30419);
+    CHECK(waiting.take(clock.now()) == -1); // 919 ms of game time
+    clock.update(30420);
+    CHECK(waiting.take(clock.now()) == 1);
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::puts("computer-replay-test: OK");

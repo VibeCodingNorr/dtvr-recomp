@@ -30,7 +30,7 @@ void GameWindow::updateComputerCard() {
     }
     if (targetChoice_.active()) {
         if (recompMenu_.isOpen()) return; // recomp: the step waits behind the Escape menu
-        if (targetChoice_.take(SDL_GetTicks()) == kTargetChoiceClose) {
+        if (targetChoice_.take(replayNow()) == kTargetChoiceClose) {
             screen_.selectPlayer().close(); // seg2:5580 (a human's click may have closed it)
             if (g.pressComputerCard()) report(); // the handler goes on with DS:94BC
         }
@@ -45,11 +45,11 @@ void GameWindow::updateComputerCard() {
         }
         cardWindowState_ = turnState();
         cardPressTurn_ = g.turnSerial();
-        cardPress_.start(cardPressSteps(), replayTiming(), SDL_GetTicks());
+        cardPress_.start(cardPressSteps(), replayTiming(), replayNow());
         return;
     }
     if (recompMenu_.isOpen()) return; // recomp: the step waits behind the Escape menu
-    switch (cardPress_.take(SDL_GetTicks())) {
+    switch (cardPress_.take(replayNow())) {
     case kCardPressFocus:
         if (cards_.isOpen()) cards_.focusSlot(card.slot); // SetFocus: the red frame, no sound
         break;
@@ -83,7 +83,7 @@ void GameWindow::updateComputerCard() {
             for (int p = 0; p < kPlayerSlots; ++p) status[size_t(p)] = g.players()[size_t(p)].status;
             screen_.selectPlayer().open(choice.candidates, status);
             screen_.selectPlayer().focusPlayer(card.target); // seg2:5555-5564
-            targetChoice_.start(targetChoiceSteps(), replayTiming(), SDL_GetTicks());
+            targetChoice_.start(targetChoiceSteps(), replayTiming(), replayNow());
             break;
         }
         if (g.pressComputerCard()) report();

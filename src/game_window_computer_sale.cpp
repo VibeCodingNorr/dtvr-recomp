@@ -20,7 +20,7 @@ void GameWindow::updateComputerSale() {
     if (!saleReplay_.active()) {
         if (!estates.isOpen() || !estates.forced()) return; // not shown yet
         saleReplayTurn_ = g.turnSerial();
-        saleReplay_.start(g.computerSale().list.size(), replayTiming(), SDL_GetTicks());
+        saleReplay_.start(g.computerSale().list.size(), replayTiming(), replayNow());
         return;
     }
     if (saleReplayTurn_ != g.turnSerial() || !estates.isOpen() || !estates.forced()) {
@@ -41,7 +41,7 @@ void GameWindow::updateComputerSale() {
                 d.target = int(i);
                 break;
             }
-    performSaleOp(saleReplay_.poll(SDL_GetTicks(), d));
+    performSaleOp(saleReplay_.poll(replayNow(), d));
 }
 
 void GameWindow::performSaleOp(const ForcedSaleOp& op) {
