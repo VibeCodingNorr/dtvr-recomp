@@ -97,6 +97,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         handleQuestion(event);
         return;
     }
+    if (lobby_.isOpen() && !recompMenu_.isOpen()) { handleLobbyEvent(event); return; } // modal (recomp, B3)
     if (queueRisikoInput(event)) return;   // no pump during the CHANCE blink (seg7:6A76)
     if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump
     if (screen_.film().active() && (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN))
@@ -469,6 +470,7 @@ void GameWindow::handleRecompMenu(const SDL_Event& event) {
             recompMenu_.menu().close();
             recompReturn_ = plan.returnAfter;
             if (a == Action::OriginalMenu) openMenu("RIGHTBTN");
+            else if (a == Action::HostGame || a == Action::JoinGame) openLobby(a == Action::HostGame);
             else if (a == Action::Quit) askQuit(false);
         }
     }

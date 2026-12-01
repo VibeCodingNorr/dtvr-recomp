@@ -46,6 +46,7 @@ void GameWindow::updateFrame(int frame) {
                                              townReplay_.active() || shopReplay_.active() || saleReplay_.active()),
                            SDL_GetTicks()); // the replay waits stand still
     replayClock_.update(SDL_GetTicks());
+    updateLobby(); // the network lobby's connections (recomp, B3)
     // The host's time: steps that waited for a remote view and were answered or timed out are
     // made here (network policy; locally nothing waits). Their window follow-ups (the move
     // after FinishSpin, the drive after the last field) are the remote play round's (B4).
@@ -369,7 +370,7 @@ void GameWindow::updateFrame(int frame) {
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
         && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
         menu_.close();
-    modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
+    modal_ = recompMenu_.isOpen() || lobby_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
     const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),
                                     [](const SoundCue& c) { return c.pauseMs > 0; });

@@ -204,6 +204,17 @@ void RecompMenu::build(bool inGame) {
                "Erweiterung: auch Karten, die rally.exe nie wählt. Gilt für neue Spiele."),
     }});
     pages_.push_back(controlsPage(settings_.pad));
+    // Recomp addition (stage B3): network play in the local network; German or English
+    // after the edition like the Spielanleitung.
+    const bool english = manualLanguage_ == ManualLanguage::English;
+    pages_.push_back({english ? "Network game" : "Netzwerkspiel", {
+        command(english ? "Host a game" : "Spiel eröffnen", Action::HostGame,
+                english ? "Others join at this computer's address (port 41997). You assign the drivers and start."
+                        : "Mitspieler treten über die Adresse dieses Rechners bei (Port 41997). Du verteilst die Fahrer und startest."),
+        command(english ? "Join a game" : "Spiel beitreten", Action::JoinGame,
+                english ? "Type the host's address (IPv4 or IPv6). The host confirms you and assigns your driver."
+                        : "Adresse des Gastgebers eingeben (IPv4 oder IPv6). Der Gastgeber bestätigt dich und teilt dir einen Fahrer zu."),
+    }});
     Page manual; // recomp addition: our own texts, the cards' pictures from the installation
     manual.title = manualLabels(manualLanguage_).page;
     manual.hint = manualLabels(manualLanguage_).hint;
@@ -272,6 +283,8 @@ CommandPlan planCommand(RecompMenu::Action action) {
         p.returnAfter = true;
         return p;
     case Action::OriginalMenu: // RIGHTBTN replaces it
+    case Action::HostGame:     // the lobby replaces it
+    case Action::JoinGame:
         p.hide = true;
         return p;
     default: return p;

@@ -17,7 +17,8 @@ An open recomp menu still takes Escape first (it closes).
 Deliberate deviation: in the title menu MAIN, rally.exe's Escape posts the checked item (seg5:543D:
 GETMENUSTATE & MF_CHECKED → WM_COMMAND), which is "Neues Spiel"; the recomp opens its
 menu there instead. MAIN1 (Weiter spielen) and RIGHTBTN (Zurück) keep seg5:543D. Pages: Pause, Grafik,
-Audio, Spiel, Steuerung, Spielanleitung. While it is open the game loop treats it as modal and the
+Audio, Spiel, Steuerung, Netzwerkspiel (stage B3: Spiel eröffnen / Spiel beitreten open the network
+lobby, docs/architecture.md "Stand B3"; German or English after the edition), Spielanleitung. While it is open the game loop treats it as modal and the
 time limit stops. The Audio page holds the master volume, the levels of music,
 effects and speech, and the sound set (F8 opens it; the former F8 overlay is gone);
 the options window opens the menu through its recomp entry "Weitere Einstellungen".

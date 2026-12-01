@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "lobby.hpp"
+
+#include <algorithm>
+
+namespace dtvr {
+
+namespace {
+
+constexpr uint32_t kRefusalLingerMs = 500; // the refusal goes out before the connection ends
+
+} // namespace
+
+std::unique_ptr<LobbyHost> LobbyHost::open(uint16_t port, const HelloMessage& mine, const Board& board,
+                                           const std::vector<Town>& towns,
+                                           const std::array<std::string, kPlayerSlots>& names, std::string& error,
+                                           const std::string& address, const NetOptions& options) {
+    auto net = NetTransport::host(address, port, options, error);
+    if (!net) return nullptr;
+    return std::unique_ptr<LobbyHost>(new LobbyHost(std::move(net), mine, board, towns, names));
+}
+
+LobbyHost::LobbyHost(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
+                     const std::vector<Town>& towns, const std::array<std::string, kPlayerSlots>& names)
+    : net_(std::move(net)), mine_(mine), board_(board), towns_(towns), names_(names) {
+    // PLAYER's defaults ([Player] P0 = 1, P1 = 2): the host's driver and a computer.
+    for (int s = 0; s < kPlayerSlots; ++s) slots_[size_t(s)].name = names_[size_t(s)];
+    slots_[0].kind = LobbySlotKind::HostHuman;
+    slots_[1].kind = LobbySlotKind::Computer;
+}
+
+LobbyHost::Peer* LobbyHost::find(int peer) {
+    for (Peer& p : peers_)
+        if (p.peer == peer) return &p;
+    return nullptr;
+}
+
+void LobbyHost::send(int peer, const Message& m) { net_->send(peer, ProtocolCodec::encode(m)); }
+
+std::vector<std::string> LobbyHost::takeNotes() {
+    std::vector<std::string> out;
+    out.swap(notes_);
+    return out;
+}
+
+void LobbyHost::update(uint32_t nowMs) {
+    for (auto it = closing_.begin(); it != closing_.end();) {
+        if (int32_t(nowMs - it->second) >= 0) {
+            net_->disconnect(it->first);
+            it = closing_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    std::vector<NetEvent> events;
+    net_->poll(events);
+    for (NetEvent& e : events) {
+        switch (e.kind) {
+        case NetEvent::Kind::Connected:
+            if (started_) { net_->disconnect(e.peer); break; } // no joining a running game (B3)
+            peers_.push_back(Peer{e.peer, Peer::State::AwaitingHello, {}});
+            break;
+        case NetEvent::Kind::Disconnected:
+        case NetEvent::Kind::Error: {
+            Peer* p = find(e.peer);
+            if (!p) break;
+            const bool joined = p->state == Peer::State::Joined;
+            const std::string who = p->name.empty() ? "#" + std::to_string(e.peer) : p->name;
+            peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == e.peer; }),
+                         peers_.end());
+            bool freed = false;
+            for (int s = 0; s < kPlayerSlots; ++s)
+                if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == e.peer) {
+                    slots_[size_t(s)] = LobbySlot{LobbySlotKind::Open, 0, names_[size_t(s)]};
+                    freed = true;
+                }
+            if (joined || freed) {
+                note(who + " hat die Verbindung getrennt (" + e.reason + ").",
+                     who + " has disconnected (" + e.reason + ").");
+                broadcast();
+            }
+            break;
+        }
+        case NetEvent::Kind::Message: {
+            Peer* p = find(e.peer);
+            if (!p) break;
+            Message m;
+            std::string error;
+            if (!ProtocolCodec::decode(e.body, board_, towns_, m, error)) {
+                net_->disconnect(e.peer);
+                break;
+            }
+            const auto* hello = std::get_if<HelloMessage>(&m);
+            if (!hello || p->state != Peer::State::AwaitingHello) break; // the lobby takes nothing else
+            p->name = hello->name;
+            const std::string why = ProtocolCodec::mismatch(mine_, *hello);
+            if (!why.empty()) {
+                send(e.peer, JoinResultMessage{false, e.peer, why});
+                closing_.emplace_back(e.peer, nowMs + kRefusalLingerMs);
+                note("Ein Beitritt wurde abgelehnt: " + why + ".", "A join was refused: " + why + ".");
+                break; // removed from the candidates below
+            }
+            p->state = Peer::State::AwaitingApproval;
+            const std::string who = p->name.empty() ? "#" + std::to_string(e.peer) : p->name;
+            note(who + " möchte beitreten.", who + " wants to join.");
+            break;
+        }
+        }
+    }
+    // A refused peer is no candidate for confirmation.
+    for (const auto& c : closing_)
+        peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == c.first; }),
+                     peers_.end());
+}
+
+bool LobbyHost::approve(int peer, bool accept, uint32_t nowMs) {
+    Peer* p = find(peer);
+    if (!p || p->state != Peer::State::AwaitingApproval) return false;
+    if (!accept) {
+        send(peer, JoinResultMessage{false, peer, english_ ? "The host refused." : "Der Gastgeber hat abgelehnt."});
+        closing_.emplace_back(peer, nowMs + kRefusalLingerMs);
+        peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == peer; }),
+                     peers_.end());
+        return true;
+    }
+    p->state = Peer::State::Joined;
+    send(peer, JoinResultMessage{true, peer, {}});
+    broadcast();
+    return true;
+}
+
+bool LobbyHost::setSlot(int slot, LobbySlotKind kind, int peer) {
+    if (slot < 0 || slot >= kPlayerSlots || started_) return false;
+    if (kind == LobbySlotKind::Remote) {
+        const Peer* p = find(peer);
+        if (!p || p->state != Peer::State::Joined) return false;
+        for (LobbySlot& s : slots_) // a peer plays one slot
+            if (s.kind == LobbySlotKind::Remote && s.peer == peer) s = LobbySlot{LobbySlotKind::Open, 0, s.name};
+    }
+    LobbySlot& s = slots_[size_t(slot)];
+    s.kind = kind;
+    s.peer = kind == LobbySlotKind::Remote ? peer : 0;
+    const Peer* p = kind == LobbySlotKind::Remote ? find(peer) : nullptr;
+    s.name = p && !p->name.empty() ? p->name : names_[size_t(slot)];
+    broadcast();
+    return true;
+}
+
+bool LobbyHost::canStart() const {
+    int players = 0, humans = 0;
+    for (const LobbySlot& s : slots_) {
+        players += s.kind != LobbySlotKind::Open;
+        humans += s.kind == LobbySlotKind::HostHuman || s.kind == LobbySlotKind::Remote;
+    }
+    for (const Peer& p : peers_) {
+        if (p.state != Peer::State::Joined) continue;
+        bool seated = false;
+        for (const LobbySlot& s : slots_) seated = seated || (s.kind == LobbySlotKind::Remote && s.peer == p.peer);
+        if (!seated) return false;
+    }
+    return players >= 2 && humans >= 1;
+}
+
+std::array<uint8_t, kPlayerSlots> LobbyHost::statuses() const {
+    std::array<uint8_t, kPlayerSlots> out{};
+    for (int s = 0; s < kPlayerSlots; ++s) {
+        const LobbySlotKind k = slots_[size_t(s)].kind;
+        out[size_t(s)] = k == LobbySlotKind::Open ? 0 : k == LobbySlotKind::Computer ? 2 : 1;
+    }
+    return out;
+}
+
+bool LobbyHost::start() {
+    if (!canStart() || started_) return false;
+    started_ = true;
+    broadcast();
+    return true;
+}
+
+void LobbyHost::broadcast() {
+    for (const Peer& p : peers_) {
+        if (p.state != Peer::State::Joined) continue;
+        LobbyMessage m;
+        m.you = p.peer;
+        m.slots = slots_;
+        m.started = started_;
+        send(p.peer, m);
+    }
+}
+
+std::unique_ptr<LobbyClient> LobbyClient::join(const std::string& address, uint16_t port, const HelloMessage& mine,
+                                               const Board& board, const std::vector<Town>& towns, std::string& error,
+                                               const NetOptions& options) {
+    auto net = NetTransport::connect(address, port, options, error);
+    if (!net) return nullptr;
+    return std::unique_ptr<LobbyClient>(new LobbyClient(std::move(net), mine, board, towns));
+}
+
+LobbyClient::LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
+                         const std::vector<Town>& towns)
+    : net_(std::move(net)), mine_(mine), board_(board), towns_(towns) {}
+
+void LobbyClient::update() {
+    std::vector<NetEvent> events;
+    net_->poll(events);
+    for (NetEvent& e : events) {
+        if (state_ == State::Refused || state_ == State::Lost) break;
+        switch (e.kind) {
+        case NetEvent::Kind::Connected:
+            net_->send(0, ProtocolCodec::encode(mine_));
+            state_ = State::WaitingApproval;
+            break;
+        case NetEvent::Kind::Disconnected:
+        case NetEvent::Kind::Error:
+            state_ = State::Lost;
+            reason_ = e.reason;
+            break;
+        case NetEvent::Kind::Message: {
+            Message m;
+            std::string error;
+            if (!ProtocolCodec::decode(e.body, board_, towns_, m, error)) {
+                state_ = State::Lost;
+                reason_ = error;
+                net_->disconnect(0);
+                break;
+            }
+            if (const auto* r = std::get_if<JoinResultMessage>(&m)) {
+                if (r->accepted) {
+                    state_ = State::Joined;
+                    peer_ = r->peer;
+                } else {
+                    state_ = State::Refused;
+                    reason_ = r->reason;
+                    net_->disconnect(0);
+                }
+            } else if (const auto* l = std::get_if<LobbyMessage>(&m)) {
+                lobby_ = *l;
+                peer_ = l->you;
+                if (l->started) state_ = State::Started;
+            }
+            break;
+        }
+        }
+    }
+}
+
+} // namespace dtvr

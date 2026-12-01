@@ -100,6 +100,18 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (const Notice& n : m->notices) writeNotice(o, n);
     } else if (const auto* m = std::get_if<SnapshotRequestMessage>(&message)) {
         wire::u64(o, m->lastRevision);
+    } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
+        wire::u8(o, m->accepted);
+        wire::i32(o, m->peer);
+        wire::str(o, m->reason, kMaxReasonBytes);
+    } else if (const auto* m = std::get_if<LobbyMessage>(&message)) {
+        wire::i32(o, m->you);
+        for (const LobbySlot& s : m->slots) {
+            wire::u8(o, uint8_t(s.kind));
+            wire::i32(o, s.peer);
+            wire::str(o, s.name, kMaxNameBytes);
+        }
+        wire::u8(o, m->started);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -186,6 +198,26 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     case MessageType::SnapshotRequest: {
         SnapshotRequestMessage m;
         ok = r.u64(m.lastRevision);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::JoinResult: {
+        JoinResultMessage m;
+        ok = r.flag(m.accepted) && r.i32(m.peer, 0, kMaxClient) && r.str(m.reason, kMaxReasonBytes)
+             && validUtf8(m.reason);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Lobby: {
+        LobbyMessage m;
+        ok = r.i32(m.you, 0, kMaxClient);
+        for (LobbySlot& s : m.slots) {
+            uint8_t kind = 0;
+            ok = ok && r.u8(kind) && kind <= uint8_t(LobbySlotKind::Computer) && r.i32(s.peer, 0, kMaxClient)
+                 && r.str(s.name, kMaxNameBytes) && validUtf8(s.name);
+            s.kind = LobbySlotKind(kind);
+        }
+        ok = ok && r.flag(m.started);
         put(std::move(m));
         break;
     }

@@ -16,7 +16,8 @@ namespace dtvr {
 class RecompMenu {
 public:
     // Changed: settings(); MusicChanged: music() (sound set or volume).
-    enum class Action { None, Resume, Changed, MusicChanged, OriginalMenu, Quit };
+    // HostGame / JoinGame: the network page (stage B3): the lobby opens.
+    enum class Action { None, Resume, Changed, MusicChanged, OriginalMenu, Quit, HostGame, JoinGame };
     enum class Input { Up, Down, Left, Right, Accept, Back, PrevPage, NextPage };
     // Binding: a pad action of the Steuerung page; Accept waits for its new button.
     enum class Kind { Command, Toggle, Choice, Slider, Info, Binding };

@@ -407,6 +407,39 @@ a bad length, a silent peer timed out while the keepalive holds a quiet one, abo
 both sides and a local disconnect, the peer limit, a refused connect, names refused,
 IPv6 loopback and the any-address host; it runs clean under TSan and ASan.
 
+### Stand B3 (2026-12-01): lobby
+
+The recomp menu has a page Netzwerkspiel / Network game (German or English after the
+edition, like the Spielanleitung) with "Spiel eröffnen" and "Spiel beitreten". Both open the
+lobby window (`src/lobby_view.hpp`, recomp, modal; the game behind it waits): paper and the
+wooden window border of the installation's sprites, the game font, PLAYER's eight driver
+rows and SBBUTTON's red focus frame. Its content and input are SDL-free
+(`src/lobby_screen.hpp`), the network side too (`src/lobby.hpp`):
+
+- Host: listens on every address at port 41997. A joiner's Hello is compared with the
+  host's (`ProtocolCodec::mismatch`: protocol, rules, save format, edition, game data); a
+  mismatch is refused with the reason (shown in the joiner's lobby) and the connection
+  ends; a matching joiner waits for the host's confirmation (Return accepts, Backspace
+  refuses). Driver rows cycle with Left / Right (or a click on a row's halves) through
+  open, the host's player, a computer and each confirmed network player (one slot per
+  player); Start needs two players, a human, and a slot for every confirmed player. A
+  player who leaves frees his slot. Every change goes to the confirmed players as a
+  Lobby message (protocol version 2 adds Lobby and JoinResult).
+- Client: an address row (keyboard: digits, '.', ':', a-f, brackets; IPv4, IPv6,
+  `address:port`, `[v6]:port`; the pad: Up / Down turn the last character through
+  `0-9 . : a-f`, Right adds one, Backspace removes one, Return connects), then the host's
+  lobby read-only with its own driver marked and the state (waiting, joined, refused with
+  the reason, connection lost).
+- Start: the host's game starts with the lobby's slots (`newGame` with P0..P7: open, human,
+  computer) and hands the network players' slots to their clients in the authority
+  (`assignRemote`); clients learn it from the Lobby message. Their windows and commands
+  are stage B4.
+
+`tests/lobby_test.cpp` runs a host and four joiners over loopback (another edition
+refused with its reason, one refused by the host, two confirmed, slots assigned, moved
+and cycled, a leaver's slot freed, the start) and the window's rows, address editing and
+parsing. The page is covered in `tests/recomp_menu_test.cpp`.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

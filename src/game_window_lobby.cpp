@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The network lobby in the game window (recomp, stage B3; game_window.hpp): opened from the
+// recomp menu's network page, modal while open, and the start of a network game.
+#include "game_window.hpp"
+
+#include "ne_strings.hpp"
+
+#include <iostream>
+
+namespace dtvr {
+
+bool GameWindow::lobbyEnglish() const { return recompMenu_.menu().manualLanguage() == ManualLanguage::English; }
+
+std::array<std::string, kPlayerSlots> GameWindow::driverNames() const {
+    std::array<std::string, kPlayerSlots> names;
+    for (int p = 0; p < kPlayerSlots; ++p) {
+        const auto it = screen_.texts().find(kDriverNameText + p); // texts 120-127
+        names[size_t(p)] = it != screen_.texts().end() ? it->second : play_.game().playerName(p);
+    }
+    return names;
+}
+
+HelloMessage GameWindow::lobbyHello() const {
+    return ProtocolCodec::hello(play_.board(), towns_, play_.game().edition(), driverNames()[0]);
+}
+
+void GameWindow::openLobby(bool hostGame) {
+    heldArrow_ = SDLK_UNKNOWN;
+    menu_.close();
+    if (!hostGame) {
+        lobby_.openJoin(lobbyEnglish());
+        return;
+    }
+    std::string error;
+    if (!lobby_.openHost(kDefaultPort, lobbyHello(), play_.board(), towns_, driverNames(), lobbyEnglish(), error))
+        std::cerr << "Netzwerkspiel: " << error << "\n";
+}
+
+void GameWindow::handleLobbyEvent(const SDL_Event& event) {
+    const LobbyScreen::Result r = lobby_.handle(event, SDL_GetTicks());
+    if (const int fx = r.kind == LobbyScreen::Result::Kind::None ? -1 : 2; fx >= 0) sound_.play(2, fx); // Plopp02
+    switch (r.kind) {
+    case LobbyScreen::Result::Kind::None: break;
+    case LobbyScreen::Result::Kind::Close:
+        lobby_.close();
+        SDL_StopTextInput();
+        break;
+    case LobbyScreen::Result::Kind::Connect: {
+        std::string error;
+        if (!lobby_.connect(r.address, r.port, lobbyHello(), play_.board(), towns_, error))
+            lobby_.screen().note(error);
+        break;
+    }
+    case LobbyScreen::Result::Kind::Start: startNetworkGame(); break;
+    }
+}
+
+void GameWindow::updateLobby() {
+    lobby_.update(SDL_GetTicks());
+}
+
+// The host starts: a new game with the lobby's slots ([Player] P0..P7: open, human,
+// computer), the network players' slots handed to their clients in the authority. Their
+// windows and commands over the network are stage B4.
+void GameWindow::startNetworkGame() {
+    LobbyHost* host = lobby_.host();
+    if (!host || !host->canStart()) return;
+    std::array<std::string, kPlayerSlots> names = driverNames();
+    for (int s = 0; s < kPlayerSlots; ++s)
+        if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote && !host->slots()[size_t(s)].name.empty())
+            names[size_t(s)] = host->slots()[size_t(s)].name;
+    std::string error;
+    if (!play_.newGame(host->statuses(), names, error)) {
+        lobby_.screen().note(error);
+        return;
+    }
+    host->start();
+    menu_.close();
+    startGame(true);
+    for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
+        if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);
+    lobby_.screen().close(); // the network side stays for the game (B4)
+}
+
+} // namespace dtvr

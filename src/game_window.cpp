@@ -128,7 +128,8 @@ GameWindow::GameWindow(const GameWindowResources& r)
       cards_(r.screen.cards()), musicEnabled_(r.screen.settings().value[Settings::Midi]),
       finishSeen_(r.play.game().finishSerial()), balanceSeen_(r.play.game().balanceSerial()),
       announceSeen_(r.play.game().announceSerial()), risikoPressSeen_(r.play.game().risikoPressSerial()),
-      statementSeen_(r.play.game().statementSerial()) {
+      statementSeen_(r.play.game().statementSerial()), lobby_(r.renderer, r.layout, r.screen.textRenderer()) {
+    lobby_.setSprites(screen_.spriteLookup());
     play_.game().setSpinPresentation(true); // moves start after the slot window (seg2:6426)
     play_.game().setArrivalConfirm(true);   // a human accepts the field with Return (seg2:0BC3)
     play_.game().setBalanceWindow(true);    // the year balance's draws follow the show (seg8:8E38 / 9605)
@@ -285,6 +286,7 @@ int GameWindow::run() {
         screen_.draw();
         if (!quitAsked_ && screen_.setup().isOpen()) keyboard_.draw(); // the quit question takes the input first
         if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
+        lobby_.draw();
         recompMenu_.draw();
         displayControl_.endFrame();
         const bool last = options_.smokeTest && frame >= options_.frames;
