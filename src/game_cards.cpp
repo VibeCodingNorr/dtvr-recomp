@@ -348,8 +348,14 @@ int Game::carryAway(int player) {
     const Field& at = board_.fields[size_t(players_[size_t(player)].field)];
     const int field = pickHiddenField(board_, routeMask(), carryView(at, mapCanvas_), rng_);
     if (field < 0) return -1;
-    rng_.random(3); // seg3:2A0A: start corner of the carrier (presentation only)
-    setPosition(player, field);
+    carry_.corner = rng_.random(3); // seg3:2A0A: where the balloon enters (0..3)
+    carry_.player = player;
+    carry_.turn = current_;
+    carry_.from = players_[size_t(player)].field;
+    carry_.to = field;
+    carry_.notice = nextNotice_;
+    ++carry_.serial;
+    setPosition(player, field); // seg3:2CBC after the flight
     return field;
 }
 

@@ -12,6 +12,7 @@
 #include "film_view.hpp"
 #include "vehicle_air.hpp"
 #include "vehicle_anim.hpp"
+#include "carry_flight.hpp"
 #include "drago_vehicle.hpp"
 #include "presentation_clock.hpp"
 #include "sight_view.hpp"
@@ -215,6 +216,9 @@ public:
         return (dragoVehicle_.travelling() && !dragoVehicle_.handingOver())
                || (dragoVehicle_.placed() && game_.dragoFormChanges() != dragoFormChangesSeen_);
     }
+    // seg3:28ED: the balloon of Tschüss / Flugzeug flies (DS:96A0 = 0: input and the game
+    // wait), also while a flight of the game has not started yet.
+    bool carrying() const { return balloon_.active() || game_.carryEvent().serial != balloonSeen_; }
     bool dragoTravelling() const {
         return dragoVehicle_.travelling()
                || (dragoVehicle_.placed() && (game_.dragoFormChanges() != dragoFormChangesSeen_
@@ -395,6 +399,15 @@ private:
     void noteDragoPass(int player, int pass, SDL_Point at);
     DragoTrailFeed dragoTrailFeed_; // seg2:1FF5 / 20C7
     void queueDragoTrail(int player, int field, int pass);
+    // The balloon (seg3:28ED, game_screen_carry.cpp): the flight, the carried player, the
+    // player whose turn it was (Tschüss changes the player after it) and the zoom 1.
+    static constexpr Uint32 kBalloonFrameMs = 20; // seg6:0CDF(20)
+    CarryFlight balloon_;
+    int balloonSeen_ = 0, balloonPlayer_ = -1, balloonTurn_ = -1;
+    bool balloonZoom_ = false;
+    uint32_t balloonPass_ = 0;
+    void advanceBalloon();
+    void drawBalloon(const SDL_Rect& target, SDL_Point origin, int z);
     bool dragoPlacementHold_ = false;
     void drawDrago(const SDL_Rect& target, SDL_Point origin, int z, const std::vector<DragoVehicle::Sprite>& sprites);
     Uint32 lastAdvance_ = 0;

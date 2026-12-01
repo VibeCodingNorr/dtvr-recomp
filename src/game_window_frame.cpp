@@ -391,6 +391,8 @@ StopSequences GameWindow::stopSequences() {
     s.dragoHandOverNotice = g.dragoHandOverNotice();
     s.dragoFormChangeDue = screen_.dragoFormChangeDue();
     s.dragoFormChangeNotice = g.dragoFormChangeNotice();
+    s.carryDue = screen_.carrying();
+    s.carryNotice = g.carryEvent().notice;
     return s;
 }
 
@@ -414,6 +416,7 @@ bool GameWindow::gameWindowOpen() {
            || screen_.nails().isOpen() || screen_.invest().isOpen() || screen_.film().active()
            || screen_.sight().isOpen() || screen_.intro().active()
            || screen_.dragoTravelling() // seg2:B454 / B55E wait for Dr. Drago
+           || screen_.carrying()        // seg3:28ED: the balloon's loops run before the rest
            || screen_.seasonWipeActive() // seg8:1682 / 169F inside the player change
            // the slot machine and event animations run synchronously in rally.exe
            || screen_.slotActive(screen_.presentationNow()) || screen_.eventSceneActive(screen_.sceneNow())

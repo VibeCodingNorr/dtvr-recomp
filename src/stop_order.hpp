@@ -22,6 +22,10 @@ struct StopSequences {
     // seg2:B454) before the code that follows makes its messages.
     bool dragoHandOverDue = false, dragoFormChangeDue = false;
     int dragoHandOverNotice = 0, dragoFormChangeNotice = 0;
+    // The balloon of Tschüss / Flugzeug (seg3:28ED): the player change and the Flugzeug's
+    // town come after the flight.
+    bool carryDue = false;
+    int carryNotice = 0;
 };
 
 // Notices numbered at or above the result wait for the sequence that precedes them.
@@ -31,6 +35,7 @@ inline int noticeLimit(const StopSequences& s) {
     if (s.announcementDue && s.announceNotice < limit) limit = s.announceNotice;
     if (s.dragoHandOverDue && s.dragoHandOverNotice < limit) limit = s.dragoHandOverNotice;
     if (s.dragoFormChangeDue && s.dragoFormChangeNotice < limit) limit = s.dragoFormChangeNotice;
+    if (s.carryDue && s.carryNotice < limit) limit = s.carryNotice;
     return limit;
 }
 

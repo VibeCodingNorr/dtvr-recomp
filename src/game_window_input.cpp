@@ -130,6 +130,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         return;
     }
     if (recompMenu_.isOpen()) { handleRecompMenu(event); return; }
+    if (screen_.carrying()) return; // seg3:2940: DS:96A0 = 0 while the balloon flies
     if (handleKeyboard(event)) return; // the recomp on-screen keyboard over PLAYER
     const bool click = event.type == SDL_MOUSEBUTTONDOWN;
     if (screen_.messages().open() && screen_.eventSceneActive(screen_.sceneNow())) return; // animation first

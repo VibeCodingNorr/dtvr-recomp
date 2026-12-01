@@ -412,6 +412,14 @@ public:
     // travel (seg2:B454 / B55E) before anything that follows, e.g. a sleeper's message.
     int dragoFormChangeNotice() const { return dragoFormChangeNotice_; }
     int dragoHandOverNotice() const { return dragoHandOverNotice_; }
+    // seg3:28ED (Tschüss, Flugzeug): the balloon carries `player` from field `from` to the
+    // hidden field `to`; `corner` is the random(3) of seg3:2A0A, `turn` the player whose
+    // turn it was (Tschüss calls nextPlayer only after the flight). Notices from `notice`
+    // on wait for the flight. Presentation only, not saved; `serial` counts the flights.
+    struct CarryEvent {
+        int serial = 0, player = -1, turn = -1, from = -1, to = -1, corner = 0, notice = 0;
+    };
+    const CarryEvent& carryEvent() const { return carry_; }
     bool eastOpen() const { return eastOpen_; }
     // A link exists and is not closed by a border barrier (for planners and the UI).
     bool linkOpen(int field, Direction d) const;
@@ -629,6 +637,7 @@ private:
     int dragoFormChanges_ = 0, dragoStartSide_ = 0;   // presentation only, not saved
     int dragoHandOvers_ = 0, dragoHandOverFrom_ = -1;
     int dragoFormChangeNotice_ = 0, dragoHandOverNotice_ = 0; // presentation only
+    CarryEvent carry_;                      // presentation only, not saved
     void moveAfterSpin(int allowance);      // startMove now or after the window
     void spinAfterCard();                   // WM_COMMAND 0x2710 of a card (seg4:0A27)
     int spinSerial_ = 0;

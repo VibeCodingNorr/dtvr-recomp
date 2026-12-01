@@ -56,6 +56,15 @@ int main() {
         s.finishDue = false;
         CHECK(noticeLimit(s) == 9 && !stopSequencesDone(s));
     }
+    // The balloon of Tschüss / Flugzeug (seg3:28ED) holds the notices made after it, e.g.
+    // the next player's turn start after Tschüss (seg3:2CFC nextPlayer follows the flight).
+    {
+        StopSequences s;
+        s.carryNotice = 3;
+        CHECK(noticeLimit(s) == INT_MAX);
+        s.carryDue = true;
+        CHECK(noticeLimit(s) == 3 && stopSequencesDone(s));
+    }
     // Dr. Drago's travels (seg2:B454 form change, seg2:B55E Hau ab) hold the notices made
     // after them, e.g. a sleeper's message after his turn start; earlier ones still show.
     // They do not hold the windows that follow a stop.

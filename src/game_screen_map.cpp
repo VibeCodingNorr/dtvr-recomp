@@ -45,12 +45,15 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         const SDL_Rect box{target.x + (at.x - origin.x - kSpriteShift) * z,
                            target.y + (at.y + 2 - air.height - origin.y - kSpriteShift) * z, w * z, h * z};
         SDL_RenderCopy(renderer_, vehicle, nullptr, &box);
-        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (Tschuess, not modelled): the foreground over it.
-        foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
+        // seg2:18A3: flag 1 unless +0x40 bit 0x10 (seg3:2B88, carried by the balloon): the
+        // foreground over it.
+        if (!(balloon_.carried() && p == balloonPlayer_))
+            foreground_.overlay(renderer_, SDL_Rect{at.x - kSpriteShift, at.y + 2 - air.height - kSpriteShift, w, h},
                             target, z);
     }
     if (dragoAbove) drawDrago(target, origin, z, dragoVehicle_.sprites());
     drawRouteArrows(target, origin, z); // seg2:4F7D: seg2:4AD8 after the vehicles and Dr. Drago
+    drawBalloon(target, origin, z);     // seg3:2A6A / 2BDC after seg2:4F7D
     if (eventSceneActive(sceneNow())) { // seg8:6E81: the record's frame at its position
         const size_t pass = size_t((sceneNow() - sceneStart_) / kSceneStepMs);
         const SceneStep& step = sceneSteps_[std::min(pass, sceneSteps_.size() - 1)];

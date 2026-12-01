@@ -432,9 +432,14 @@ int main() {
             CHECK(!g->setMapCanvas(700) && g->setMapCanvas(canvas) && g->mapCanvas() == canvas);
             MsRandom expect = g->sessionRandom();
             const int field = pickHiddenField(board, 0x4000, carryView(board.fields[0], canvas), expect);
-            expect.random(3);
+            const int corner = expect.random(3);
+            const int before = g->carryEvent().serial, from = g->playerField(1), turn = g->currentPlayer();
             CHECK(g->playCard(slot, 1) && g->currentPlayer() == 1);
             CHECK(g->playerField(1) == field && field >= (canvas == 640 ? 2 : 3));
+            // The balloon's flight for the window (presentation only): the drawn corner.
+            const Game::CarryEvent& e = g->carryEvent();
+            CHECK(e.serial == before + 1 && e.player == 1 && e.turn == turn && e.from == from && e.to == field
+                  && e.corner == corner && corner >= 0 && corner <= 3);
             expect.rand(); // the player change that follows draws once
             CHECK(g->sessionRandom().state() == expect.state());
         } else CHECK(false);
