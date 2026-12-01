@@ -63,6 +63,16 @@ bool townDialogMayOpen(bool shownThisStop, const StopSequences& s, const ModalSt
 bool announcementMayStart(bool due, const StopSequences& s, const ModalState& m, bool townDialogOpen,
                           bool noticesBeforeAnnouncement);
 
+// A computer's next step (Game::computerAdvance) waits for the notices the window has
+// not shown yet: rally.exe shows a field's message modally inside the field action, e.g.
+// a money field's seg6:51EA at seg2:0F05 / 1095, and reaches seg1:4E39 and nextPlayer
+// seg2:06FC (seg2:1618 / 161D), whose player change repaints the info panel, only after
+// it has been closed. Without the wait the stop's end ran in the frame the arrival's
+// pause (seg2:0D1E) ended, before the window took the message (round computer-turn-bugs).
+inline bool computerStepMayRun(bool computerControls, const ModalState& m) {
+    return !computerControls || !m.noticesQueued;
+}
+
 // Windows that follow the stop (the year balance seg8:88C6 and STAT seg1:972F inside
 // nextPlayer, the forced sale seg1:4E39 at seg2:1618, the victory seg7:71C4) wait until
 // the finish and the announcement have run.

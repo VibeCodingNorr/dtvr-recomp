@@ -2052,6 +2052,26 @@ Round 20 (player setup and the end of computer games):
      0AC8 after the spin or an "n Felder" card, the status is then 2) until the Return of
      the arrival restores it (seg2:0CF9–0D15): no takeover during that drive. Before the
      spin a computer under Steuerlos can be taken over (DS:10 = 0).
+- **The field's message belongs to the computer's turn** (round computer-turn-bugs, user
+  play-test 2026-12-01: "Escape on a computer's turn opens the recomp menu", "the message
+  after a computer's turn shows the next player's portrait"). rally.exe shows a field's
+  message modally inside the field action — a money field's seg6:51EA at seg2:0F05 / 1095,
+  then seg2:B58C (Dr. Drago) and `jmp 1618` — and only then calls seg1:4E39 and nextPlayer
+  seg2:06FC (seg2:1618 / 161D), whose player change repaints the info panel. So the
+  message stands while DS:94E2 is still the computer: its portrait and panel stay, the
+  message window's timeout asks the computer, and Escape there takes the computer over.
+  The rebuild ran the computer's next step (the stop's end, `Game::endTurn`) in the frame
+  in which the arrival's pause (seg2:0D1E) ended, before the window had taken the queued
+  message; the message then appeared after the player change with the next player's
+  portrait, belonged to a human (not filtered), and Escape closed it as that human's
+  key, so the following Escape reached the human's ONFIELD and opened the recomp menu.
+  Now the game window runs no step of a computer while notices are queued
+  (`computerStepMayRun`, src/stop_order.hpp, the same rule as a human's `endTurn` after
+  `hasNotices`); a probe run (one computer, one human, Escape every ten frames, no
+  takeover) found every Escape of the computer's turn filtered: card window, drive,
+  arrival, its message. Escape during a computer's turn therefore stays the takeover as in
+  rally.exe; the recomp menu stays reachable then through F8 (its Audio page) and the
+  pad's Start, which are recomp keys outside the filter.
 - **Keys.** Only Escape and the right button; the joystick's button 2 posts WM_KEYDOWN
   VK_ESCAPE (seg2:8BC6) and passes the same filter. Backspace is not handled.
 - **Where the filter is off** (round input-filter). seg2:5C02 also needs DS:94C4 ≠ 0

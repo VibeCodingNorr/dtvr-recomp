@@ -7,6 +7,7 @@
 #include "save_slots.hpp"
 #include "stop_order.hpp"
 
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -207,6 +208,49 @@ int main() {
             ++checked;
         }
         CHECK(checked == 3);
+    }
+    // A computer on a money field (round computer-turn-bugs): its message (seg2:0F05 / 1095)
+    // is queued while the computer is still the current player, and the stop's end with
+    // nextPlayer (seg2:1618 / 161D) waits until the window has taken it.
+    {
+        Board b;
+        b.fields.resize(13);
+        for (int i = 0; i < 13; ++i) {
+            Field& f = b.fields[size_t(i)];
+            f.x = uint8_t(i * 10);
+            f.kind = uint16_t(i % 2 ? 1 : 2);
+            f.next = {Field::kNone, int16_t((i + 1) % 13), Field::kNone, int16_t((i + 12) % 13)};
+        }
+        b.fields[0].kind = 6;
+        b.fields[12].kind = 6;
+        std::vector<Town> towns(2);
+        towns[0].name = "London";
+        towns[1].x = 120;
+        towns[1].name = "Rom";
+        CHECK(!computerStepMayRun(true, ModalState{false, false, true, false, false}));
+        CHECK(computerStepMayRun(false, ModalState{false, false, true, false, false}));
+        CHECK(computerStepMayRun(true, ModalState{}));
+        int stops = 0;
+        for (uint16_t seed = 1; seed <= 6; ++seed) {
+            Game g(b, towns, std::array<uint8_t, kPlayerSlots>{2, 1, 0, 0, 0, 0, 0, 0}, 50, seed);
+            g.setRandomEvents(false);
+            g.takeNotices();
+            const int turn = g.turnSerial();
+            // The game window's loop: no step while a notice waits (computerStepMayRun).
+            for (int guard = 0; guard < 400 && g.turnSerial() == turn; ++guard) {
+                ModalState m;
+                m.noticesQueued = g.hasNotices();
+                if (!computerStepMayRun(g.computerControls(), m)) {
+                    CHECK(g.currentPlayer() == 0); // the computer's message, before nextPlayer
+                    if (g.phase() == Game::Phase::Arrived) ++stops;
+                    g.takeNotices();             // shown and closed by its timeout
+                    continue;
+                }
+                if (!g.computerAdvance() && !g.computerTurnRunning()) break; // e.g. no route
+            }
+            CHECK(g.turnSerial() == turn || g.currentPlayer() == 1);
+        }
+        CHECK(stops > 0);
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
