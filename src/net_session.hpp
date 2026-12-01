@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A running network game (no SDL; docs/architecture.md "Stand B4"). The host's session
+// takes the clients' commands into the authority (as their own client, whatever they
+// claim), answers each with an Ack, tells a client when a clock step waits for its view
+// (Pending) and takes its PresentationDone, and after every change sends each client its
+// PublicState and the messages made since (filtered for it). A client whose connection
+// ends pauses the game until the host hands its slot to a computer or plays it himself.
+// The client's session sends commands and answers and keeps what the host sent.
+#pragma once
+
+#include "host_clock.hpp"
+#include "net_transport.hpp"
+#include "protocol.hpp"
+#include "snapshot.hpp"
+
+#include <chrono>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace dtvr {
+
+class NetHostSession {
+public:
+    // `seats`: each peer and the slot it plays (the lobby's network players).
+    NetHostSession(NetTransport& net, Authority& authority, HostClock& clock, Game& game, const Board& board,
+                   const std::vector<Town>& towns, std::vector<std::pair<int, int>> seats);
+    ~NetHostSession();
+    NetHostSession(const NetHostSession&) = delete;
+    NetHostSession& operator=(const NetHostSession&) = delete;
+
+    // Network input, then the clients' updates; call once per frame (after the clock steps).
+    void update();
+    // A slot whose player is gone: the game waits (paused()) until one of these.
+    bool paused() const { return !lost_.empty(); }
+    const std::set<int>& lostSlots() const { return lost_; }
+    bool giveToComputer(int slot); // only where a computer can take over (not inside a human's move)
+    bool giveToHost(int slot);     // the host's user plays it on
+    std::vector<std::string> takeNotes();
+    void setEnglish(bool english) { english_ = english; }
+    // The clients' updates go out at most every `ms` (default 50 ms), all of one change
+    // together and in order (state, mirror, messages, cues): about 20 mirrors a second.
+    void setPublishInterval(uint32_t ms) { interval_ = ms; }
+
+private:
+    void publish();
+    void announcePending();
+    int slotOf(int peer) const;
+    void send(int peer, const Message& m) { net_.send(peer, ProtocolCodec::encode(m)); }
+
+    NetTransport& net_;
+    Authority& authority_;
+    HostClock& clock_;
+    Game& game_;
+    const Board& board_;
+    const std::vector<Town>& towns_;
+    std::vector<std::pair<int, int>> seats_;
+    std::vector<Notice> collected_;
+    CuesMessage cues_; // sounds, films and music cues since the last publish
+    uint32_t shuffle_ = 0x9E3779B9u; // the mirrors' deck positions (not the game's generator)
+    std::set<uint64_t> announced_;
+    std::set<int> lost_;
+    uint64_t published_ = ~0ull;
+    uint32_t interval_ = 50;
+    std::chrono::steady_clock::time_point lastPublish_{};
+    std::vector<std::string> notes_;
+    bool english_ = false;
+};
+
+class NetClientSession {
+public:
+    NetClientSession(NetTransport& net, int peer, int slot, const Board& board, const std::vector<Town>& towns);
+    // The game the client's window shows (stage B4b): it takes the host's Mirror messages
+    // and gets the messages and cues in its queues; without one they are kept here.
+    void setMirror(Game* mirror) { mirror_ = mirror; }
+    uint64_t mirrorRevision() const { return mirrorRevision_; }
+
+    void update();
+    bool lost() const { return lost_; }
+    const std::string& reason() const { return reason_; }
+    int slot() const { return slot_; }
+    // The last state the host sent (none before the first) and its revision.
+    const PublicState* state() const { return state_ ? &*state_ : nullptr; }
+    uint64_t revision() const { return revision_; }
+    // Sends a command for this client's slot; its id (the Ack names it).
+    uint64_t submit(CommandKind kind, int a = 0, int b = -1);
+    // Tests: a forged command that claims another slot and client (the host must refuse it).
+    uint64_t submitClaiming(int slot, int client, CommandKind kind, int a = 0, int b = -1);
+    std::optional<CommandResult> result(uint64_t id) const;
+    std::vector<Notice> takeNotices();
+    std::vector<PendingMessage> takePending();
+    void presentationDone(uint64_t pending);
+    // The client's window reached `kind` (HostClock's mirror hook): the host's Pending for
+    // it, if any, is answered.
+    void proposed(ClockKind kind);
+    // Asks the host for its current state again (after the lobby, which took the stream).
+    void requestSnapshot();
+
+private:
+    NetTransport& net_;
+    int peer_, slot_;
+    const Board& board_;
+    const std::vector<Town>& towns_;
+    std::optional<PublicState> state_;
+    uint64_t revision_ = 0, nextId_ = 1;
+    std::map<uint64_t, CommandResult> results_;
+    std::vector<Notice> notices_;
+    std::vector<PendingMessage> pending_;
+    std::map<ClockKind, uint64_t> reached_; // steps the window reached before their Pending
+    Game* mirror_ = nullptr;
+    uint64_t mirrorRevision_ = 0;
+    bool lost_ = false;
+    std::string reason_;
+};
+
+} // namespace dtvr

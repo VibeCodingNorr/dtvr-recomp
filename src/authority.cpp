@@ -99,6 +99,14 @@ bool Authority::assignRemote(int slot, int client) {
     return true;
 }
 
+bool Authority::assignComputer(int slot) {
+    if (slot < 0 || slot >= kPlayerSlots || !humanControl(controls_[size_t(slot)].controller)) return false;
+    if (!game_.setComputer(slot, true)) return false;
+    controls_[size_t(slot)] = SlotControl{Controller::Computer, kHostClient};
+    ++revision_;
+    return true;
+}
+
 bool Authority::assignLocal(int slot) {
     if (slot < 0 || slot >= kPlayerSlots || !humanControl(controls_[size_t(slot)].controller)) return false;
     controls_[size_t(slot)] = humanOf(kHostClient);

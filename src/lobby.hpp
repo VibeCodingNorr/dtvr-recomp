@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The network lobby's logic (no SDL; docs/architecture.md "Stand B3"): a host takes
+// joiners over the TCP transport, compares their Hello with its own (protocol, rules, save
+// format, edition, game data), asks its user to confirm each one, assigns the eight player
+// slots (open, the host's human, a network player, a computer) like PLAYER's buttons and
+// starts the game; a client connects, says Hello and follows the host's lobby.
+#pragma once
+
+#include "net_transport.hpp"
+#include "protocol.hpp"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace dtvr {
+
+class LobbyHost {
+public:
+    struct Peer {
+        int peer = 0;
+        enum class State { AwaitingHello, AwaitingApproval, Joined } state = State::AwaitingHello;
+        std::string name; // from its Hello
+        uint32_t since = 0; // when it connected (the Hello deadline)
+    };
+    static constexpr uint32_t kHelloMs = 10000; // a connection without its Hello is closed
+    void setHelloDeadline(uint32_t ms) { helloMs_ = ms; } // tests
+    static constexpr int kMaxJoined = kPlayerSlots - 1; // the host keeps at least one slot
+
+    // Listens on every address at `port`. `names`: the drivers' names (texts 120-127).
+    static std::unique_ptr<LobbyHost> open(uint16_t port, const HelloMessage& mine, const Board& board,
+                                           const std::vector<Town>& towns,
+                                           const std::array<std::string, kPlayerSlots>& names, std::string& error,
+                                           const std::string& address = "", const NetOptions& options = NetOptions{});
+
+    // Network events; `nowMs` for closing refused joiners after their answer went out.
+    void update(uint32_t nowMs);
+    uint16_t port() const { return net_->port(); }
+    const std::array<LobbySlot, kPlayerSlots>& slots() const { return slots_; }
+    const std::vector<Peer>& peers() const { return peers_; }
+    // Messages for the user since the last call (German or English by `english`).
+    std::vector<std::string> takeNotes();
+    void setEnglish(bool english) { english_ = english; }
+
+    // The host's user confirms (or refuses) a joiner whose Hello matched.
+    bool approve(int peer, bool accept, uint32_t nowMs);
+    // PLAYER's buttons: a slot is open, the host's human, a computer or `peer`'s (joined;
+    // a peer plays one slot, an earlier one of his is opened).
+    bool setSlot(int slot, LobbySlotKind kind, int peer = 0);
+    // At least two players, at least one human, and every joined peer has a slot.
+    bool canStart() const;
+    // [Player] P0..P7 for the new game: 0 open, 1 human (the host's or a remote one), 2 computer.
+    std::array<uint8_t, kPlayerSlots> statuses() const;
+    // Tells every peer the game starts; false when canStart() does not hold.
+    bool start();
+    bool started() const { return started_; }
+    // The host's own driver name (slot 0 while it is the host's player).
+    void setHostName(const std::string& name);
+    NetTransport& transport() { return *net_; }
+
+private:
+    LobbyHost(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
+              const std::vector<Town>& towns, const std::array<std::string, kPlayerSlots>& names);
+    Peer* find(int peer);
+    void broadcast();
+    void send(int peer, const Message& m);
+    void note(const std::string& german, const std::string& english) { notes_.push_back(english_ ? english : german); }
+
+    std::unique_ptr<NetTransport> net_;
+    HelloMessage mine_;
+    const Board& board_;
+    const std::vector<Town>& towns_;
+    std::array<std::string, kPlayerSlots> names_;
+    std::array<LobbySlot, kPlayerSlots> slots_{};
+    std::vector<Peer> peers_;
+    std::vector<std::pair<int, uint32_t>> closing_; // refused peers: disconnect after the answer
+    std::vector<std::string> notes_;
+    bool english_ = false, started_ = false;
+    uint32_t helloMs_ = kHelloMs;
+};
+
+class LobbyClient {
+public:
+    enum class State { Connecting, WaitingApproval, Joined, Started, Refused, Lost };
+    static std::unique_ptr<LobbyClient> join(const std::string& address, uint16_t port, const HelloMessage& mine,
+                                             const Board& board, const std::vector<Town>& towns, std::string& error,
+                                             const NetOptions& options = NetOptions{});
+    void update();
+    State state() const { return state_; }
+    const std::string& reason() const { return reason_; } // Refused / Lost: why
+    const LobbyMessage& lobby() const { return lobby_; }
+    int peer() const { return peer_; }
+    NetTransport& transport() { return *net_; }
+
+private:
+    LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
+                const std::vector<Town>& towns);
+    std::unique_ptr<NetTransport> net_;
+    HelloMessage mine_;
+    const Board& board_;
+    const std::vector<Town>& towns_;
+    State state_ = State::Connecting;
+    std::string reason_;
+    LobbyMessage lobby_;
+    int peer_ = 0;
+};
+
+} // namespace dtvr

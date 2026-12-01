@@ -14,6 +14,7 @@
 
 #include <array>
 #include <climits>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,9 @@ struct Notice {
     // seg2:0407 (portrait seg2:2D8D, hand stack 047D, zoom DS:9C70 at 0431, centring 044E).
     // A sleeper's message has both set to him. Presentation only.
     int candidate = -1, started = -1;
+    // The acting player (DS:94E2) when the message was made: a question or a card picture
+    // is his alone (the network filter noticesFor; stage B4). Presentation only.
+    int actor = -1;
 };
 // A sound of seg1:2C9B(channel, sound, loops): sound = index into the table of
 // snd/fx files (seg1:2E90 ff., docs/formats.md "Sounds"); cosmetic, no rule effect.
@@ -632,6 +636,16 @@ public:
     const Calendar& calendar() const { return calendar_; }
     // Messages produced by the last command (German, for the viewer log).
     const std::vector<std::string>& messages() const { return messages_; }
+    // The host's network session sees every message as it is made (stage B4), before the
+    // window takes it. A copy of the game does not inherit the tap.
+    void setNoticeTap(std::function<void(const Notice&)> tap) { tap_.notice = std::move(tap); }
+    // The same for the other presentation output (stage B4b): sounds, card films, music cues.
+    void setCueTaps(std::function<void(const SoundCue&)> sound, std::function<void(const FilmCue&)> film,
+                    std::function<void(const std::string&)> music) {
+        tap_.sound = std::move(sound);
+        tap_.film = std::move(film);
+        tap_.music = std::move(music);
+    }
     // Most commands clear this log first, also when they are refused (Authority keeps that
     // for the commands it refuses before calling them).
     void clearMessages() { messages_.clear(); }
@@ -664,10 +678,24 @@ private:
     void pushNotice(Notice n) {
         n.seq = nextNotice_++;
         if (changeCandidate_ >= 0) n.candidate = changeCandidate_, n.started = startedPlayer_;
+        n.actor = escapePlayer();
+        if (tap_.notice) tap_.notice(n);
         notices_.push_back(std::move(n));
     }
     void notice(int text, std::vector<NoticeArg> args = {}) { pushNotice({text, std::move(args)}); }
-    void sound(int channel, int index, int loops = 0) { sounds_.push_back({channel, index, loops, nextNotice_}); }
+    void sound(int channel, int index, int loops = 0) { soundCue({channel, index, loops, nextNotice_}); }
+    void soundCue(const SoundCue& cue) {
+        sounds_.push_back(cue);
+        if (tap_.sound) tap_.sound(cue);
+    }
+    void film(const FilmCue& cue) {
+        films_.push_back(cue);
+        if (tap_.film) tap_.film(cue);
+    }
+    void musicCue(std::string cue) {
+        if (tap_.music) tap_.music(cue);
+        music_.push_back(std::move(cue));
+    }
     // seg2:2676: the moving vehicle reaches `field`; the first other driver in play
     // standing there draws random(1), on 0 the horn Hupe of the mover sounds.
     void honk(int field);
@@ -846,6 +874,15 @@ private:
     std::string finishMusic_ = "z1"; // cosmetic; reuses the existing draw, no new RNG call
     std::vector<std::string> music_; // transient presentation commands, never saved
     std::vector<std::string> messages_;
+    struct PresentationTap { // not copied with the game
+        std::function<void(const Notice&)> notice;
+        std::function<void(const SoundCue&)> sound;
+        std::function<void(const FilmCue&)> film;
+        std::function<void(const std::string&)> music;
+        PresentationTap() = default;
+        PresentationTap(const PresentationTap&) {}
+        PresentationTap& operator=(const PresentationTap&) { return *this; }
+    } tap_;
 };
 
 } // namespace dtvr

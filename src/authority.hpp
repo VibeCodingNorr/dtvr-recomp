@@ -146,6 +146,9 @@ public:
     // A human slot handed to a remote client (> kHostClient) or back to this machine.
     bool assignRemote(int slot, int client);
     bool assignLocal(int slot);
+    // A human slot whose client is gone, handed to a computer by the host's decision
+    // (stage B4): the status byte 2 (Game::setComputer) and the host's Computer.
+    bool assignComputer(int slot);
     // Rebuilds the table and the rules record from the game (after a new game or a load);
     // the revision stays.
     void resetControls();

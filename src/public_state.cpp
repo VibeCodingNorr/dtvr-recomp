@@ -55,14 +55,16 @@ int PublicState::cardTypeOfSlot(int deckSlot) const {
 
 std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, int actingSlot) {
     std::vector<Notice> out;
-    for (const Notice& n : notices)
-        if (viewer == actingSlot) out.push_back(n);
+    for (const Notice& n : notices) {
+        const int owner = n.actor >= 0 ? n.actor : actingSlot; // the actor when it was made
+        if (viewer == owner) out.push_back(n);
         else if (n.buttons != 4) { // the question stays the acting player's
             out.push_back(n);
             // A card picture shows a card of the acting player's hand: the Weihnachten gift
             // (seg3:126F, game_drago.cpp) and the question's clearing card (game.cpp step).
             out.back().cardPicture = -1;
         }
+    }
     return out;
 }
 

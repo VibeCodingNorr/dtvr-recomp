@@ -26,6 +26,7 @@ public:
     // Read the game here; players' input goes through input() (the authority, stage A2).
     // The mutable Game remains for the clock steps (stage A3), loading and set-up.
     Game& game() { return *game_; }
+    const Board& board() const { return board_; }
     LocalInput& input() { return input_; }
     const Authority& authority() const { return authority_; }
     // The host's clock steps and session rules (stage A3a).

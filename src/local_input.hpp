@@ -6,6 +6,8 @@
 
 #include "authority.hpp"
 
+#include <functional>
+
 namespace dtvr {
 
 class LocalInput {
@@ -23,10 +25,20 @@ public:
     bool act(CommandKind kind, int a = 0, int b = -1);
 
     Authority& authority() { return authority_; }
+    // A network client's window (stage B4b): commands of its own slot go to the host
+    // through `send`; nothing is applied here (the mirror follows the host). Other slots'
+    // inputs are dropped like a human's input on a computer's turn.
+    void setRemote(std::function<void(CommandKind, int, int)> send, int slot) {
+        remote_ = std::move(send);
+        remoteSlot_ = slot;
+    }
+    bool remote() const { return bool(remote_); }
 
 private:
     Authority& authority_;
     uint64_t nextId_ = 1;
+    std::function<void(CommandKind, int, int)> remote_;
+    int remoteSlot_ = -1;
 };
 
 } // namespace dtvr

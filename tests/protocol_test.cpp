@@ -5,6 +5,7 @@
 // refused or decode to valid fields, never crash.
 #include "protocol.hpp"
 #include "save.hpp"
+#include "snapshot.hpp"
 
 #include <cstdio>
 #include <random>
@@ -198,6 +199,31 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(PresentationDoneMessage{PresentationDone{99, 4}}));
         CHECK(roundTrip(SnapshotRequestMessage{55}, towns, out) && std::get<SnapshotRequestMessage>(out).lastRevision == 55);
         corpus.push_back(ProtocolCodec::encode(SnapshotRequestMessage{55}));
+        // Pending, the mirror and the cues (stages B4a / B4b).
+        CHECK(roundTrip(PendingMessage{12, ClockKind::SettleLastField}, towns, out)
+              && std::get<PendingMessage>(out).kind == ClockKind::SettleLastField);
+        corpus.push_back(ProtocolCodec::encode(PendingMessage{12, ClockKind::SettleLastField}));
+        const uint64_t hostBefore = SnapshotCodec::hash(g);
+        const uint32_t rngBefore = g.sessionRandom().state();
+        const std::string mirrorText = SnapshotCodec::encodeFor(g, 0, 7);
+        // The mirror's deck positions come from its own generator: the host's game and its
+        // generator are untouched.
+        CHECK(SnapshotCodec::hash(g) == hostBefore && g.sessionRandom().state() == rngBefore);
+        CHECK(SnapshotCodec::encodeFor(g, 0, 7) == mirrorText && SnapshotCodec::encodeFor(g, 0, 8) != mirrorText);
+        CHECK(roundTrip(MirrorMessage{9, mirrorText}, towns, out) && std::get<MirrorMessage>(out).text == mirrorText);
+        CHECK(mirrorText.size() > 1000 && !roundTrip(MirrorMessage{9, "bad\tbyte"}, towns, out));
+        CuesMessage cues;
+        cues.sounds.push_back(SoundCue{2, 19, 0, 5, 0});
+        cues.sounds.push_back(SoundCue{-1, 0, 0, 6, 620}); // a pause
+        cues.films.push_back(FilmCue{4, 1, "Punch.wav"});
+        cues.music = {"f3", "a1"};
+        CHECK(roundTrip(cues, towns, out));
+        const CuesMessage& back = std::get<CuesMessage>(out);
+        CHECK(back.sounds.size() == 2 && back.sounds[1].pauseMs == 620 && back.films.size() == 1
+              && std::string(back.films[0].sound) == "Punch.wav" && back.music == cues.music);
+        corpus.push_back(ProtocolCodec::encode(cues));
+        cues.music = {"F3"}; // only a-z / 0-9
+        CHECK(!roundTrip(cues, towns, out));
     }
     // PublicState of every viewer during a game, and the filtered notices.
     {

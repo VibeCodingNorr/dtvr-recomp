@@ -249,7 +249,18 @@ int main() {
     // The last page is the Spielanleitung (recomp addition): entered, LB / RB / Tab then
     // switch its sections instead of the pages.
     const int manual = pageIndex(m, "Spielanleitung");
-    CHECK(manual == int(m.pages().size()) - 1 && m.pages()[size_t(manual)].manual && controls == manual - 1);
+    CHECK(manual == int(m.pages().size()) - 1 && m.pages()[size_t(manual)].manual && controls == manual - 2);
+    { // The network page (recomp, stage B3) between Steuerung and the Spielanleitung.
+        const int network = pageIndex(m, "Netzwerkspiel");
+        CHECK(network == manual - 1 && m.pages()[size_t(network)].items.size() == 2);
+        CHECK(m.pages()[size_t(network)].items[0].command == Action::HostGame
+              && m.pages()[size_t(network)].items[1].command == Action::JoinGame);
+        CHECK(planCommand(Action::HostGame).hide && planCommand(Action::JoinGame).hide);
+        RecompMenu english;
+        english.setManualLanguage(ManualLanguage::English);
+        english.open(base, true);
+        CHECK(pageIndex(english, "Network game") >= 0 && pageIndex(english, "Netzwerkspiel") < 0);
+    }
     CHECK(m.input(Input::PrevPage) == Action::None && m.page() == manual && m.inItems() && m.onManual());
     CHECK(m.manual().tab() == ManualState::Tab::Cards && m.manual().card() == 0);
     CHECK(m.input(Input::Right) == Action::None && m.manual().card() == 1);

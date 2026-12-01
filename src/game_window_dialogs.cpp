@@ -44,7 +44,7 @@ void GameWindow::updateInvest() {
     // VK_BACK and seg8:73B9 -> 714C declines. The wait starts when the window is in front
     // (the rebuild's message window can still show the change's messages); the recomp menu
     // holds it.
-    if (!invest.isOpen() || p < 0 || !g.isComputer(p)) return;
+    if (!invest.isOpen() || p < 0 || !elsewhere(p)) return;
     if (screen_.messages().open() || screen_.film().active() || recompMenu_.isOpen()) {
         invest.restartWait(SDL_GetTicks());
         return;
@@ -79,7 +79,7 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
     // and STOP with Escape, Backspace or S; other keys do nothing. WM_LBUTTONDOWN
     // (seg7:6C71) uses the two button areas. Computers press inside the tick. 6C0D reads
     // only wParam, so auto-repeated keys press too (and are ignored while a flag is set).
-    if (play_.game().phase() == Game::Phase::Risiko && !play_.game().isComputer(play_.game().currentPlayer())
+    if (play_.game().phase() == Game::Phase::Risiko && !elsewhere(play_.game().currentPlayer())
         && !screen_.messages().open() && !menu_.isOpen() && !saveDialog.isOpen()) {
         int button = 0;
         if (click && event.button.button == SDL_BUTTON_LEFT)
@@ -94,7 +94,7 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
     }
     if (screen_.invest().isOpen() && !screen_.messages().open()) { // seg8:7098
         const Game& g = play_.game();
-        if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) {
+        if (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer())) {
             // seg1:00D2 drops keys and buttons while a computer is the current player
             // (GameWindow::computerTurnFilter took them already); kept as a guard.
             return true;

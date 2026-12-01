@@ -407,6 +407,154 @@ a bad length, a silent peer timed out while the keepalive holds a quiet one, abo
 both sides and a local disconnect, the peer limit, a refused connect, names refused,
 IPv6 loopback and the any-address host; it runs clean under TSan and ASan.
 
+### Stand B3 (2026-12-01): lobby
+
+The recomp menu has a page Netzwerkspiel / Network game (German or English after the
+edition, like the Spielanleitung) with "Spiel eröffnen" and "Spiel beitreten". Both open the
+lobby window (`src/lobby_view.hpp`, recomp, modal; the game behind it waits): paper and the
+wooden window border of the installation's sprites, the game font, PLAYER's eight driver
+rows and SBBUTTON's red focus frame. Its content and input are SDL-free
+(`src/lobby_screen.hpp`), the network side too (`src/lobby.hpp`):
+
+- Host: listens on every address at port 41997. A joiner's Hello is compared with the
+  host's (`ProtocolCodec::mismatch`: protocol, rules, save format, edition, game data); a
+  mismatch is refused with the reason (shown in the joiner's lobby) and the connection
+  ends; a matching joiner waits for the host's confirmation (Return accepts, Backspace
+  refuses). Driver rows cycle with Left / Right (or a click on a row's halves) through
+  open, the host's player, a computer and each confirmed network player (one slot per
+  player); Start needs two players, a human, and a slot for every confirmed player. A
+  player who leaves frees his slot. Every change goes to the confirmed players as a
+  Lobby message (protocol version 2 adds Lobby and JoinResult).
+- Client: an address row (keyboard: digits, '.', ':', a-f, brackets; IPv4, IPv6,
+  `address:port`, `[v6]:port`; the pad: Up / Down turn the last character through
+  `0-9 . : a-f`, Right adds one, Backspace removes one, Return connects), then the host's
+  lobby read-only with its own driver marked and the state (waiting, joined, refused with
+  the reason, connection lost).
+- Start: the host's game starts with the lobby's slots (`newGame` with P0..P7: open, human,
+  computer) and hands the network players' slots to their clients in the authority
+  (`assignRemote`); clients learn it from the Lobby message. Their windows and commands
+  are stage B4.
+
+`tests/lobby_test.cpp` runs a host and four joiners over loopback (another edition
+refused with its reason, one refused by the host, two confirmed, slots assigned, moved
+and cycled, a leaver's slot freed, the start) and the window's rows, address editing and
+parsing. The page is covered in `tests/recomp_menu_test.cpp`.
+
+### Stand B4a (2026-12-01): the network session (no window yet)
+
+Stage B4 is split: B4a is the running game over the network without SDL
+(`src/net_session.hpp`), B4b the client's window, the host window's pause notice, the
+player names in the lobby and the two-process smoke run.
+
+- Host (`NetHostSession`): takes each client's Command into the authority as that
+  client (`Command::client` is set from the connection, whatever the client wrote) and
+  answers with an Ack; a step of the host's clock that waits for a client's view is
+  announced to that client once (`Pending`, protocol version 3) and its
+  `PresentationDone` goes to the clock; after every change (revision or new messages)
+  each client gets its PublicState (`PublicSnapshot`) and the messages made since,
+  filtered for it (`noticesFor`). The messages are collected as the game makes them
+  (`Game::setNoticeTap`, not copied with a game), before the host's window takes them.
+- A client whose connection ends pauses the game (`paused()`, a note for the host's
+  user) until the host hands his slot to a computer (`giveToComputer`: the status byte
+  2, `Authority::assignComputer`; only where a computer can take a turn over, i.e. not
+  inside the lost player's own move) or plays it himself (`giveToHost`).
+- Client (`NetClientSession`): sends commands for its seat (the authority refuses them
+  when another slot acts) at the revision it has seen (`kAnyRevision` for Step and the
+  Risiko keys), keeps the Acks, the messages, the last PublicState and its revision,
+  and answers Pending with PresentationDone.
+
+`tests/net_session_test.cpp` plays complete games (one stage: start, the destination,
+the Master-Rallye's end) over loopback in one process: the host's game with its own
+human, two network players and a computer; the host's clock waits for the network
+players' views (Network policy) and the bots play by what they see (the clients by their
+PublicState). At the end each client's state is byte-identical to the host's PublicState
+for its slot at the same revision. A fourth game loses a client: the game pauses until
+the host hands the slot over, and finishes. It runs clean under TSan.
+
+### Stand B4b1 (2026-12-01): the client's mirror and the cues
+
+The client's game window reads a `Game` everywhere (the game screen, the dialogs, the
+computers' replays), not a TableState. So the host sends each client, besides its
+PublicState, a mirror of its game (`Mirror`, protocol version 4): the snapshot of a copy
+with everything the slot may not know replaced (`SnapshotCodec::encodeFor`) — the
+generator reset, the deck reduced to one card of each type left (the shop's offer) at
+shuffled positions with the rest taken (neither the next card nor the deck's content, and
+with it the other hands, can be read), other hands as placeholders of their size, no
+undo text, no viewer log, no countdowns, the obstacle question only for the acting
+player and only the slot's own investments. `PublicState(mirror, slot)` equals
+`PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
+cues its window has not taken yet, and gets the host's messages (`Notices`) and the
+sounds, card films and music cues (`Cues`, public like the card films of the hotseat
+game) into the mirror's queues with their sequence numbers (`Game::setCueTaps` collects
+them on the host as the game makes them). The client never simulates: its mirror only
+changes by the host's snapshots. `tests/net_session_test.cpp` checks after complete games
+that each mirror shows the slot's PublicState, the own hand, placeholders for the others,
+a deck of the offer's size and another generator, and that messages and sounds arrived;
+`tests/protocol_test.cpp` covers Pending, Mirror and Cues.
+
+### Stand B4b2 (2026-12-01): the client's window, the host's pause
+
+- Client: when the lobby says the game starts, the window becomes the mirror's window
+  (`game_window_net.cpp`): `NetClientSession` keeps `play_.game()` as the host's mirror;
+  `LocalInput` sends the own slot's inputs to the host and drops the others'
+  (`setRemote`); the clock runs with the Mirror policy (a proposed step only answers the
+  host's Pending for it, the game never steps itself). Every slot but the own one counts
+  as played elsewhere (`GameWindow::elsewhere`, where the window asked
+  `Game::isComputer` before): no input, no dialogs of their stops, their messages close
+  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`), and
+  their hand stack is drawn as card backs with the count (`setHiddenHands`). A client
+  saves nothing. A lost connection returns to the title.
+- Host: the clock runs with the Network policy, `NetHostSession` runs every frame, the
+  network players' slots count as played elsewhere and their slot machines run by
+  themselves (the keys are pressed at the client, whose view the host waits for). A lost
+  client opens the question in the lobby window's style: "Ein Computer fährt weiter"
+  (only at the start of a turn) or "Ich fahre für ihn weiter"; the game waits meanwhile.
+- Bandwidth, measured with the German retail data (700 fields, 115 towns, a computer
+  game of four, every 50th step): a Mirror frame about 47 KB, a PublicSnapshot frame
+  about 16 KB, per change and client; the host sends at most one of each per frame.
+- Smoke with two real processes (dummy video driver, `--press` scripts, private analysis
+  directory): the host opens the lobby, the client joins at 127.0.0.1 by the pad's
+  address wheel, the host confirms him, gives him driver 1 and starts; the client rolls
+  (Würfeln, the lever, the reels), the host's clock waits for his slot window, the move
+  starts and he drives; both windows show the same panel (destination, 3 steps left,
+  the field). When the client process ends, the host shows the pause question.
+
+### Stand B4b3 (2026-12-01): names, questions, early answers, hardening
+
+- Lobby: a name row ("Dein Name", host and joiner) takes typed text and the on-screen
+  keyboard (pad A / Return on the row) with SBINPUT's rules (`appendNameText`,
+  `eraseNameChar`, 18 characters); the joiner's name goes in his Hello, the host's on
+  his driver. Escape (or Abbrechen) with connections asks "Lobby schließen?", and Start
+  over a running game asks "Laufendes Spiel beenden?" (Yes / No in the lobby's style).
+  The host refuses joiners when seven are confirmed ("das Spiel ist voll"), tells a
+  joiner still waiting at the start "Das Spiel hat begonnen.", and closes a connection
+  without its Hello after 10 s (keepalives do not count). Addresses: a missing port
+  (`127.0.0.1:`, `[::1]:`) and anything `inet_pton` does not take (`1.2.3.4:5:6`, names)
+  are refused.
+- A step the client's window reaches before the host's Pending for it is remembered
+  with the client's revision and answered as soon as the Pending (which now carries the
+  host's revision at the proposal, protocol version 5) arrives with a revision no newer;
+  the reverse order answers at the next proposal. Neither waits for the host's timeout
+  (`tests/net_session_test.cpp`, both orders).
+- The host bundles the clients' updates: state and mirror only when the game changed,
+  at most every 50 ms (about 20 mirrors, i.e. under 1 MB, a second per client with the
+  German data), messages and cues in the same bundle and order.
+- Messages carry the player acting when they were made (`Notice::actor`); the filter
+  uses it, so a question or a card picture made in one player's turn never reaches the
+  next player when the update goes out after the change.
+- The mirror carries no computer plans (route, card, town, shop and sale plans: they
+  tell what the computers do next; the client's window shows their results), no event
+  places (`places_` index the place tables cyclically and would tell the next place;
+  the window takes an event's place from its message) and no event hold
+  (`events_.hold`). `events_.turns` stays: every player sees the number of player
+  changes, the music follows it.
+- Known and accepted (original rule): the slot machine's results come from the MS C
+  generator (`rand()`, a 32-bit LCG with 15 visible bits); a player who records enough
+  results could reconstruct its state and predict draws. The host never sends the
+  generator; the rule itself is rally.exe's.
+- `tests/net_session_test.cpp` also sends forged commands from a client (other slots,
+  other clients, any kind) during complete games: none is accepted.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

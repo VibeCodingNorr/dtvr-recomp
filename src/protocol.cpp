@@ -4,6 +4,7 @@
 #include "edition.hpp"
 #include "protocol_wire.hpp"
 #include "save.hpp"
+#include "snapshot.hpp"
 
 #include <stdexcept>
 #include <type_traits>
@@ -100,6 +101,40 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (const Notice& n : m->notices) writeNotice(o, n);
     } else if (const auto* m = std::get_if<SnapshotRequestMessage>(&message)) {
         wire::u64(o, m->lastRevision);
+    } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
+        wire::u8(o, m->accepted);
+        wire::i32(o, m->peer);
+        wire::str(o, m->reason, kMaxReasonBytes);
+    } else if (const auto* m = std::get_if<LobbyMessage>(&message)) {
+        wire::i32(o, m->you);
+        for (const LobbySlot& s : m->slots) {
+            wire::u8(o, uint8_t(s.kind));
+            wire::i32(o, s.peer);
+            wire::str(o, s.name, kMaxNameBytes);
+        }
+        wire::u8(o, m->started);
+    } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
+        wire::u64(o, m->pending);
+        wire::u8(o, uint8_t(m->kind));
+        wire::u64(o, m->revision);
+    } else if (const auto* m = std::get_if<MirrorMessage>(&message)) {
+        wire::u64(o, m->revision);
+        if (m->text.size() > kMaxFrameBytes - 64) throw std::length_error("protocol: mirror too large");
+        wire::u32(o, uint32_t(m->text.size()));
+        o.insert(o.end(), m->text.begin(), m->text.end());
+    } else if (const auto* m = std::get_if<CuesMessage>(&message)) {
+        if (m->sounds.size() > kMaxCues || m->films.size() > kMaxCues || m->music.size() > kMaxCues)
+            throw std::length_error("protocol: too many cues");
+        wire::u32(o, uint32_t(m->sounds.size()));
+        for (const SoundCue& s : m->sounds)
+            for (int v : {s.channel, s.sound, s.loops, s.afterNotice, s.pauseMs}) wire::i32(o, v);
+        wire::u32(o, uint32_t(m->films.size()));
+        for (const FilmCue& f : m->films) {
+            wire::i32(o, f.film);
+            wire::i32(o, f.loops);
+        }
+        wire::u32(o, uint32_t(m->music.size()));
+        for (const std::string& s : m->music) wire::str(o, s, 8);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -186,6 +221,69 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     case MessageType::SnapshotRequest: {
         SnapshotRequestMessage m;
         ok = r.u64(m.lastRevision);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::JoinResult: {
+        JoinResultMessage m;
+        ok = r.flag(m.accepted) && r.i32(m.peer, 0, kMaxClient) && r.str(m.reason, kMaxReasonBytes)
+             && validUtf8(m.reason);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Lobby: {
+        LobbyMessage m;
+        ok = r.i32(m.you, 0, kMaxClient);
+        for (LobbySlot& s : m.slots) {
+            uint8_t kind = 0;
+            ok = ok && r.u8(kind) && kind <= uint8_t(LobbySlotKind::Computer) && r.i32(s.peer, 0, kMaxClient)
+                 && r.str(s.name, kMaxNameBytes) && validUtf8(s.name);
+            s.kind = LobbySlotKind(kind);
+        }
+        ok = ok && r.flag(m.started);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Mirror: {
+        MirrorMessage m;
+        uint32_t n = 0;
+        ok = r.u64(m.revision) && r.u32(n) && n <= kMaxFrameBytes && size_t(end - p) >= n;
+        if (ok) {
+            m.text.assign(reinterpret_cast<const char*>(p), n);
+            p += n;
+            for (char c : m.text) ok = ok && ((c >= 0x20 && c < 0x7F) || c == '\n');
+        }
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Cues: {
+        CuesMessage m;
+        size_t n = 0;
+        ok = r.count(n, kMaxCues);
+        if (ok) m.sounds.resize(n);
+        for (SoundCue& s : m.sounds)
+            ok = ok && r.i32(s.channel, -1, 7) && r.i32(s.sound, 0, 255) && r.i32(s.loops, 0, 1000)
+                 && r.i32(s.afterNotice, -1, 1 << 30) && r.i32(s.pauseMs, 0, 60000);
+        ok = ok && r.count(n, kMaxCues);
+        if (ok) m.films.resize(n);
+        for (FilmCue& f : m.films) {
+            ok = ok && r.i32(f.film, 1, 4) && r.i32(f.loops, 1, 100);
+            f.sound = filmSound(f.film);
+        }
+        ok = ok && r.count(n, kMaxCues);
+        if (ok) m.music.resize(n);
+        for (std::string& s : m.music) {
+            ok = ok && r.str(s, 8) && !s.empty();
+            for (char c : s) ok = ok && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+        }
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Pending: {
+        PendingMessage m;
+        uint8_t kind = 0;
+        ok = r.u64(m.pending) && r.u8(kind) && kind < kClockKinds && r.u64(m.revision);
+        m.kind = ClockKind(kind);
         put(std::move(m));
         break;
     }

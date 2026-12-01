@@ -22,6 +22,9 @@
 
 namespace dtvr {
 
+// The sound of card film `film` (1 Nägel, 2 Schlafen, 3 Zucker, 4 Punch), "" otherwise.
+const char* filmSound(int film);
+
 class SnapshotCodec {
 public:
     static constexpr int kVersion = 1;
@@ -31,6 +34,20 @@ public:
     static bool decode(Game& game, const std::string& text, std::string& error);
     // FNV-1a 64 of encode(game): the state hash of the replay tests and logs.
     static uint64_t hash(const Game& game);
+
+    // The client's mirror (snapshot_mirror.cpp, stage B4b). encodeFor: the host's game as
+    // `viewer` may see it — no generator, the deck reduced to the shop's offer at shuffled
+    // positions, other hands as placeholders of their size, no countdowns, no undo text, no
+    // viewer log, the obstacle question only for the acting player, only the viewer's
+    // investments; PublicState(mirror, viewer) equals PublicState(host, viewer).
+    static std::string encodeFor(const Game& game, int viewer, uint32_t shuffleSeed);
+    // The mirror takes such a snapshot; the messages and cues not yet taken stay queued.
+    static bool applyMirror(Game& mirror, const std::string& text, std::string& error);
+    // The host's messages and cues into the mirror's queues as made (sequence numbers kept).
+    static void injectNotice(Game& mirror, Notice n);
+    static void injectSound(Game& mirror, const SoundCue& s);
+    static void injectFilm(Game& mirror, const FilmCue& f);
+    static void injectMusic(Game& mirror, const std::string& m);
 
 private:
     static bool fill(Game& game, const std::string& text, std::string& error);

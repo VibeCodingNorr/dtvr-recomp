@@ -17,6 +17,8 @@
 #include "held_input.hpp"
 #include "logo_view.hpp"
 #include "music_player.hpp"
+#include "lobby_view.hpp"
+#include "net_session.hpp"
 #include "osk_view.hpp"
 #include "presentation_clock.hpp"
 #include "recomp_menu_view.hpp"
@@ -120,6 +122,20 @@ private:
     // game_window_input.cpp
     void handleEvent(const SDL_Event& event);
     void handleRecompMenu(const SDL_Event& event);
+    // game_window_lobby.cpp: the network lobby (recomp, stage B3)
+    void openLobby(bool hostGame);
+    void handleLobbyEvent(const SDL_Event& event);
+    void updateLobby();
+    void startNetworkGame();
+    bool lobbyEnglish() const;
+    std::array<std::string, kPlayerSlots> driverNames() const;
+    HelloMessage lobbyHello() const;
+    // game_window_net.cpp: the running network game (recomp, stage B4b)
+    bool elsewhere(int slot) const;
+    void startHostSession(LobbyHost& host);
+    void startClientSession(LobbyClient& client);
+    void updateNet();
+    void answerPause(const LobbyScreen::Result& r);
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);
@@ -250,6 +266,11 @@ private:
     bool logoSkipButton_ = false;            // a left click ended the logo; its release is dropped
     SDL_Keycode heldArrow_ = SDLK_UNKNOWN; // seg4:01F2: DS:A77A held
     bool modal_ = false, moving_ = false;  // computed each frame, used by the input
+    LobbyView lobby_; // the network lobby (recomp, stage B3)
+    std::unique_ptr<NetHostSession> netHost_;     // hosting a running network game (B4b)
+    std::unique_ptr<NetClientSession> netClient_; // this window shows a host's game (B4b)
+    int remoteSlot_ = -1;                         // the client's own driver, -1 when not a client
+    bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
 };
 
 } // namespace dtvr

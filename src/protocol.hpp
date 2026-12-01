@@ -21,7 +21,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 1;
+constexpr uint16_t kProtocolVersion = 5; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -35,6 +35,11 @@ enum class MessageType : uint8_t {
     PublicSnapshot = 6,
     Notices = 7,
     SnapshotRequest = 8,
+    JoinResult = 9,
+    Lobby = 10,
+    Pending = 11,
+    Mirror = 12,
+    Cues = 13,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -64,9 +69,51 @@ struct PublicSnapshotMessage {
 };
 struct NoticesMessage { std::vector<Notice> notices; }; // already filtered for the recipient
 struct SnapshotRequestMessage { uint64_t lastRevision = 0; };
+// The host's answer to a joiner's Hello: refused (with the reason, German, for the
+// joiner's lobby) or accepted after the host confirmed him; `peer` is his number.
+struct JoinResultMessage {
+    bool accepted = false;
+    int peer = 0;
+    std::string reason; // UTF-8, at most kMaxReasonBytes
+};
+// The lobby as the host shows it, to every accepted peer after each change (stage B3).
+enum class LobbySlotKind : uint8_t { Open, HostHuman, Remote, Computer };
+struct LobbySlot {
+    LobbySlotKind kind = LobbySlotKind::Open;
+    int peer = 0;     // Remote: the peer playing it
+    std::string name; // UTF-8, at most kMaxNameBytes
+};
+struct LobbyMessage {
+    int you = 0; // the recipient's peer number
+    std::array<LobbySlot, 8> slots{};
+    bool started = false;
+};
+constexpr size_t kMaxReasonBytes = 128;
+// The host waits for the recipient's view before a clock step (HostClock, network policy):
+// the recipient answers PresentationDone{pending} when its window has reached the step.
+struct PendingMessage {
+    uint64_t pending = 0;
+    ClockKind kind = ClockKind::FinishSpin;
+    uint64_t revision = 0; // the host's revision when the step was proposed
+};
+// The recipient's mirror of the host's game (SnapshotCodec::encodeFor): what its game
+// window shows. The text is checked when the client applies it (SnapshotCodec::decode).
+struct MirrorMessage {
+    uint64_t revision = 0;
+    std::string text; // printable ASCII lines
+};
+// The sounds, card films and music cues the host's game made since the last message
+// (public, like the card films of the hotseat game: user decision 2026-12-01).
+struct CuesMessage {
+    std::vector<SoundCue> sounds;
+    std::vector<FilmCue> films; // `sound` from filmSound(film) when decoded
+    std::vector<std::string> music;
+};
+constexpr size_t kMaxCues = 256;
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
-                             PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage>;
+                             PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
+                             LobbyMessage, PendingMessage, MirrorMessage, CuesMessage>;
 
 class ProtocolCodec {
 public:

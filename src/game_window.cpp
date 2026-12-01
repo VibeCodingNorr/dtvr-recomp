@@ -128,7 +128,8 @@ GameWindow::GameWindow(const GameWindowResources& r)
       cards_(r.screen.cards()), musicEnabled_(r.screen.settings().value[Settings::Midi]),
       finishSeen_(r.play.game().finishSerial()), balanceSeen_(r.play.game().balanceSerial()),
       announceSeen_(r.play.game().announceSerial()), risikoPressSeen_(r.play.game().risikoPressSerial()),
-      statementSeen_(r.play.game().statementSerial()) {
+      statementSeen_(r.play.game().statementSerial()), lobby_(r.renderer, r.layout, r.screen.textRenderer()) {
+    lobby_.setSprites(screen_.spriteLookup());
     play_.game().setSpinPresentation(true); // moves start after the slot window (seg2:6426)
     play_.game().setArrivalConfirm(true);   // a human accepts the field with Return (seg2:0BC3)
     play_.game().setBalanceWindow(true);    // the year balance's draws follow the show (seg8:8E38 / 9605)
@@ -283,7 +284,8 @@ int GameWindow::run() {
             if (!swallowLogoSkip(event) && !handleStatementEvent(event)) handleEvent(event); // STAT first: it is modal
         displayControl_.beginFrame();
         screen_.draw();
-        if (!quitAsked_ && screen_.setup().isOpen()) keyboard_.draw(); // the quit question takes the input first
+        lobby_.draw();
+        if (!quitAsked_ && (screen_.setup().isOpen() || lobbyKeyboard_)) keyboard_.draw(); // the quit question takes the input first
         if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
         recompMenu_.draw();
         displayControl_.endFrame();
@@ -349,7 +351,7 @@ bool GameWindow::computerTurnMenuDue() {
 
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
-    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer());
+    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer());
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN

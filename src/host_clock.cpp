@@ -22,6 +22,10 @@ int HostClock::waitsFor(const Authority& authority, ClockKind kind) {
 
 HostClock::Proposal HostClock::propose(const ClockStep& step) {
     Proposal p;
+    if (policy_ == AckPolicy::Mirror) { // the client's window: the host makes the step
+        if (mirrorHook_) mirrorHook_(step);
+        return p;
+    }
     const int client = policy_ == AckPolicy::Local ? kHostClient : waitsFor(authority_, step.kind);
     if (client == kHostClient && pending_.empty()) {
         p.made = true;
@@ -38,6 +42,7 @@ HostClock::Proposal HostClock::propose(const ClockStep& step) {
     q.step = step;
     q.client = client;
     q.since = now_;
+    q.revision = authority_.revision();
     q.done = client == kHostClient; // behind a waiting step: made right after it
     pending_.push_back(q);
     p.pending = q.id;

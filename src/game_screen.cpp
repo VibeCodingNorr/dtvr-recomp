@@ -866,7 +866,8 @@ void GameScreen::draw() {
         && slotWindowMayOpen({film_.active(), filmsQueued_, messages_.open(), game_.hasNotices()})) {
         seenSpin_ = game_.spinSerial();
         const int p = game_.currentPlayer();
-        slot_.start(game_.lastReels(), slotNow, p >= 0 && game_.isComputer(p));
+        slot_.start(game_.lastReels(), slotNow,
+                    p >= 0 && (game_.isComputer(p) || automaticSlots_[size_t(p & 7)]));
         reelsPending_ = true; // the reels turn once the window has slid in
     }
     if (reelsPending_ && slot_.running(slotNow)) {
