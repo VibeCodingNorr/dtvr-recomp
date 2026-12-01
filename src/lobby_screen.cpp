@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "lobby_screen.hpp"
 
+#include "osk.hpp"
+
+#include <arpa/inet.h>
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -35,6 +39,7 @@ std::string LobbyScreen::title() const {
     case Mode::Host: return english_ ? "Network game: host" : "Netzwerkspiel: Spiel eröffnen";
     case Mode::Address: case Mode::Client: return english_ ? "Network game: join" : "Netzwerkspiel: Spiel beitreten";
     case Mode::Paused: return english_ ? "Network game: a player is gone" : "Netzwerkspiel: ein Spieler fehlt";
+    case Mode::Confirm: return english_ ? "Network game" : "Netzwerkspiel";
     case Mode::Closed: break;
     }
     return {};
@@ -66,12 +71,24 @@ std::vector<LobbyScreen::Row> LobbyScreen::rows(const LobbyHost* host, const Lob
         out.push_back({K::GiveHost, pausedSlot_, english_ ? "I drive on for him" : "Ich fahre für ihn weiter", {}, true});
         return out;
     }
+    if (mode_ == Mode::Confirm) {
+        const bool close = confirm_ == Confirm::CloseLobby;
+        out.push_back({K::Info, 0, close ? (english_ ? "Close the lobby? Every connection ends." : "Lobby schließen? Alle Verbindungen enden.")
+                                         : (english_ ? "End the running game and start the network game?"
+                                                     : "Laufendes Spiel beenden und das Netzspiel starten?"), {}, false});
+        out.push_back({K::Yes, 0, english_ ? "Yes" : "Ja", {}, true});
+        out.push_back({K::No, 0, english_ ? "No" : "Nein", {}, true});
+        return out;
+    }
+    const std::string nameLabel = english_ ? "Your name" : "Dein Name";
     if (mode_ == Mode::Address) {
+        out.push_back({K::Name, 0, nameLabel, name_, true});
         out.push_back({K::Address, 0, english_ ? "Address" : "Adresse", address_, true});
         out.push_back({K::Connect, 0, english_ ? "Connect" : "Verbinden", {}, !address_.empty()});
         out.push_back({K::Cancel, 0, english_ ? "Cancel" : "Abbrechen", {}, true});
         return out;
     }
+    if (mode_ == Mode::Host) out.push_back({K::Name, 0, nameLabel, name_, true});
     const std::array<LobbySlot, kPlayerSlots>* slots = host ? &host->slots() : client ? &client->lobby().slots : nullptr;
     if (slots)
         for (int s = 0; s < kPlayerSlots; ++s) {
@@ -165,18 +182,39 @@ LobbyScreen::Result LobbyScreen::input(Input in, LobbyHost* host, const LobbyCli
         if (row.kind == K::Address && in == Input::Right && address_.size() < 64) address_ += '0';
         return r;
     case Input::Erase:
+        if (row.kind == K::Name) {
+            if (!name_.empty()) {
+                eraseNameChar(name_);
+                if (host) host->setHostName(name_);
+                r.kind = Result::Kind::NameChanged;
+            }
+            return r;
+        }
         if (row.kind == K::Address && !address_.empty()) address_.pop_back();
         else if (row.kind == K::Joiner && host) host->approve(row.index, false, nowMs);
         return r;
     case Input::Back:
-        if (mode_ != Mode::Paused) r.kind = Result::Kind::Close; // the paused game needs an answer
+        if (mode_ == Mode::Paused) return r; // the paused game needs an answer
+        if (mode_ == Mode::Confirm) { mode_ = before_; focus_ = 0; return r; } // No
+        if (mode_ == Mode::Host && host && !host->peers().empty()) { openConfirm(Confirm::CloseLobby); return r; }
+        r.kind = Result::Kind::Close;
         return r;
     case Input::Accept:
         if (!row.enabled) return r;
         switch (row.kind) {
         case K::Joiner: if (host) host->approve(row.index, true, nowMs); return r;
         case K::Start: r.kind = Result::Kind::Start; return r;
-        case K::Cancel: r.kind = Result::Kind::Close; return r;
+        case K::Cancel:
+            if (mode_ == Mode::Host && host && !host->peers().empty()) { openConfirm(Confirm::CloseLobby); return r; }
+            r.kind = Result::Kind::Close;
+            return r;
+        case K::Name: r.kind = Result::Kind::Keyboard; return r;
+        case K::Yes:
+            mode_ = before_;
+            focus_ = 0;
+            r.kind = confirm_ == Confirm::CloseLobby ? Result::Kind::Close : Result::Kind::StartConfirmed;
+            return r;
+        case K::No: mode_ = before_; focus_ = 0; return r;
         case K::Slot: if (host) return cycleSlot(row.index, 1, *host); return r;
         case K::Address:
         case K::Connect:
@@ -191,10 +229,30 @@ LobbyScreen::Result LobbyScreen::input(Input in, LobbyHost* host, const LobbyCli
     return r;
 }
 
-void LobbyScreen::type(const std::string& text) {
-    if (mode_ != Mode::Address) return;
+LobbyScreen::Result LobbyScreen::type(const std::string& text, LobbyHost* host, const LobbyClient* client) {
+    Result r;
+    const std::vector<Row> list = rows(host, client);
+    if (focus_ < 0 || focus_ >= int(list.size())) return r;
+    if (list[size_t(focus_)].kind == Row::Kind::Name) { // SBINPUT's rules (src/osk.hpp)
+        if (appendNameText(name_, text, kPlayerNameMax) > 0) {
+            if (host) host->setHostName(name_);
+            r.kind = Result::Kind::NameChanged;
+        }
+        return r;
+    }
+    if (list[size_t(focus_)].kind != Row::Kind::Address) return r;
     for (char c : text)
         if (addressChar(c) && address_.size() < 64) address_ += char(c >= 'A' && c <= 'F' ? c - 'A' + 'a' : c);
+    return r;
+}
+
+void LobbyScreen::setName(const std::string& name) { name_ = utf8Prefix(name, kPlayerNameMax); }
+
+void LobbyScreen::openConfirm(Confirm what) {
+    if (mode_ != Mode::Confirm) before_ = mode_;
+    mode_ = Mode::Confirm;
+    confirm_ = what;
+    focus_ = 2; // No
 }
 
 bool LobbyScreen::parseAddress(const std::string& text, std::string& address, uint16_t& port) {
@@ -208,14 +266,20 @@ bool LobbyScreen::parseAddress(const std::string& text, std::string& address, ui
             if (text[close + 1] != ':') return false;
             portText = text.substr(close + 2);
         }
+        if (close + 1 < text.size() && portText.empty()) return false; // "[v6]:" without a port
     } else if (std::count(text.begin(), text.end(), ':') == 1) { // v4:port
         const size_t colon = text.find(':');
         address = text.substr(0, colon);
         portText = text.substr(colon + 1);
+        if (portText.empty()) return false; // "a.b.c.d:" without a port
     } else {
         address = text;
     }
     if (address.empty()) return false;
+    in6_addr v6{};
+    in_addr v4{};
+    const bool numeric = inet_pton(AF_INET6, address.c_str(), &v6) == 1 || inet_pton(AF_INET, address.c_str(), &v4) == 1;
+    if (!numeric) return false; // e.g. "1.2.3.4:5:6" or a name (no lookup)
     if (!portText.empty()) {
         if (portText.size() > 5 || portText.find_first_not_of("0123456789") != std::string::npos) return false;
         const long p = std::strtol(portText.c_str(), nullptr, 10);

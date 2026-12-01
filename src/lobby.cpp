@@ -58,7 +58,7 @@ void LobbyHost::update(uint32_t nowMs) {
         switch (e.kind) {
         case NetEvent::Kind::Connected:
             if (started_) { net_->disconnect(e.peer); break; } // no joining a running game (B3)
-            peers_.push_back(Peer{e.peer, Peer::State::AwaitingHello, {}});
+            peers_.push_back(Peer{e.peer, Peer::State::AwaitingHello, {}, nowMs});
             break;
         case NetEvent::Kind::Disconnected:
         case NetEvent::Kind::Error: {
@@ -93,7 +93,10 @@ void LobbyHost::update(uint32_t nowMs) {
             const auto* hello = std::get_if<HelloMessage>(&m);
             if (!hello || p->state != Peer::State::AwaitingHello) break; // the lobby takes nothing else
             p->name = hello->name;
-            const std::string why = ProtocolCodec::mismatch(mine_, *hello);
+            int joined = 0;
+            for (const Peer& q : peers_) joined += q.state == Peer::State::Joined;
+            std::string why = ProtocolCodec::mismatch(mine_, *hello);
+            if (why.empty() && joined >= kMaxJoined) why = english_ ? "the game is full" : "das Spiel ist voll";
             if (!why.empty()) {
                 send(e.peer, JoinResultMessage{false, e.peer, why});
                 closing_.emplace_back(e.peer, nowMs + kRefusalLingerMs);
@@ -107,6 +110,9 @@ void LobbyHost::update(uint32_t nowMs) {
         }
         }
     }
+    // A connection without its Hello in time ends (a peer that only keeps alive).
+    for (const Peer& p : peers_)
+        if (p.state == Peer::State::AwaitingHello && nowMs - p.since > helloMs_) closing_.emplace_back(p.peer, nowMs);
     // A refused peer is no candidate for confirmation.
     for (const auto& c : closing_)
         peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == c.first; }),
@@ -173,8 +179,18 @@ std::array<uint8_t, kPlayerSlots> LobbyHost::statuses() const {
 bool LobbyHost::start() {
     if (!canStart() || started_) return false;
     started_ = true;
+    for (const Peer& p : peers_) // whoever is not in the game hears why
+        if (p.state != Peer::State::Joined)
+            send(p.peer, JoinResultMessage{false, p.peer, english_ ? "The game has begun." : "Das Spiel hat begonnen."});
     broadcast();
     return true;
+}
+
+void LobbyHost::setHostName(const std::string& name) {
+    if (name.empty() || started_) return;
+    names_[0] = name;
+    if (slots_[0].kind == LobbySlotKind::HostHuman) slots_[0].name = name;
+    broadcast();
 }
 
 void LobbyHost::broadcast() {

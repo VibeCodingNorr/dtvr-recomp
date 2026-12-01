@@ -97,6 +97,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         handleQuestion(event);
         return;
     }
+    if (lobbyKeyboard_ && handleKeyboard(event)) return; // the lobby's name by the on-screen keyboard
     if (lobby_.isOpen() && !recompMenu_.isOpen()) { handleLobbyEvent(event); return; } // modal (recomp, B3)
     if (queueRisikoInput(event)) return;   // no pump during the CHANCE blink (seg7:6A76)
     if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump

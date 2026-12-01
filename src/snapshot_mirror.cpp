@@ -36,6 +36,20 @@ std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuf
     c.messages_.clear();  // the viewer log names drawn cards
     c.drago_.countdown = 0;     // DS:3DB4, not shown
     c.events_.countdown = 0;    // DS:A108, not shown
+    c.events_.hold = 0;         // DS:A111: when events may come again, not shown
+    // The event places (DS:680C / 6AC4 / 69F0 / 7170) index the place tables cyclically
+    // (events.cpp nextNessiePlace ...): they would tell the next place. The window does not
+    // read them (an event's place comes with its message, Notice::focusX / variant).
+    c.places_ = EventPlaces{};
+    // The computers' plans (route, card, town, shop and sale plans) tell what they will do
+    // next; the client's window shows their results and replays none of them.
+    c.aiRoute_.clear();
+    c.aiRoutePlanned_ = false;
+    c.aiCard_ = Game::ComputerCard{};
+    c.aiTown_ = Game::ComputerTown{};
+    c.aiShop_ = Game::ComputerShop{};
+    c.aiSale_ = Game::ComputerSale{};
+    // events_.turns stays: the number of player changes is seen by all (the music follows it).
     if (viewer < 0 || viewer != acting) c.question_ = Game::ObstacleQuestion{};
     std::array<Obstacle, ObstacleTable::kSlots> slots = c.obstacles_.slots();
     for (Obstacle& o : slots) // investments are not shown (only the investor's own)

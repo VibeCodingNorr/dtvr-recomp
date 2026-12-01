@@ -21,7 +21,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 4; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues (B4b)
+constexpr uint16_t kProtocolVersion = 5; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -94,6 +94,7 @@ constexpr size_t kMaxReasonBytes = 128;
 struct PendingMessage {
     uint64_t pending = 0;
     ClockKind kind = ClockKind::FinishSpin;
+    uint64_t revision = 0; // the host's revision when the step was proposed
 };
 // The recipient's mirror of the host's game (SnapshotCodec::encodeFor): what its game
 // window shows. The text is checked when the client applies it (SnapshotCodec::decode).

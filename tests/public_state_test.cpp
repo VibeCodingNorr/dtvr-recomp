@@ -166,6 +166,12 @@ int main() {
         all[0].cardPicture = 12;
         CHECK(noticesFor(all, 1, 1)[0].cardPicture == 12);
         CHECK(noticesFor(all, 0, 1)[0].cardPicture == -1 && noticesFor(all, -1, 1)[0].cardPicture == -1);
+        // The owner is the actor when the message was made, not the player acting when it is sent:
+        // made during player 2's turn, published after the change to player 3.
+        all[0].actor = 2;
+        all[1].actor = 2;
+        CHECK(noticesFor(all, 2, 3).size() == 3 && noticesFor(all, 2, 3)[0].cardPicture == 12);
+        CHECK(noticesFor(all, 3, 3).size() == 2 && noticesFor(all, 3, 3)[0].cardPicture == -1);
     }
     // The shop's offer: list indices, not deck positions (which would tell the next card).
     {

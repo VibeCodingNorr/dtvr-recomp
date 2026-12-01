@@ -270,6 +270,7 @@ private:
     std::unique_ptr<NetHostSession> netHost_;     // hosting a running network game (B4b)
     std::unique_ptr<NetClientSession> netClient_; // this window shows a host's game (B4b)
     int remoteSlot_ = -1;                         // the client's own driver, -1 when not a client
+    bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
 };
 
 } // namespace dtvr

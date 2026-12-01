@@ -23,7 +23,11 @@ public:
         int peer = 0;
         enum class State { AwaitingHello, AwaitingApproval, Joined } state = State::AwaitingHello;
         std::string name; // from its Hello
+        uint32_t since = 0; // when it connected (the Hello deadline)
     };
+    static constexpr uint32_t kHelloMs = 10000; // a connection without its Hello is closed
+    void setHelloDeadline(uint32_t ms) { helloMs_ = ms; } // tests
+    static constexpr int kMaxJoined = kPlayerSlots - 1; // the host keeps at least one slot
 
     // Listens on every address at `port`. `names`: the drivers' names (texts 120-127).
     static std::unique_ptr<LobbyHost> open(uint16_t port, const HelloMessage& mine, const Board& board,
@@ -52,6 +56,8 @@ public:
     // Tells every peer the game starts; false when canStart() does not hold.
     bool start();
     bool started() const { return started_; }
+    // The host's own driver name (slot 0 while it is the host's player).
+    void setHostName(const std::string& name);
     NetTransport& transport() { return *net_; }
 
 private:
@@ -72,6 +78,7 @@ private:
     std::vector<std::pair<int, uint32_t>> closing_; // refused peers: disconnect after the answer
     std::vector<std::string> notes_;
     bool english_ = false, started_ = false;
+    uint32_t helloMs_ = kHelloMs;
 };
 
 class LobbyClient {

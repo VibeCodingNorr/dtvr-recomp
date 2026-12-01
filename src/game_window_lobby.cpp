@@ -21,7 +21,8 @@ std::array<std::string, kPlayerSlots> GameWindow::driverNames() const {
 }
 
 HelloMessage GameWindow::lobbyHello() const {
-    return ProtocolCodec::hello(play_.board(), towns_, play_.game().edition(), driverNames()[0]);
+    const std::string& name = lobby_.screen().name();
+    return ProtocolCodec::hello(play_.board(), towns_, play_.game().edition(), name.empty() ? driverNames()[0] : name);
 }
 
 void GameWindow::openLobby(bool hostGame) {
@@ -29,6 +30,7 @@ void GameWindow::openLobby(bool hostGame) {
     menu_.close();
     if (!hostGame) {
         lobby_.openJoin(lobbyEnglish());
+        if (lobby_.screen().name().empty()) lobby_.screen().setName(driverNames()[0]);
         return;
     }
     std::string error;
@@ -51,7 +53,17 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
             lobby_.screen().note(error);
         break;
     }
-    case LobbyScreen::Result::Kind::Start: startNetworkGame(); break;
+    case LobbyScreen::Result::Kind::Start: // over a running game only after a Yes
+        if (gameRunning_ && !screen_.title()) lobby_.screen().openConfirm(LobbyScreen::Confirm::StartOverGame);
+        else startNetworkGame();
+        break;
+    case LobbyScreen::Result::Kind::StartConfirmed: startNetworkGame(); break;
+    case LobbyScreen::Result::Kind::Keyboard: // the on-screen keyboard for the name (recomp)
+        lobbyKeyboard_ = true;
+        keyboard_.open(-1, lobby_.screen().name(), kPlayerNameMax);
+        keyboard_.setHelp(keyboardHelp(screen_.settings().pad));
+        break;
+    case LobbyScreen::Result::Kind::NameChanged: break;
     case LobbyScreen::Result::Kind::GiveComputer:
     case LobbyScreen::Result::Kind::GiveHost: answerPause(r); break;
     }

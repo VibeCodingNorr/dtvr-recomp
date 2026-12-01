@@ -116,6 +116,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
     } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
         wire::u64(o, m->pending);
         wire::u8(o, uint8_t(m->kind));
+        wire::u64(o, m->revision);
     } else if (const auto* m = std::get_if<MirrorMessage>(&message)) {
         wire::u64(o, m->revision);
         if (m->text.size() > kMaxFrameBytes - 64) throw std::length_error("protocol: mirror too large");
@@ -281,7 +282,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     case MessageType::Pending: {
         PendingMessage m;
         uint8_t kind = 0;
-        ok = r.u64(m.pending) && r.u8(kind) && kind < kClockKinds;
+        ok = r.u64(m.pending) && r.u8(kind) && kind < kClockKinds && r.u64(m.revision);
         m.kind = ClockKind(kind);
         put(std::move(m));
         break;

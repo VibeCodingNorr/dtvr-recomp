@@ -519,6 +519,42 @@ a deck of the offer's size and another generator, and that messages and sounds a
   starts and he drives; both windows show the same panel (destination, 3 steps left,
   the field). When the client process ends, the host shows the pause question.
 
+### Stand B4b3 (2026-12-01): names, questions, early answers, hardening
+
+- Lobby: a name row ("Dein Name", host and joiner) takes typed text and the on-screen
+  keyboard (pad A / Return on the row) with SBINPUT's rules (`appendNameText`,
+  `eraseNameChar`, 18 characters); the joiner's name goes in his Hello, the host's on
+  his driver. Escape (or Abbrechen) with connections asks "Lobby schließen?", and Start
+  over a running game asks "Laufendes Spiel beenden?" (Yes / No in the lobby's style).
+  The host refuses joiners when seven are confirmed ("das Spiel ist voll"), tells a
+  joiner still waiting at the start "Das Spiel hat begonnen.", and closes a connection
+  without its Hello after 10 s (keepalives do not count). Addresses: a missing port
+  (`127.0.0.1:`, `[::1]:`) and anything `inet_pton` does not take (`1.2.3.4:5:6`, names)
+  are refused.
+- A step the client's window reaches before the host's Pending for it is remembered
+  with the client's revision and answered as soon as the Pending (which now carries the
+  host's revision at the proposal, protocol version 5) arrives with a revision no newer;
+  the reverse order answers at the next proposal. Neither waits for the host's timeout
+  (`tests/net_session_test.cpp`, both orders).
+- The host bundles the clients' updates: state and mirror only when the game changed,
+  at most every 50 ms (about 20 mirrors, i.e. under 1 MB, a second per client with the
+  German data), messages and cues in the same bundle and order.
+- Messages carry the player acting when they were made (`Notice::actor`); the filter
+  uses it, so a question or a card picture made in one player's turn never reaches the
+  next player when the update goes out after the change.
+- The mirror carries no computer plans (route, card, town, shop and sale plans: they
+  tell what the computers do next; the client's window shows their results), no event
+  places (`places_` index the place tables cyclically and would tell the next place;
+  the window takes an event's place from its message) and no event hold
+  (`events_.hold`). `events_.turns` stays: every player sees the number of player
+  changes, the music follows it.
+- Known and accepted (original rule): the slot machine's results come from the MS C
+  generator (`rand()`, a 32-bit LCG with 15 visible bits); a player who records enough
+  results could reconstruct its state and predict draws. The host never sends the
+  generator; the rule itself is rally.exe's.
+- `tests/net_session_test.cpp` also sends forged commands from a client (other slots,
+  other clients, any kind) during complete games: none is accepted.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

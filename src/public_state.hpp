@@ -93,6 +93,8 @@ private:
 // seg6:51EA mode 4) only for the acting player, every other message for all, but a card
 // picture (a card of the acting player's hand) only for him. The viewer log
 // Game::messages (with card names) never leaves the host: no message carries it.
+// The owner is the message's Notice::actor (the acting player when it was made), `actingSlot`
+// only for a message without one.
 std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, int actingSlot);
 
 } // namespace dtvr

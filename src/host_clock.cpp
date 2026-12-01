@@ -42,6 +42,7 @@ HostClock::Proposal HostClock::propose(const ClockStep& step) {
     q.step = step;
     q.client = client;
     q.since = now_;
+    q.revision = authority_.revision();
     q.done = client == kHostClient; // behind a waiting step: made right after it
     pending_.push_back(q);
     p.pending = q.id;

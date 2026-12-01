@@ -61,6 +61,9 @@ struct Notice {
     // seg2:0407 (portrait seg2:2D8D, hand stack 047D, zoom DS:9C70 at 0431, centring 044E).
     // A sleeper's message has both set to him. Presentation only.
     int candidate = -1, started = -1;
+    // The acting player (DS:94E2) when the message was made: a question or a card picture
+    // is his alone (the network filter noticesFor; stage B4). Presentation only.
+    int actor = -1;
 };
 // A sound of seg1:2C9B(channel, sound, loops): sound = index into the table of
 // snd/fx files (seg1:2E90 ff., docs/formats.md "Sounds"); cosmetic, no rule effect.
@@ -675,6 +678,7 @@ private:
     void pushNotice(Notice n) {
         n.seq = nextNotice_++;
         if (changeCandidate_ >= 0) n.candidate = changeCandidate_, n.started = startedPlayer_;
+        n.actor = escapePlayer();
         if (tap_.notice) tap_.notice(n);
         notices_.push_back(std::move(n));
     }

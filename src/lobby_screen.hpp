@@ -18,16 +18,20 @@ namespace dtvr {
 
 class LobbyScreen {
 public:
-    enum class Mode { Closed, Address, Host, Client, Paused };
+    enum class Mode { Closed, Address, Host, Client, Paused, Confirm };
     enum class Input { Up, Down, Left, Right, Accept, Back, Erase };
     struct Row {
-        enum class Kind { Slot, Joiner, Start, Address, Connect, Cancel, Info, GiveComputer, GiveHost } kind = Kind::Info;
+        enum class Kind { Slot, Joiner, Start, Address, Connect, Cancel, Info, GiveComputer, GiveHost, Name, Yes, No }
+            kind = Kind::Info;
         int index = 0;       // Slot: the slot; Joiner: the peer
         std::string label, value;
         bool enabled = true;
     };
     struct Result {
-        enum class Kind { None, Close, Connect, Start, GiveComputer, GiveHost } kind = Kind::None;
+        // Keyboard: the on-screen keyboard for the name (pad A / Return on the name row);
+        // NameChanged: the name was edited; StartConfirmed: Start over a running game, said Yes.
+        enum class Kind { None, Close, Connect, Start, GiveComputer, GiveHost, Keyboard, NameChanged, StartConfirmed }
+            kind = Kind::None;
         int slot = -1; // GiveComputer / GiveHost
         std::string address;
         uint16_t port = kDefaultPort;
@@ -59,8 +63,14 @@ public:
     void setFocus(int row) { focus_ = row; }
 
     Result input(Input in, LobbyHost* host, const LobbyClient* client, uint32_t nowMs);
-    // Characters typed on the keyboard (the address row; digits, '.', ':', a-f, '[', ']').
-    void type(const std::string& text);
+    // Characters typed on the keyboard: the name row (SBINPUT's rules, src/osk.hpp) or the
+    // address row (digits, '.', ':', a-f, '[', ']'). NameChanged when the name changed.
+    Result type(const std::string& text, LobbyHost* host, const LobbyClient* client);
+    const std::string& name() const { return name_; }
+    void setName(const std::string& name);
+    // Yes / No in the lobby's style: closing a lobby with connections, starting over a game.
+    enum class Confirm { CloseLobby, StartOverGame };
+    void openConfirm(Confirm what);
     const std::string& address() const { return address_; }
     void note(const std::string& text) { notes_.push_back(text); if (notes_.size() > 3) notes_.erase(notes_.begin()); }
     const std::vector<std::string>& notes() const { return notes_; }
@@ -79,6 +89,9 @@ private:
     std::vector<std::string> notes_;
     int pausedSlot_ = -1;
     std::string pausedName_;
+    std::string name_;
+    Mode before_ = Mode::Closed;     // the mode a confirmation returns to
+    Confirm confirm_ = Confirm::CloseLobby;
 };
 
 } // namespace dtvr

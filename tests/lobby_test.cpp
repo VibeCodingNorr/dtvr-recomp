@@ -79,12 +79,13 @@ int main() {
     auto rows = screen.rows(host.get(), nullptr);
     int joiners = 0;
     for (const auto& r : rows) joiners += r.kind == LobbyScreen::Row::Kind::Joiner;
-    CHECK(joiners == 3 && rows.size() == 8 + 3 + 2);
+    CHECK(joiners == 3 && rows.size() == 1 + 8 + 3 + 2); // the name row, drivers, joiners, Start, Cancel
+    CHECK(rows[0].kind == LobbyScreen::Row::Kind::Name);
     int peerOf[3] = {0, 0, 0};
     for (const auto& p : host->peers()) peerOf[p.name == "Anna" ? 0 : p.name == "Bert" ? 1 : 2] = p.peer;
-    screen.setFocus(8); // the first joiner row
-    const std::string first = screen.rows(host.get(), nullptr)[8].label;
-    const int firstPeer = screen.rows(host.get(), nullptr)[8].index;
+    screen.setFocus(9); // the first joiner row
+    const std::string first = screen.rows(host.get(), nullptr)[9].label;
+    const int firstPeer = screen.rows(host.get(), nullptr)[9].index;
     (void)first;
     if (firstPeer == peerOf[0]) screen.input(LobbyScreen::Input::Erase, host.get(), nullptr, now()); // refuse Anna
     else CHECK(host->approve(peerOf[0], false, now()));
@@ -105,7 +106,7 @@ int main() {
                && c->lobby().slots[3].name == "Carla" && b->peer() == peerOf[1];
     }));
     // The window's slot cycling: open -> the host's player -> computer -> Bert -> Carla -> open.
-    screen.setFocus(5);
+    screen.setFocus(6); // driver 6
     for (LobbySlotKind k : {LobbySlotKind::HostHuman, LobbySlotKind::Computer, LobbySlotKind::Remote}) {
         screen.input(LobbyScreen::Input::Right, host.get(), nullptr, now());
         CHECK(host->slots()[5].kind == k);
@@ -119,12 +120,34 @@ int main() {
     c.reset();
     CHECK(pump(*host, {b.get()}, [&] { return b->lobby().slots[3].kind == LobbySlotKind::Open; }));
     CHECK(host->slots()[3].kind == LobbySlotKind::Open && !host->takeNotes().empty());
+    // Escape with connections asks first; No keeps the lobby.
+    screen.setFocus(0);
+    CHECK(screen.input(LobbyScreen::Input::Back, host.get(), nullptr, now()).kind == LobbyScreen::Result::Kind::None);
+    CHECK(screen.mode() == LobbyScreen::Mode::Confirm && screen.focus() == 2);
+    CHECK(screen.input(LobbyScreen::Input::Accept, host.get(), nullptr, now()).kind == LobbyScreen::Result::Kind::None);
+    CHECK(screen.mode() == LobbyScreen::Mode::Host);
+    screen.input(LobbyScreen::Input::Back, host.get(), nullptr, now());
+    screen.setFocus(1); // Ja
+    CHECK(screen.input(LobbyScreen::Input::Accept, host.get(), nullptr, now()).kind == LobbyScreen::Result::Kind::Close);
+    // The host's name: typed on the name row (SBINPUT's rules: no '.'), on driver 1 and at Bert.
+    screen.setFocus(0);
+    screen.type("Gast.geber", host.get(), nullptr);
+    CHECK(screen.name() == "Gastgeber" && host->slots()[0].name == "Gastgeber");
+    CHECK(pump(*host, {b.get()}, [&] { return b->lobby().slots[0].name == "Gastgeber"; }));
+    // A joiner still waiting at the start hears that the game has begun.
+    HelloMessage dora = mine;
+    dora.name = "Dora";
+    auto d = LobbyClient::join("127.0.0.1", host->port(), dora, board, towns, error);
+    CHECK(pump(*host, {b.get(), d.get()}, [&] { return d->state() == LobbyClient::State::WaitingApproval
+                                                       && host->peers().size() == 2; }));
     // Start: the host's window gives Start; Bert learns it.
     screen.setFocus(int(screen.rows(host.get(), nullptr).size()) - 2);
     CHECK(screen.input(LobbyScreen::Input::Accept, host.get(), nullptr, now()).kind == LobbyScreen::Result::Kind::Start);
     CHECK(host->start() && !host->start() && host->started());
     CHECK(pump(*host, {b.get()}, [&] { return b->state() == LobbyClient::State::Started; }));
     CHECK(!host->setSlot(6, LobbySlotKind::Computer)); // fixed once started
+    CHECK(pump(*host, {d.get()}, [&] { return d->state() == LobbyClient::State::Refused; }));
+    CHECK(d->reason() == "Das Spiel hat begonnen.");
     // The client's window: read-only slots, its own marked.
     {
         LobbyScreen client;
@@ -138,12 +161,14 @@ int main() {
     {
         LobbyScreen s;
         s.openJoin("");
-        s.type("192.168.0.7:x41998");
+        s.setFocus(1); // the address row (the name row is first)
+        s.type("192.168.0.7:x41998", nullptr, nullptr);
         CHECK(s.address() == "192.168.0.7:41998");
         LobbyScreen::Result r = s.input(LobbyScreen::Input::Accept, nullptr, nullptr, 0);
         CHECK(r.kind == LobbyScreen::Result::Kind::Connect && r.address == "192.168.0.7" && r.port == 41998);
         LobbyScreen pad;
         pad.openJoin("");
+        pad.setFocus(1);
         pad.input(LobbyScreen::Input::Up, nullptr, nullptr, 0);   // "0" -> "1"
         pad.input(LobbyScreen::Input::Right, nullptr, nullptr, 0); // "10"
         pad.input(LobbyScreen::Input::Down, nullptr, nullptr, 0);  // "1f"
@@ -156,6 +181,24 @@ int main() {
         CHECK(LobbyScreen::parseAddress("[fe80::1]:5000", address, port) && address == "fe80::1" && port == 5000);
         CHECK(!LobbyScreen::parseAddress("1.2.3.4:70000", address, port));
         CHECK(!LobbyScreen::parseAddress("[::1", address, port) && !LobbyScreen::parseAddress("", address, port));
+        CHECK(!LobbyScreen::parseAddress("127.0.0.1:", address, port) && !LobbyScreen::parseAddress("[::1]:", address, port));
+        CHECK(!LobbyScreen::parseAddress("1.2.3.4:5:6", address, port) && !LobbyScreen::parseAddress("host", address, port));
+        CHECK(LobbyScreen::parseAddress("::ffff:1.2.3.4", address, port) && port == kDefaultPort);
+    }
+    // A connection without its Hello is closed after the deadline (keepalives do not count).
+    {
+        auto quiet = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");
+        quiet->setHelloDeadline(200);
+        auto silent = NetTransport::connect("127.0.0.1", quiet->port(), NetOptions{}, error);
+        bool gone = false;
+        for (int i = 0; i < 1000 && !gone; ++i) {
+            quiet->update(now());
+            std::vector<NetEvent> ev;
+            silent->poll(ev);
+            for (const NetEvent& e : ev) gone = gone || e.kind == NetEvent::Kind::Disconnected;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        CHECK(gone && quiet->peers().empty());
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

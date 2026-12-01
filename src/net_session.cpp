@@ -75,13 +75,17 @@ void NetHostSession::announcePending() {
     for (const PendingStep& p : clock_.pending())
         if (p.client != kHostClient && !announced_.count(p.id)) {
             announced_.insert(p.id);
-            send(p.client, PendingMessage{p.id, p.step.kind});
+            send(p.client, PendingMessage{p.id, p.step.kind, p.revision});
         }
 }
 
 void NetHostSession::publish() {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
     if (published_ == authority_.revision() && collected_.empty() && !cues) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
+    lastPublish_ = now;
+    const bool changed = published_ != authority_.revision();
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);
     for (const auto& [peer, slot] : seats_) {
@@ -89,8 +93,9 @@ void NetHostSession::publish() {
         PublicSnapshotMessage s;
         s.revision = authority_.revision();
         s.state.emplace(game_, slot);
-        send(peer, s);
-        send(peer, MirrorMessage{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)});
+        if (changed) send(peer, s);
+        if (changed) // state and mirror only when the game changed (messages alone change none)
+            send(peer, MirrorMessage{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)});
         std::vector<Notice> mine = noticesFor(collected_, slot, acting);
         while (!mine.empty()) { // in frames of at most kMaxNotices
             const size_t n = std::min(mine.size(), kMaxNotices);
@@ -179,12 +184,22 @@ void NetClientSession::update() {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());
         } else if (auto* p = std::get_if<PendingMessage>(&m)) {
-            pending_.push_back(*p);
+            // The window may have reached the step already, at a state no older than the
+            // one the host proposed it at: the answer goes out now (no waiting for a timeout).
+            const auto reached = reached_.find(p->kind);
+            if (reached != reached_.end() && reached->second >= p->revision) {
+                reached_.erase(reached);
+                presentationDone(p->pending);
+            } else {
+                pending_.push_back(*p);
+            }
         }
     }
 }
 
-uint64_t NetClientSession::submit(CommandKind kind, int a, int b) {
+uint64_t NetClientSession::submit(CommandKind kind, int a, int b) { return submitClaiming(slot_, peer_, kind, a, b); }
+
+uint64_t NetClientSession::submitClaiming(int slot, int client, CommandKind kind, int a, int b) {
     Command c;
     c.session = 1;
     c.id = nextId_++;
@@ -192,8 +207,8 @@ uint64_t NetClientSession::submit(CommandKind kind, int a, int b) {
     // expect the state this client has seen.
     const bool any = kind == CommandKind::Step || kind == CommandKind::RisikoPress || kind == CommandKind::RisikoStop;
     c.expectedRevision = any ? kAnyRevision : revision_;
-    c.client = peer_;
-    c.slot = slot_; // its seat: the authority refuses it when another slot acts
+    c.client = client;
+    c.slot = slot; // its seat: the authority refuses it when another slot acts
     c.kind = kind;
     c.a = a;
     c.b = b;
@@ -230,6 +245,7 @@ void NetClientSession::proposed(ClockKind kind) {
             pending_.erase(it);
             return;
         }
+    reached_[kind] = std::max(revision_, mirrorRevision_); // answered when its Pending comes
 }
 
 void NetClientSession::presentationDone(uint64_t pending) {

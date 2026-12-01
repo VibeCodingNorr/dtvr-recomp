@@ -46,7 +46,10 @@ PadContext GameWindow::padContext() {
 }
 
 void GameWindow::updatePad() {
-    if (keyboard_.isOpen() && !screen_.setup().isOpen()) keyboard_.close(); // PLAYER went away
+    if (keyboard_.isOpen() && !screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())) { // PLAYER went away
+        keyboard_.close();
+        lobbyKeyboard_ = false;
+    }
     const PadContext c = padContext();
     RecompMenu& menu = recompMenu_.menu();
     // The Steuerung page waits for a button: none can arrive without a pad (keyboard
@@ -122,7 +125,11 @@ void GameWindow::openKeyboard() {
 // Modal over PLAYER: keys (also the pad's), text and the mouse go to the keyboard.
 bool GameWindow::handleKeyboard(const SDL_Event& event) {
     if (!keyboard_.isOpen()) return false;
-    if (!screen_.setup().isOpen()) { keyboard_.close(); return false; }
+    if (!screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())) {
+        keyboard_.close();
+        lobbyKeyboard_ = false;
+        return false;
+    }
     // A pad event acts at once (recomp): the keyboard reads the pad now, not next frame.
     if (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP
         || event.type == SDL_CONTROLLERAXISMOTION) {
@@ -141,7 +148,15 @@ bool GameWindow::handleKeyboard(const SDL_Event& event) {
 
 void GameWindow::closeKeyboard(ScreenKeyboardView::Result result) {
     if (const int fx = keyboard_.takeSound(); fx >= 0) sound_.play(2, fx);
-    if (result == ScreenKeyboardView::Result::Done) screen_.setup().setName(keyboard_.slot(), keyboard_.text());
+    if (result == ScreenKeyboardView::Result::Done) {
+        if (lobbyKeyboard_) { // the lobby's name (SBINPUT's rules: the keyboard keeps them)
+            lobby_.screen().setName(keyboard_.text());
+            if (LobbyHost* host = lobby_.host()) host->setHostName(lobby_.screen().name());
+        } else {
+            screen_.setup().setName(keyboard_.slot(), keyboard_.text());
+        }
+    }
+    lobbyKeyboard_ = false;
     keyboard_.close(); // the name field keeps the focus
 }
 

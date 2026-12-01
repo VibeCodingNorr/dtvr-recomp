@@ -35,6 +35,9 @@ bool LobbyView::openHost(uint16_t port, const HelloMessage& mine, const Board& b
     host_->setEnglish(english);
     screen_.setEnglish(english);
     screen_.openHost();
+    if (screen_.name().empty()) screen_.setName(names[0]);
+    host_->setHostName(screen_.name());
+    SDL_StartTextInput();
     return true;
 }
 
@@ -70,10 +73,7 @@ void LobbyView::update(uint32_t nowMs) {
 
 LobbyScreen::Result LobbyView::handle(const SDL_Event& event, uint32_t nowMs) {
     using In = LobbyScreen::Input;
-    if (event.type == SDL_TEXTINPUT) {
-        screen_.type(event.text.text);
-        return {};
-    }
+    if (event.type == SDL_TEXTINPUT) return screen_.type(event.text.text, host_.get(), client_.get());
     if (event.type == SDL_KEYDOWN) {
         switch (event.key.keysym.sym) {
         case SDLK_UP: return screen_.input(In::Up, host_.get(), client_.get(), nowMs);

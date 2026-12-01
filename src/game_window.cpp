@@ -284,9 +284,9 @@ int GameWindow::run() {
             if (!swallowLogoSkip(event) && !handleStatementEvent(event)) handleEvent(event); // STAT first: it is modal
         displayControl_.beginFrame();
         screen_.draw();
-        if (!quitAsked_ && screen_.setup().isOpen()) keyboard_.draw(); // the quit question takes the input first
-        if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
         lobby_.draw();
+        if (!quitAsked_ && (screen_.setup().isOpen() || lobbyKeyboard_)) keyboard_.draw(); // the quit question takes the input first
+        if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
         recompMenu_.draw();
         displayControl_.endFrame();
         const bool last = options_.smokeTest && frame >= options_.frames;

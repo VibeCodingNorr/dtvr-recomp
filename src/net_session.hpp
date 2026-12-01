@@ -13,6 +13,7 @@
 #include "protocol.hpp"
 #include "snapshot.hpp"
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -40,6 +41,9 @@ public:
     bool giveToHost(int slot);     // the host's user plays it on
     std::vector<std::string> takeNotes();
     void setEnglish(bool english) { english_ = english; }
+    // The clients' updates go out at most every `ms` (default 50 ms), all of one change
+    // together and in order (state, mirror, messages, cues): about 20 mirrors a second.
+    void setPublishInterval(uint32_t ms) { interval_ = ms; }
 
 private:
     void publish();
@@ -60,6 +64,8 @@ private:
     std::set<uint64_t> announced_;
     std::set<int> lost_;
     uint64_t published_ = ~0ull;
+    uint32_t interval_ = 50;
+    std::chrono::steady_clock::time_point lastPublish_{};
     std::vector<std::string> notes_;
     bool english_ = false;
 };
@@ -81,6 +87,8 @@ public:
     uint64_t revision() const { return revision_; }
     // Sends a command for this client's slot; its id (the Ack names it).
     uint64_t submit(CommandKind kind, int a = 0, int b = -1);
+    // Tests: a forged command that claims another slot and client (the host must refuse it).
+    uint64_t submitClaiming(int slot, int client, CommandKind kind, int a = 0, int b = -1);
     std::optional<CommandResult> result(uint64_t id) const;
     std::vector<Notice> takeNotices();
     std::vector<PendingMessage> takePending();
@@ -101,6 +109,7 @@ private:
     std::map<uint64_t, CommandResult> results_;
     std::vector<Notice> notices_;
     std::vector<PendingMessage> pending_;
+    std::map<ClockKind, uint64_t> reached_; // steps the window reached before their Pending
     Game* mirror_ = nullptr;
     uint64_t mirrorRevision_ = 0;
     bool lost_ = false;

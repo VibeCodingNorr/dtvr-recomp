@@ -31,6 +31,7 @@ struct PendingStep {
     ClockStep step;
     int client = kHostClient; // whose presentation the host waits for
     uint64_t since = 0;       // host time of the proposal (ms)
+    uint64_t revision = 0;    // the authority's revision at the proposal
     bool done = false;        // answered or timed out; made once all before it are made
 };
 

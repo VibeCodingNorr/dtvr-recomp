@@ -9,6 +9,7 @@
 #include "snapshot.hpp"
 
 #include <chrono>
+#include <functional>
 #include <cstdio>
 #include <memory>
 #include <random>
@@ -162,6 +163,8 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         players[k].session->setMirror(players[k].mirror.get());
     }
     NetHostSession host(*hostNet, au, clock, g, board, towns, seats);
+    host.setPublishInterval(seed == 4 ? 5 : 0); // seed 4 bundles its updates (5 ms; 50 in the game)
+    std::vector<uint64_t> forged; // commands of client 1 for other slots and clients
     std::minstd_rand hostR(seed);
     bool paused = false, handed = false;
     int iterations = 0;
@@ -201,6 +204,15 @@ void playGame(uint16_t seed, int dropAt, int stages) {
             if (!p.session) continue;
             p.session->update();
             for (const PendingMessage& pm : p.session->takePending()) p.session->presentationDone(pm.pending);
+            // The mirror carries no computer plan (they tell what the computers do next).
+            CHECK(p.mirror->computerCard().slot < 0 && !p.mirror->computerTown().pending
+                  && !p.mirror->computerShop().pending && !p.mirror->computerSale().pending);
+            if (&p == &players[0] && iterations % 37 == 0) { // forged: another slot, another client
+                const int other = int(p.r() % kPlayerSlots);
+                if (other != p.slot)
+                    forged.push_back(p.session->submitClaiming(other, int(p.r() % 3), CommandKind(p.r() % kCommandKinds),
+                                                               int(p.r() % 8), int(p.r() % 8)));
+            }
             p.notices += int(p.mirror->takeNotices().size()); // the window's part
             p.sounds += int(p.mirror->takeSounds().size());
             p.mirror->takeFilms();
@@ -238,17 +250,85 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         CHECK(p.mirror->deck().remaining() == int(g.shopOffers().size()));
         CHECK(p.mirror->sessionRandom().state() != g.sessionRandom().state() || g.sessionRandom().state() == 1);
         CHECK(p.notices > 0 && p.sounds > 0);
+        if (&p == &players[0]) {
+            int answered = 0;
+            for (uint64_t id : forged)
+                if (const auto r = p.session->result(id)) {
+                    ++answered;
+                    CHECK(!r->accepted); // never applied
+                }
+            CHECK(!forged.empty() && answered > 0);
+        }
     }
+}
+
+
+// The client's window reaches a clock step before the host's Pending for it (or after):
+// either way the host makes the step at once, not after its 10 s timeout.
+void pendingOrder(bool windowFirst) {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 2, 0, 0, 0, 0, 0, 0}, 1, 11);
+    g.setSpinPresentation(true);
+    g.setRandomEvents(false);
+    Authority au(g, kSession);
+    HostClock clock(au, AckPolicy::Network); // the default 10 s timeout
+    std::string error;
+    auto hostNet = NetTransport::host("127.0.0.1", 0, NetOptions{}, error);
+    auto clientNet = NetTransport::connect("127.0.0.1", hostNet->port(), NetOptions{}, error);
+    int peer = -1;
+    for (int i = 0; i < 2000 && peer < 0; ++i) {
+        std::vector<NetEvent> ev;
+        hostNet->poll(ev);
+        for (const NetEvent& e : ev)
+            if (e.kind == NetEvent::Kind::Connected) peer = e.peer;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (int i = 0; i < 2000; ++i) { // the client's Connected
+        std::vector<NetEvent> ev;
+        clientNet->poll(ev);
+        if (!ev.empty()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    const int me = g.currentPlayer();
+    CHECK(me == 0 && au.assignRemote(me, peer));
+    NetHostSession host(*hostNet, au, clock, g, board, towns, {{peer, me}});
+    host.setPublishInterval(0);
+    NetClientSession client(*clientNet, peer, me, board, towns);
+    const uint64_t roll = client.submit(CommandKind::Roll);
+    auto pump = [&](const std::function<bool()>& done) {
+        for (int i = 0; i < 3000; ++i) {
+            host.update();
+            client.update();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return done();
+    };
+    CHECK(pump([&] { return client.result(roll) && client.revision() == au.revision() && g.spinPending(); }));
+    const auto start = std::chrono::steady_clock::now();
+    if (windowFirst) client.proposed(ClockKind::FinishSpin); // the slot window closed first
+    CHECK(!clock.propose(ClockKind::FinishSpin).made && g.spinPending()); // the host waits for the client
+    CHECK(pump([&] {
+        if (!windowFirst) // the Pending came first: the window answers when it gets there
+            for (const PendingMessage& m : client.takePending()) client.presentationDone(m.pending);
+        clock.advance(0);
+        return !g.spinPending();
+    }));
+    const auto took = std::chrono::steady_clock::now() - start;
+    CHECK(took < std::chrono::seconds(2)); // no timeout
 }
 
 } // namespace
 
 int main() {
+    pendingOrder(true);
+    pendingOrder(false);
     // Complete games of one stage (start, destination, the Master-Rallye's end).
     playGame(3, -1, 1);
     playGame(8, -1, 1);
     playGame(4, -1, 1);
-    playGame(5, 500, 1); // the second client leaves during the game
+    playGame(5, 150, 1); // the second client leaves during the game
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
