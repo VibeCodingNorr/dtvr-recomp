@@ -114,19 +114,27 @@ void clockStep(Game& g) {
 void clockStepHost(Authority& au) {
     const Game& g = au.game();
     const uint64_t before = au.revision(), events = au.clockEvents();
-    int made = 1;
-    if (g.phase() == Game::Phase::Statement) au.clock(ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 0, -1});
-    else if (g.phase() == Game::Phase::Risiko) au.clock(ClockKind::RisikoTick);
-    else if (g.spinPending()) au.clock(ClockKind::FinishSpin);
+    int made = 0, changed = 0;
+    auto step = [&](const ClockStep& s) {
+        const ClockEvent e = au.clock(s);
+        ++made;
+        changed += e.changed;
+        return e;
+    };
+    auto kind = [](ClockKind k) { return ClockStep{k, CommandKind::Roll, 0, -1}; };
+    if (g.phase() == Game::Phase::Statement) step(ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 0, -1});
+    else if (g.phase() == Game::Phase::Risiko) step(kind(ClockKind::RisikoTick));
+    else if (g.spinPending()) step(kind(ClockKind::FinishSpin));
     else if (g.computerControls() || g.computerTurnRunning()) {
-        if (!au.clock(ClockKind::ComputerAdvance).result && !g.computerTurnRunning()) {
-            au.clock(ClockKind::RunComputerTurn);
-            made = 2;
-        }
-    } else {
-        made = 0;
+        const bool idle = g.computerAdvanceIdle();
+        const std::string state = SaveCodec::encode(g);
+        const ClockEvent e = step(kind(ClockKind::ComputerAdvance));
+        CHECK(e.changed == !idle);
+        if (idle) CHECK(SaveCodec::encode(g) == state && !e.result); // a waiting call changes nothing
+        if (!e.result && !g.computerTurnRunning()) step(kind(ClockKind::RunComputerTurn));
     }
-    CHECK(au.revision() == before + uint64_t(made) && au.clockEvents() == events + uint64_t(made));
+    // A clock event raises the revision only when it changed the game (stage A3b).
+    CHECK(au.revision() == before + uint64_t(changed) && au.clockEvents() == events + uint64_t(made));
 }
 
 // The first accepted command of each kind with the state before it, and a state where
@@ -538,10 +546,13 @@ int main() {
     {
         Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
         Authority au(g, kSession);
-        const ClockEvent none = au.clock(ClockKind::FinishSpin); // nothing pending: result 0
-        CHECK(none.id == 1 && none.revision == 1 && none.result == 0);
-        const ClockEvent t = au.clock(ClockKind::TimeLimitSecond); // no timer running: -1
-        CHECK(t.id == 2 && t.revision == 2 && t.result == -1);
+        const ClockEvent none = au.clock(ClockKind::FinishSpin); // nothing pending: result 0, no change
+        CHECK(none.id == 1 && none.revision == 0 && none.result == 0 && !none.changed);
+        const ClockEvent t = au.clock(ClockKind::TimeLimitSecond); // no timer running: -1, no change
+        CHECK(t.id == 2 && t.revision == 0 && t.result == -1 && !t.changed);
+        CHECK(au.submit(make(au, CommandKind::Roll)).accepted && au.revision() == 1);
+        const ClockEvent spin = au.clock(ClockKind::FinishSpin); // no slot window here: no spin waits
+        CHECK(spin.revision == au.revision());
         CHECK(std::string(clockKindName(ClockKind::ComputerCall)) == "ComputerCall");
         CHECK(std::string(clockKindName(ClockKind::BalanceFinish)) == "BalanceFinish");
     }

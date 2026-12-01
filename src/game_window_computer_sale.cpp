@@ -26,7 +26,7 @@ void GameWindow::updateComputerSale() {
     if (saleReplayTurn_ != g.turnSerial() || !estates.isOpen() || !estates.forced()) {
         // Closed meanwhile (a human who took over): seg1:50D1's keys find no window (DS:44 = 0).
         saleReplay_.clear();
-        play_.host().clock(ClockKind::CloseComputerSale).result;
+        play_.hostClock().propose(ClockKind::CloseComputerSale).event.result;
         return;
     }
     if (recompMenu_.isOpen() || screen_.messages().open()) return; // recomp: the step waits
@@ -58,7 +58,7 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
     case Op::RowReturn: { // seg1:57A4: the sale of the selected row, as a human's Enter
         const auto action = estates.handle(keyDownEvent(SDLK_RETURN, SDL_SCANCODE_RETURN), screen_.estateRows());
         if (action.kind != EstatesView::Action::Kind::ForcedSell) {
-            play_.host().clock(ClockKind::SkipComputerSale).result;
+            play_.hostClock().propose(ClockKind::SkipComputerSale).event.result;
             break;
         }
         const Game::ComputerSale& sale = g.computerSale();
@@ -66,9 +66,9 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
                              && sale.list[sale.next].second == action.entry;
         bool unlocked = false;
         if (planned) {
-            unlocked = forcedSellDone(play_.host().clock(ClockKind::PressComputerSale).result);
+            unlocked = forcedSellDone(play_.hostClock().propose(ClockKind::PressComputerSale).event.result);
         } else { // the row reached is not the planned one (a human who took over moved it)
-            play_.host().clock(ClockKind::SkipComputerSale).result;
+            play_.hostClock().propose(ClockKind::SkipComputerSale).event.result;
             unlocked = forcedSellDone(play_.input().act(CommandKind::ForcedSell, action.town, action.entry));
         }
         if (unlocked) saleReplay_.addWait(passWait(0x2EE)); // seg1:5896 inside the SendMessage
@@ -76,7 +76,7 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
     }
     case Op::Close: // seg1:5320: DestroyWindow, no sound
         estates.close();
-        play_.host().clock(ClockKind::CloseComputerSale).result;
+        play_.hostClock().propose(ClockKind::CloseComputerSale).event.result;
         break;
     }
 }

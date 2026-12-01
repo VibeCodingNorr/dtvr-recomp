@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <utility>
 
@@ -35,6 +36,7 @@ enum class Rejection : uint8_t {
     Duplicate,     // the (client, id) pair was processed before (the first answer is returned)
     OldId,         // the id is not above the client's last one and no longer remembered
     HostOnly,      // only the host's client may send it (Mitspieler, takeover, demo end)
+    NoHostView,    // a remote CancelRoll / PressReturn, but the host has no view to judge it
     StaleRevision, // Command::expectedRevision is not the current revision
     BadSlot,       // Command::slot is not a player slot
     NotYourTurn,   // the slot is not the one that acts now
@@ -60,8 +62,9 @@ struct CommandResult {
 // A host event of the clock (stage A3a).
 struct ClockEvent {
     uint64_t id = 0;       // counts the clock events of this authority
-    uint64_t revision = 0; // the revision it produced
+    uint64_t revision = 0; // the revision after it (raised only when it changed the game)
     int result = 0;        // the Game call's result: 0 / 1, timeLimitSecond's sound or -1
+    bool changed = true;   // false: the step found nothing to do (Authority::clock)
 };
 
 // The session's rule inputs that are not commands (stage A3a): the original canvas width
@@ -92,7 +95,8 @@ public:
     uint64_t revision() const { return revision_; }
     const Game& game() const { return game_; }
     // The host's clock (authority_clock.cpp): one clock step on the Game, a host event that
-    // raises the revision. The same call, in the same order, as the window made before.
+    // raises the revision when it changed the game (a waiting computerAdvance per frame does
+    // not). The same call, in the same order, as the window made before.
     ClockEvent clock(const ClockStep& step);
     ClockEvent clock(ClockKind kind) { return clock(ClockStep{kind, CommandKind::Roll, 0, -1}); }
     uint64_t clockEvents() const { return clockEvents_; }
@@ -117,6 +121,16 @@ public:
     void resetControls();
 
     CommandResult submit(const Command& command);
+
+    // The host's own presentation (stage A3b). CancelRoll.a (the reels drawn: the lever's
+    // callback seg2:7671 had set them turning, one draw of the generator) and
+    // PressReturn.a (the vehicle on the cell grid, seg2:2C0F) are views of the slot window
+    // and the drawn vehicle. A remote sender's values are replaced by the host's; without
+    // a view such a command is refused (NoHostView). Local commands keep their values.
+    void setHostView(std::function<bool()> reelsDrawn, std::function<bool()> aligned) {
+        reelsDrawn_ = std::move(reelsDrawn);
+        aligned_ = std::move(aligned);
+    }
 
     // The slot whose owner may send `kind` now: DS:94E2 (Game::escapePlayer, the current
     // player or STAT's player).
@@ -144,6 +158,7 @@ private:
     uint64_t revision_ = 0;
     uint64_t clockEvents_ = 0;
     SessionRules rules_;
+    std::function<bool()> reelsDrawn_, aligned_;
     std::array<SlotControl, kPlayerSlots> controls_{};
     std::map<int, ClientLog> clients_;
 };

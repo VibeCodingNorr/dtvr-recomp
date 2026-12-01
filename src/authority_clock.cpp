@@ -43,13 +43,32 @@ int clockCall(Game& g, const ClockStep& s) {
     return 0;
 }
 
+// The clock step would change nothing (stage A3b, revision only on a change). Checked on
+// the Game's guards that come before any write: computerAdvance's waits
+// (Game::computerAdvanceIdle), finishSpin without a pending spin (game.cpp finishSpin),
+// timeLimitSecond without a running timer (seg2:3B22, game_cards.cpp) and risikoTick outside
+// the Risiko phase (game_risiko.cpp); only the viewer log may be cleared then. Every other
+// step is called only when it is due and counts as a change.
+bool idle(const Game& g, ClockKind kind) {
+    switch (kind) {
+    case ClockKind::ComputerAdvance: return g.computerAdvanceIdle();
+    case ClockKind::FinishSpin: return !g.spinPending();
+    case ClockKind::TimeLimitSecond:
+        return !g.timeLimitRunning() || g.currentPlayer() < 0 || g.phase() == Game::Phase::GameOver;
+    case ClockKind::RisikoTick: return g.phase() != Game::Phase::Risiko;
+    default: return false;
+    }
+}
+
 } // namespace
 
 ClockEvent Authority::clock(const ClockStep& step) {
     ClockEvent e;
+    const bool unchanged = idle(game_, step.kind);
     e.result = clockCall(game_, step);
     e.id = ++clockEvents_;
-    e.revision = ++revision_;
+    e.revision = unchanged ? revision_ : ++revision_;
+    e.changed = !unchanged;
     return e;
 }
 

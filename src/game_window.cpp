@@ -141,6 +141,10 @@ GameWindow::GameWindow(const GameWindowResources& r)
 }
 
 void GameWindow::start() {
+    // The host's view of a remote player's CancelRoll / PressReturn (stage A3b); local
+    // commands carry their own values, as before.
+    play_.host().setHostView([this] { return screen_.slotReelsDrawn(screen_.presentationNow()); },
+                             [this] { return !moving_; });
     busyCursor_.release(); // seg5:0207: the cursor from before, then the logo goes (seg5:020C)
     introShown_ = options_.title && (options_.intro || (!options_.noIntro && screen_.settings().showIntro != 0))
                       && screen_.startIntro(play_.game().sessionRandom(), SDL_GetTicks());

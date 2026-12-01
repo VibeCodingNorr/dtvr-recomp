@@ -3,6 +3,7 @@
 
 #include "authority.hpp"
 #include "game.hpp"
+#include "host_clock.hpp"
 #include "local_input.hpp"
 #include "risiko_ticker.hpp"
 
@@ -29,6 +30,8 @@ public:
     const Authority& authority() const { return authority_; }
     // The host's clock steps and session rules (stage A3a).
     Authority& host() { return authority_; }
+    // The host's clock (stage A3b): the window proposes its clock steps here.
+    HostClock& hostClock() { return clock_; }
     // After a load or a status change outside the commands: the slot table from the game.
     void resetControls() { authority_.resetControls(); }
     // A new game with these slots (status 0 / 1 human / 2 computer) and names, handed
@@ -60,6 +63,7 @@ private:
     std::unique_ptr<TileProperties> props_;
     std::unique_ptr<Game> game_;
     Authority authority_;                     // over *game_, which newGame keeps in place
+    HostClock clock_;                         // local policy: every step at once
     LocalInput input_;
     int rounds_ = 0;
     int cardTarget_ = -1;                     // T: target player with three or more players

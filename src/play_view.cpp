@@ -16,7 +16,7 @@ PlayView::PlayView(const Board& board, const std::vector<Town>& towns, std::uniq
                    int rounds, uint16_t seed)
     : board_(board), towns_(towns), map_(std::move(map)), props_(std::move(props)),
       game_(std::make_unique<Game>(board, towns, slots, rounds, seed, 1, map_.get(), props_.get())),
-      authority_(*game_, kLocalSession), input_(authority_), rounds_(rounds) {}
+      authority_(*game_, kLocalSession), clock_(authority_, AckPolicy::Local), input_(authority_), rounds_(rounds) {}
 
 bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
                        const std::array<std::string, kPlayerSlots>& names, std::string& error,
@@ -161,12 +161,12 @@ bool PlayView::update(Uint32 now, bool stepwise) {
     Game& g = *game_;
     // Computer slots start their turn in the spin phase (seg5:6BF2: state 1).
     const bool computerDue = g.computerControls() && g.phase() == Game::Phase::Roll;
-    if (stepwise && (g.computerTurnRunning() || computerDue)) return authority_.clock(ClockKind::ComputerAdvance).result;
+    if (stepwise && (g.computerTurnRunning() || computerDue)) return clock_.propose(ClockKind::ComputerAdvance).event.result;
     // A Steuerlos drive (seg2:0A2F) starts after the human's own spin, in the Move phase.
-    if (computerDue || g.computerTurnRunning()) return authority_.clock(ClockKind::RunComputerTurn).result;
+    if (computerDue || g.computerTurnRunning()) return clock_.propose(ClockKind::RunComputerTurn).event.result;
     if (g.phase() != Game::Phase::Risiko) { ticker_.reset(); return false; }
     if (int(now - risikoHold_) < 0) { ticker_.reset(); return false; }
-    return ticker_.update(g, now, [this] { return authority_.clock(ClockKind::RisikoTick).result != 0; }); // risiko_ticker.hpp: the next wait is read after the tick
+    return ticker_.update(g, now, [this] { return clock_.propose(ClockKind::RisikoTick).event.result != 0; }); // risiko_ticker.hpp: the next wait is read after the tick
 }
 
 void PlayView::draw(SDL_Renderer* renderer, float x, float y, float zoom) const {

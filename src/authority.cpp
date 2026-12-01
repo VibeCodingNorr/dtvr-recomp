@@ -66,6 +66,7 @@ const char* rejectionName(Rejection r) {
     case Rejection::Duplicate: return "Duplicate";
     case Rejection::OldId: return "OldId";
     case Rejection::HostOnly: return "HostOnly";
+    case Rejection::NoHostView: return "NoHostView";
     case Rejection::StaleRevision: return "StaleRevision";
     case Rejection::BadSlot: return "BadSlot";
     case Rejection::NotYourTurn: return "NotYourTurn";
@@ -212,7 +213,8 @@ void Authority::remember(ClientLog& log, uint64_t id, const CommandResult& resul
     while (log.recent.size() > kRememberedIds) log.recent.pop_front();
 }
 
-CommandResult Authority::submit(const Command& command) {
+CommandResult Authority::submit(const Command& sent) {
+    Command command = sent;
     CommandResult r;
     r.revision = revision_;
     if (command.session != session_) { // another game's command: not remembered
@@ -230,7 +232,20 @@ CommandResult Authority::submit(const Command& command) {
         r.reason = Rejection::OldId; // out of order or forgotten: never applied now
         return r;
     }
-    Rejection why = command.expectedRevision != revision_ ? Rejection::StaleRevision : senderCheck(command);
+    const bool anyRevision = command.expectedRevision == kAnyRevision
+                             && (command.kind == CommandKind::Step || command.kind == CommandKind::RisikoPress
+                                 || command.kind == CommandKind::RisikoStop);
+    Rejection why = command.expectedRevision != revision_ && !anyRevision ? Rejection::StaleRevision
+                                                                          : senderCheck(command);
+    if (why == Rejection::None && command.client != kHostClient) { // the host judges its own view
+        if (command.kind == CommandKind::CancelRoll) {
+            if (reelsDrawn_) command.a = reelsDrawn_() ? 1 : 0;
+            else why = Rejection::NoHostView;
+        } else if (command.kind == CommandKind::PressReturn) {
+            if (aligned_) command.a = aligned_() ? 1 : 0;
+            else why = Rejection::NoHostView;
+        }
+    }
     if (why == Rejection::None) why = legality(game_, command);
     if (why == Rejection::None) {
         const bool quiet = command.kind == CommandKind::Step && game_.stepRefusedQuietly(Direction(command.a));

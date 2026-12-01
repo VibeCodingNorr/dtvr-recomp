@@ -43,6 +43,11 @@ const char* commandKindName(CommandKind kind);
 
 // The machine that runs the authority; its own players' commands carry this client.
 constexpr int kHostClient = 0;
+// Command::expectedRevision for Step, RisikoPress and RisikoStop only (stage A3b): an
+// arrow held on a remote machine sends steps faster than the answers return, and a
+// Risiko press counts when it arrives at the host (user decision 2026-12-01), whatever
+// clock events came in between. The authority checks their phase and arguments anyway.
+constexpr uint64_t kAnyRevision = UINT64_MAX;
 
 struct Command {
     uint32_t session = 0;          // the game session the sender believes it is in

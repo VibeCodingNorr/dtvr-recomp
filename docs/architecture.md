@@ -243,6 +243,50 @@ skip the year balance or a scene. A3b changes who owns the timing, so it needs t
 per-window timing evidence re-expressed in simulated time; until then the window's
 presentation remains the clock.
 
+### Stand A3b (2026-12-01): the host's clock, answers of remote views, revisions
+
+`HostClock` (`src/host_clock.hpp`, no SDL) sits between the window and
+`Authority::clock`. Decision: the host's own window stays the timing source. It runs the
+same presentation as in hotseat play (everyone watches the active player's turn) and
+already carries every traced duration (slot lever and reel passes, seg6:0F60 pauses, the
+computer's replay waits of `src/computer_replay.hpp`, `Game::risikoTickMs`, the TimeOut
+second, STAT's and the offer's 2 × 2500 ms timeouts, the year balance's timeline); a
+second simulated clock re-expressing them would duplicate that evidence and could drift
+from it. The window proposes each clock step where it called it before; `advance(ms)` /
+`advanceTo` passes host time.
+
+- Local policy (the game window and `--play`): every step is made at once, in the
+  proposed order: the same calls as A3a (`tests/host_clock_test.cpp` compares a computer
+  game with direct calls).
+- Network policy: a step that ends with a remote human's view — `FinishSpin` (his slot
+  window), `SettleLastField` (his vehicle on its last field), `FlightReturn` (the
+  balloon), `AutoEndTurn` (the windows of his stop) — waits for `PresentationDone{id}`
+  from that player's client only, or for the timeout (`kDefaultAckTimeoutMs` = 10 s, not
+  an original value, to be confirmed with the user). Later steps queue behind it and are
+  made in order; a step proposed again while queued is not queued twice.
+- Skipping: the year balance's show and the scenes run on the host's window; their steps
+  wait for no client, and no command lets a remote client end them (only the host
+  skips, user decision).
+- Risiko: `RisikoPress` / `RisikoStop` (and `Step` for a held arrow) may carry
+  `kAnyRevision`; the press counts when it arrives at the host, scored at the next tick
+  as for a local key (`Game::risikoPress`, seg7:6C0D / 68C5).
+- Sender-side values: for a remote client the authority replaces `CancelRoll.a` and
+  `PressReturn.a` with the host's view (`Authority::setHostView`: the slot window's
+  reels set turning by the lever's callback seg2:7671, `GameScreen::slotReelsDrawn`, and
+  the vehicle on the cell grid, `!moving_`); without a view the command is refused
+  (`NoHostView`). Local commands keep their own values. The slot window's own keys
+  (lever, stop, release) of a remote player are presentation input that the protocol
+  (stage B) forwards to the host's slot window.
+- Revisions: a clock event raises the revision only when it changed the game. Decided on
+  the Game's guards rather than a state hash (`SaveCodec::encode` leaves out mid-turn
+  state such as a pending spin or the Balance phase, and costs a full encoding per
+  frame) or the return value (`computerAdvance` returns false after drawing a computer's
+  card choice): `computerAdvance` waiting for a window (`Game::computerAdvanceIdle`),
+  `finishSpin` without a spin, `timeLimitSecond` without a running timer and `risikoTick`
+  outside Risiko change nothing (only the viewer log may be cleared); every other step is
+  proposed only when due and counts. A waiting computer stage per frame therefore no
+  longer moves the revision.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

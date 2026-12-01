@@ -28,7 +28,7 @@ void GameWindow::updateComputerShop() {
     if (shopReplayTurn_ != g.turnSerial() || !shop.isOpen()) {
         // A human who took over closed the shop: seg3:4266's keys find no window (DS:94D6 = 0).
         shopReplay_.clear();
-        play_.host().clock(ClockKind::CloseComputerShop).result;
+        play_.hostClock().propose(ClockKind::CloseComputerShop).event.result;
         return;
     }
     if (recompMenu_.isOpen() || screen_.messages().open()) return; // recomp: the step waits
@@ -56,7 +56,7 @@ void GameWindow::performShopOp(const CardShopOp& op) {
         using Kind = CardShopView::Action::Kind;
         if (action.sound >= 0) sound_.play(2, action.sound);
         if (action.kind != Kind::Buy && action.kind != Kind::Sell) {
-            play_.host().clock(ClockKind::SkipComputerShop).result;
+            play_.hostClock().propose(ClockKind::SkipComputerShop).event.result;
             break;
         }
         const Game::ComputerShop& plan = g.computerShop();
@@ -65,16 +65,16 @@ void GameWindow::performShopOp(const CardShopOp& op) {
         const bool planned = plan.next < plan.actions.size() && plan.actions[plan.next].value == type
                              && (plan.actions[plan.next].kind == 1) == sale;
         if (planned) {
-            cardShopDone(sale, play_.host().clock(ClockKind::PressComputerShop).result);
+            cardShopDone(sale, play_.hostClock().propose(ClockKind::PressComputerShop).event.result);
         } else { // the card reached is not the planned one (a human who took over chose another)
-            play_.host().clock(ClockKind::SkipComputerShop).result;
+            play_.hostClock().propose(ClockKind::SkipComputerShop).event.result;
             cardShopDone(sale, play_.input().act(sale ? CommandKind::SellCard : CommandKind::BuyCard, action.value));
         }
         break;
     }
     case Op::Close: // seg3:4423: DestroyWindow, no sound
         shop.close();
-        play_.host().clock(ClockKind::CloseComputerShop).result;
+        play_.hostClock().propose(ClockKind::CloseComputerShop).event.result;
         break;
     }
 }

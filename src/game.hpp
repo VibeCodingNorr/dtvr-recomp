@@ -347,6 +347,10 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
+    // computerAdvance would return at once without a change (it waits for a window, or no
+    // computer turn is due); only the viewer log is cleared then. The host's clock raises
+    // no revision for such a call (stage A3b).
+    bool computerAdvanceIdle() const;
     bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending || aiSale_.pending; }
     // seg3:4161: a computer plays its card through the card window (round
     // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
