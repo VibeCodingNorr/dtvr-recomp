@@ -109,6 +109,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
 
 void GameScreen::loadDriverSprites() {
     dragoVehicle_.reset(); // a started or loaded game places Dr. Drago anew (seg2:9C97)
+    dragoTrailFeed_.clear();
     dragoHolderSeen_ = -1;
     for (int p = 0; p < kPlayerSlots; ++p) {
         if (!game_.players()[size_t(p)].status) continue;
@@ -274,6 +275,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
     carry_ += elapsed;
     const int ticks = int(carry_ / kVehicleTickMs);
     carry_ %= kVehicleTickMs;
+    dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
     for (int p = 0; p < kPlayerSlots; ++p) {
         if (!game_.players()[size_t(p)].status) continue;
         const int field = game_.playerField(p);
@@ -299,9 +301,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
             } else {
                 stepPending_[size_t(p)] = true; // consumed by the next movement tick
                 labelField_ = -1;               // seg2:1F36: leaving a field clears DS:B632
-                // seg2:1FF5: the holder's step adds the field it leaves to Dr. Drago's trail.
-                if (p == game_.currentPlayer() && p == game_.drago().holder && dragoVehicle_.placed())
-                    dragoVehicle_.trail().push(from);
+                queueDragoTrail(p, from, 0); // seg2:1FF5: the field the holder leaves
                 if (p == game_.currentPlayer()) viewPassed_ = SDL_Point{-1, -1};
             }
             from = field;
@@ -310,6 +310,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
             air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
             airSet_[size_t(p)] = true;
         }
+        noteDragoPass(p, 0, at);
         auto sign = [](int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; };
         const bool viewsOn = settings_.value[Settings::Views] != 0;
         if (viewStop_ && p == game_.currentPlayer() && arrowHeld_) { // a direction key drives on
@@ -331,8 +332,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
             const bool moved = at.x != before.x || at.y != before.y;
             if (moved && at.x == target.x && at.y == target.y) {
                 labelField_ = field; // seg2:20CF
-                if (p == game_.currentPlayer() && p == game_.drago().holder && dragoVehicle_.placed())
-                    dragoVehicle_.trail().push(field); // seg2:20C7
+                queueDragoTrail(p, field, t + 1); // seg2:20C7: the stop on the next pass
             }
             // Plane (seg2:1EB5 / 2866): the cell next in the driving direction decides
             // the take-off, the cell three ahead the landing; the height moves by 2.
@@ -350,6 +350,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
                 const int left = at.x - kSpriteShift, top = at.y + 2 - air_[size_t(p)].height - kSpriteShift;
                 edgeScroll(origin_, left, top, left + kVehicleWidth, top + kVehicleHeight, viewSize());
             }
+            noteDragoPass(p, t, at); // seg2:1C6C, then seg2:9F61 sees this position
             // seg2:1DE2 / 1E35: a view point cell (bit 0x10) stops a human's vehicle with
             // [Setup] Views like a field unless the cell ahead in the driving direction
             // (DS:A77A) has the properties exactly 0x20 (seg2:1E2D); computers drive on.

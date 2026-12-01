@@ -135,6 +135,30 @@ int main() {
         CHECK(std::strncmp(f.sprites()[0].frame, "fa", 2) == 0);
         CHECK(!f.startFormChange(1, 0, home)); // the same form: nothing to do
     }
+    // The switching step (seg2:A126 -> 98D0 -> 992F / 9934): the new form's frame is
+    // entered inside the pass, then the old form's frame choice still sets a bicycle record
+    // (seg2:A1A6), which the car's set cannot draw until a later step replaces it.
+    {
+      // Views of 5 to 8 cells wide: the switch falls on different steps of the pass.
+      for (int w = 5 * 16; w < 8 * 16; ++w) {
+        DragoVehicle f;
+        f.place(0, 2 * 16, 160, 2, 0, b, cell);
+        const DragoContext home{2 * 16, 160, 0, b, cell, DragoView{0, 0, w, 400}};
+        CHECK(f.startFormChange(1, 0, home));
+        int guard = 0;
+        while (f.form() == 0 && guard++ < 2000) {
+            CHECK(f.switchSprites().empty());
+            f.movePass(home);
+        }
+        CHECK(f.form() == 1 && !f.switchSprites().empty());
+        CHECK(std::strcmp(f.switchSprites()[0].frame, "faleft1") == 0); // the car heading back
+        // Out of sight seg2:9F96 steps on until he is seen, so a later step has replaced
+        // the bicycle record before the pass ends.
+        CHECK(std::strcmp(f.sprites()[0].frame, "faleft1") == 0);
+        f.movePass(home);
+        CHECK(f.switchSprites().empty());
+      }
+    }
     // Hau ab (seg2:B4E3): along the route to the new holder at field 9, then done.
     {
         DragoVehicle h;
@@ -176,6 +200,31 @@ int main() {
         const DragoView wide{0, 0, 7 * 16, 400};
         const DragoContext later{20 * 16, 160, 9, b, cell, wide};
         CHECK(h.startFormChange(0, 0, later) && h.travelling()); // after the arrival it starts
+    }
+
+    // seg2:1C37: each pass runs the drive (seg2:1CB0, which pushes at seg2:1FF5 / 20C7),
+    // then Dr. Drago (seg2:9F61). A field reached on the frame's last tick is pushed by
+    // the stop on the next pass, i.e. the next frame's first; none while he travels.
+    {
+        DragoVehicle d;
+        d.place(0, 2 * 16, 160, 2, 0, b, cell);
+        DragoTrailFeed feed;
+        feed.queue(0, 0); // leaving field 0
+        feed.queue(1, 2); // reached field 1 on tick 1 of 2
+        feed.apply(0, d);
+        CHECK(d.trail().count() == 1 && d.trail().back() == 0);
+        feed.apply(1, d);
+        CHECK(d.trail().count() == 1 && feed.pending() == 1);
+        feed.endFrame(2);
+        feed.endFrame(0); // a frame without a tick keeps it
+        feed.apply(0, d);
+        CHECK(d.trail().count() == 2 && d.trail().back() == 1 && feed.pending() == 0);
+        const DragoContext there{20 * 16, 160, 9, b, cell, view};
+        CHECK(d.startHandOver(1, there) && d.travelling());
+        const int routed = d.trail().count();
+        feed.queue(5, 0);
+        feed.apply(0, d); // DS:9CFE != 0: seg2:1FE0 skips the push
+        CHECK(d.trail().count() == routed && feed.pending() == 0);
     }
 
     if (failures) std::fprintf(stderr, "drago_vehicle_test: %d failures\n", failures);

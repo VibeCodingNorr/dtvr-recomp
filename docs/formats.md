@@ -1024,11 +1024,29 @@ window; *round 141* adds the form change's drive and Hau ab.
   (`GameScreen::dragoTravelling`). Form-change rule in rally.exe for reference: DS:9CFD
   changes only at seg2:991D (98D0, when the route back succeeds) or to 0xFF
   (seg2:985B); seg2:B3A4 never writes it itself.
-- **Rebuilt approximations:** the trail gets the holder's fields from the drawn
-  drive; a meeting adds the new holder's field; the vehicles' ticks of a frame run
-  before his; when the old form's step triggers the switch, the old form's frame
-  choice for that step is skipped (rally.exe sets one old-form record that the next
-  step replaces). The game window waits through `GameScreen::dragoTravelling`
+- **Trail feed and pass order** (round drago-trail): seg2:1C37 runs per pass the drive
+  seg2:1CB0, then Dr. Drago seg2:9F61 (seg2:1C6C / 1C71), then the sprite entries
+  seg2:4F7D; 1CB0 and 9F61 have no other caller. The drive pushes the field under the
+  vehicle (DS:9592 = seg2:4C7D of its cell) at seg2:1FF5 when a tick starts on a field
+  and drives on, and at seg2:20C7 when a tick starts on the field it stops at (the
+  position moves only at the tick's end, seg2:23B7), so a reached field enters the trail
+  in the pass after the arrival. Both only for the current player as holder (DS:9CFC =
+  DS:94E2), not while he travels (DS:9CFE = 0, seg2:1FE0 / 20B2) and not at a view-point
+  stop ([bp-4], seg2:1DE2), which never applies on a field: none of the 700 fields lies on
+  a cell with bit 0x10 (europe.map / europe.pit, German release). A meeting (seg2:B290)
+  pushes the shared field +0x3C (seg2:B33E / B38D). The window keeps the holder's position
+  and the view after each movement tick, queues the pushes (`DragoTrailFeed`) and runs
+  each of his passes after that tick's pushes; previously all ticks of a frame ran
+  before his passes and pushes happened even while he travelled.
+- **The switching step** (round drago-trail): when the leaving travel ends inside a step
+  (seg2:A126 / A271 -> 98D0), 98D0 loads the new form (seg2:992A), steps it (992F) and
+  calls seg2:AF38 (9934), which enters the new form's frame into the sprite list, runs
+  the hop and counts the frames once; back in the old step, the branch chosen by the old
+  DS:9CFD (seg2:A100 / A24B / A53F) still chooses an old-form record (seg2:A1A6 ff.),
+  whose frames the new set lacks, so it draws nothing until a later step replaces it.
+  Rebuilt (`DragoVehicle::switchSprites`, drawn before every other sprite of the pass);
+  previously the old form's choice was skipped.
+- The game window waits through `GameScreen::dragoTravelling`
   (modal like a dialog, so input and computer turns pause). Not saved, as in
   rally.exe: loading frees his sprites and calls seg2:9C97(holder) (seg8:B05D ff.),
   so he is placed anew beside the holder. seg5:5E9D (a dialog that moves the

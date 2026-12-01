@@ -385,8 +385,18 @@ private:
     uint32_t dragoAnimPass_ = 0;
     bool dragoAnimStarted_ = false;
     void advanceDrago(int ticks);
+    // seg2:1C37 runs per pass the drive seg2:1CB0, then Dr. Drago seg2:9F61: per movement
+    // tick of the frame the holder's position and the view after the drive.
+    struct DragoPass {
+        SDL_Point holder;
+        TilePoint origin;
+    };
+    std::vector<DragoPass> dragoPasses_;
+    void noteDragoPass(int player, int pass, SDL_Point at);
+    DragoTrailFeed dragoTrailFeed_; // seg2:1FF5 / 20C7
+    void queueDragoTrail(int player, int field, int pass);
     bool dragoPlacementHold_ = false;
-    void drawDrago(const SDL_Rect& target, SDL_Point origin, int z);
+    void drawDrago(const SDL_Rect& target, SDL_Point origin, int z, const std::vector<DragoVehicle::Sprite>& sprites);
     Uint32 lastAdvance_ = 0;
     bool advanced_ = false;                         // lastAdvance_ is set
     PresentationClock clock_;

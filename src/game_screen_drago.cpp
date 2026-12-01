@@ -16,6 +16,7 @@ void GameScreen::advanceDrago(int ticks) {
     const int holder = game_.drago().holder;
     if (holder < 0 || holder >= kPlayerSlots || shownField_[size_t(holder)] < 0) { // DS:9CFC = 0xFF
         dragoVehicle_.reset();
+        dragoTrailFeed_.clear();
         dragoHolderSeen_ = -1;
         dragoFormChangesSeen_ = game_.dragoFormChanges(); // nothing to drive without him
         dragoHandOversSeen_ = game_.dragoHandOvers();
@@ -30,6 +31,7 @@ void GameScreen::advanceDrago(int ticks) {
     if (!dragoVehicle_.placed() || game_.dragoPlacements() != dragoPlacementsSeen_) { // seg2:9C97
         dragoVehicle_.reset();
         dragoVehicle_.place(form, at.x, at.y, game_.facing(holder), ctx.holderField, board_, cell);
+        dragoTrailFeed_.clear(); // seg2:9CB0 clears the trail after the drive's pushes
         dragoFormChangesSeen_ = game_.dragoFormChanges(); // placed in the current form
         dragoHandOversSeen_ = game_.dragoHandOvers();
         dragoHolderSeen_ = holder;
@@ -55,20 +57,44 @@ void GameScreen::advanceDrago(int ticks) {
     if (!dragoVehicle_.travelling() && game_.dragoFormChanges() == dragoFormChangesSeen_ && dragoVehicle_.form() != form)
         dragoVehicle_.setForm(form);
     dragoPlacementsSeen_ = game_.dragoPlacements();
-    for (int t = 0; t < ticks; ++t) dragoVehicle_.movePass(ctx); // seg2:1C71
+    for (int t = 0; t < ticks; ++t) { // seg2:1C6C drive, then seg2:1C71 Dr. Drago
+        const DragoPass& pass = dragoPasses_[size_t(t)];
+        dragoTrailFeed_.apply(t, dragoVehicle_);
+        const SDL_Point h = pass.holder.x >= 0 ? pass.holder : at;
+        const DragoContext passCtx{h.x, h.y, ctx.holderField, board_, cell,
+                                   DragoView{pass.origin.x * 16, pass.origin.y * 16, size.width, size.height}};
+        dragoVehicle_.movePass(passCtx);
+    }
+    dragoTrailFeed_.endFrame(ticks);
     // The frames follow the animation clock like the vehicles' (seg2:4F7D -> AF38).
     const uint32_t pass = animClock_.now() / kVehicleTickMs;
     if (!dragoAnimStarted_) dragoAnimPass_ = pass, dragoAnimStarted_ = true;
     for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();
 }
 
-void GameScreen::drawDrago(const SDL_Rect& target, SDL_Point origin, int z) {
+void GameScreen::noteDragoPass(int player, int pass, SDL_Point at) {
+    for (size_t k = size_t(std::max(pass, 0)); k < dragoPasses_.size(); ++k) {
+        if (player == game_.drago().holder) dragoPasses_[k].holder = at;
+        if (player == game_.currentPlayer()) dragoPasses_[k].origin = origin_; // seg2:239F scrolls
+    }
+}
+
+void GameScreen::queueDragoTrail(int player, int field, int pass) {
+    // seg2:1FD5 / 20A7: only the current player's drive when he holds Dr. Drago; the
+    // view-point stop ([bp-4], seg2:1DE2) never applies on a field cell: none of the 700
+    // fields lies on a cell with bit 0x10 (europe.map / europe.pit of the German release).
+    if (player == game_.currentPlayer() && player == game_.drago().holder && dragoVehicle_.placed())
+        dragoTrailFeed_.queue(field, pass);
+}
+
+void GameScreen::drawDrago(const SDL_Rect& target, SDL_Point origin, int z,
+                           const std::vector<DragoVehicle::Sprite>& sprites) {
     // seg2:9BAE frees the old form's SBS file and loads the new one's (F_BIKE / F_CAR /
     // F_BLIMP by DS:9CFD); seg6:406D finds a frame only in a loaded file, and seg2:3D9C
     // enters nothing for a frame that was not found (seg2:3DB0). So a record left from an
     // earlier form (the rockets DS:9D1C after the car) draws nothing.
     SpriteSet& set = dragoSprites_[size_t(std::clamp(dragoVehicle_.form(), 0, 2))];
-    for (const DragoVehicle::Sprite& s : dragoVehicle_.sprites()) {
+    for (const DragoVehicle::Sprite& s : sprites) {
         SDL_Texture* t = find(set, s.frame);
         if (!t) continue;
         int w = 0, h = 0;
