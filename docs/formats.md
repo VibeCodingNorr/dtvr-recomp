@@ -1206,8 +1206,22 @@ window; *round 141* adds the form change's drive and Hau ab.
   its field or a new turn starts there, cleared while it drives, and drawn after the
   vehicles and Dr. Drago at the vehicle's position plus the offsets, minus 16 like
   every sprite list entry; they are entered last and so lie above the vehicles and
-  Dr. Drago (see "Sprite list order" above). **Assumption:** a computer's vehicle shows them whenever the recomp lets it rest on a field
-  (how long rally.exe's computer rests between its posted keys was not traced).
+  Dr. Drago (see "Sprite list order" above). *Traced (round computer-drive-pace,
+  replaces the assumption about the computer's rests):* the computer posts no arrow keys.
+  seg2:1C37 calls the state machine seg5:6D20 (seg2:1C67) before the drive seg2:1CB0
+  (1C6C) in every pass; state 6 (seg5:6DE0) holds a direction like a human's held key:
+  seg2:5BD9 writes DS:A77A = direction + 1 (seg2:5BED–5BF0), the first time from the
+  current field +0x3C to the route's next entry (seg5:6EBA–6F1E, DS:4E5E = 1), afterwards
+  whenever the vehicle stands on a field (+0x3C ≠ −1, seg2:5B9A) from the route entry
+  DS:8CE2[DS:9D40] to the next one (seg5:6E43–6EA6, direction via seg5:A212; 4 = none →
+  state 15), and DS:A77A = 0 once DS:9D40 ≥ DS:A778 (6EA9). The vehicle therefore drives
+  through its intermediate fields at the human speed of 4 pixels per pass without a stop
+  and without route arrows ("passing a field while a direction is held … shows nothing"),
+  until +0x3C equals the route entry and state 7 posts Return (seg5:6DFA–6E1F). The
+  rebuild drives the same way: the game window takes the computer's next field step in
+  the frame the drawn vehicle reaches its field (a probe run logged no frame at rest
+  between two fields, only before the first step and at the end), so no arrows show in
+  between; Computerzüge speeds the drive as before. No code change.
 
 ### Events and Eastern Europe (round 11)
 
