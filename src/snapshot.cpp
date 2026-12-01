@@ -3,6 +3,7 @@
 
 #include "save.hpp"
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 #include <vector>
@@ -13,6 +14,9 @@ namespace {
 
 constexpr const char* kMagic = "dtvr-snapshot";
 constexpr long long kMaxList = 100000; // bound of every list read back
+// Counters and notice numbers: far below INT_MAX, so the game's increments cannot overflow.
+constexpr long long kCount = 1LL << 30;
+constexpr long long kCell = 4095; // map cells (europe.map is far smaller)
 
 std::string hexText(const std::string& s) {
     static const char* digits = "0123456789abcdef";
@@ -73,7 +77,6 @@ private:
     size_t i_ = 0;
 };
 
-constexpr long long kInt = 0x7fffffff;
 
 } // namespace
 
@@ -219,7 +222,14 @@ bool SnapshotCodec::fill(Game& g, const std::string& text, std::string& error) {
     std::string saveError;
     if (!SaveCodec::decode(g, save, saveError, SaveCodec::Random::Restore)) return fail(saveError);
     g.phase_ = Game::Phase(phase);
+    // Bounds from the game's own data: fields, towns, card types, players. Counters stay far
+    // below INT_MAX (kCount) so that the game's increments cannot overflow.
     const long long P = kPlayerSlots - 1;
+    const long long F = (long long)g.board_.fields.size() - 1;
+    const long long T = (long long)g.towns_.size() - 1;
+    const long long K = kCardTypes - 1;
+    const long long C = kCount;
+    const long long TARGET = std::max({P, T, 4LL}); // a player, a direction 1..4 or a town
     bool ok = true;
     auto list = [&](Fields& r, long long& n) { return r.num(n, 0, kMaxList); };
     if ((f = rec("ai"))) {
@@ -230,28 +240,31 @@ bool SnapshotCodec::fill(Game& g, const std::string& text, std::string& error) {
     long long n = 0;
     if (ok && (ok = (f = rec("airoute")) && list(*f, n))) {
         g.aiRoute_.assign(size_t(n), 0);
-        for (int& v : g.aiRoute_) ok = ok && f->get(v, -1, kInt);
+        for (int& v : g.aiRoute_) ok = ok && f->get(v, 0, F);
         ok = ok && f->done();
     }
-    if (ok) ok = (f = rec("aicard")) && f->get(g.aiCard_.slot, -1, 7) && f->get(g.aiCard_.target, -1, kInt)
+    if (ok) ok = (f = rec("aicard")) && f->get(g.aiCard_.slot, -1, 7) && f->get(g.aiCard_.target, -1, TARGET)
                  && f->flag(g.aiCard_.discard) && f->done();
-    auto actions = [&](std::vector<AiAction>& out) {
+    // {kind, value}: a town plan's {0 Kaufen / 2 Karte, entry 0..9 or hand slot 0..7}, a
+    // shop plan's {0 Kaufen / 1 Verkaufen, card type}.
+    auto actions = [&](std::vector<AiAction>& out, long long maxKind, long long maxValue) {
         if (!list(*f, n)) return false;
         out.assign(size_t(n), AiAction{0, 0});
         for (AiAction& a : out)
-            if (!f->get(a.kind, -kInt, kInt) || !f->get(a.value, -kInt, kInt)) return false;
+            if (!f->get(a.kind, 0, maxKind) || !f->get(a.value, 0, maxValue)) return false;
         return f->done();
     };
     long long next = 0;
-    if (ok) ok = (f = rec("aitown")) && f->flag(g.aiTown_.pending) && f->get(g.aiTown_.town, -1, kInt)
-                 && f->num(next, 0, kMaxList) && actions(g.aiTown_.actions) && size_t(next) <= g.aiTown_.actions.size();
+    if (ok) ok = (f = rec("aitown")) && f->flag(g.aiTown_.pending) && f->get(g.aiTown_.town, -1, T)
+                 && f->num(next, 0, kMaxList) && actions(g.aiTown_.actions, 2, 9)
+                 && size_t(next) <= g.aiTown_.actions.size();
     if (ok) g.aiTown_.next = size_t(next);
     if (ok) ok = (f = rec("aishop")) && f->flag(g.aiShop_.pending) && f->num(next, 0, kMaxList)
-                 && actions(g.aiShop_.actions) && size_t(next) <= g.aiShop_.actions.size();
+                 && actions(g.aiShop_.actions, 1, K) && size_t(next) <= g.aiShop_.actions.size();
     if (ok) g.aiShop_.next = size_t(next);
     if (ok && (ok = (f = rec("aisale")) && f->flag(g.aiSale_.pending) && f->num(next, 0, kMaxList) && list(*f, n))) {
         g.aiSale_.list.assign(size_t(n), {0, 0});
-        for (auto& [town, entry] : g.aiSale_.list) ok = ok && f->get(town, 0, kInt) && f->get(entry, 0, 9);
+        for (auto& [town, entry] : g.aiSale_.list) ok = ok && f->get(town, 0, T) && f->get(entry, 0, 9);
         ok = ok && f->done() && size_t(next) <= g.aiSale_.list.size();
         if (ok) g.aiSale_.next = size_t(next);
     }
@@ -261,88 +274,90 @@ bool SnapshotCodec::fill(Game& g, const std::string& text, std::string& error) {
         ok = ok && f->done();
     }
     int direction = 0;
-    if (ok) ok = (f = rec("question")) && f->get(g.question_.card, -1, kInt) && f->get(direction, 0, 4)
+    if (ok) ok = (f = rec("question")) && f->get(g.question_.card, -1, K) && f->get(direction, 0, 4)
                  && f->flag(g.obstacleConfirmed_) && f->done();
     g.question_.direction = Direction(direction);
-    if (ok) ok = (f = rec("barrier")) && f->get(g.barrierStop_, 0, 4) && f->get(g.barrierCell_.x, -1, kInt)
-                 && f->get(g.barrierCell_.y, -1, kInt) && f->done();
+    if (ok) ok = (f = rec("barrier")) && f->get(g.barrierStop_, 0, 4) && f->get(g.barrierCell_.x, -1, kCell)
+                 && f->get(g.barrierCell_.y, -1, kCell) && f->done();
     if (ok) ok = (f = rec("risikox")) && f->get(g.risiko_.pending, 0, 2) && f->flag(g.risiko_.firstWait)
-                 && f->get(g.risiko_.shownLight, -1, kInt) && f->get(g.risiko_.shownButton, 0, 2)
-                 && f->get(g.risikoPresses_, 0, kInt) && f->get(g.risikoPressLight_, -kInt, kInt)
+                 && f->get(g.risiko_.shownLight, -1, 16) && f->get(g.risiko_.shownButton, 0, 2)
+                 && f->get(g.risikoPresses_, 0, C) && f->get(g.risikoPressLight_, -1, 16)
                  && f->get(g.risikoPressButton_, 0, 2) && f->done();
     if (ok) ok = (f = rec("flags")) && f->flag(g.demo_) && f->flag(g.forcedSale_) && f->flag(g.timeLimitOn_)
-                 && f->flag(g.timeLimitActive_) && f->get(g.timeLimitLeft_, -kInt, kInt)
-                 && f->get(g.timeLimitOver_, 0, kInt) && f->get(g.pendingAllowance_, -1, kInt)
-                 && f->flag(g.lastFieldPending_) && f->flag(g.flightReturn_) && f->get(g.turnSerial_, 0, kInt)
+                 && f->flag(g.timeLimitActive_) && f->get(g.timeLimitLeft_, 0, C)
+                 && f->get(g.timeLimitOver_, 0, C) && f->get(g.pendingAllowance_, -1, C)
+                 && f->flag(g.lastFieldPending_) && f->flag(g.flightReturn_) && f->get(g.turnSerial_, 0, C)
                  && f->get(g.mapCanvas_, 640, 1024) && f->done();
     if (ok) ok = (f = rec("windows")) && f->flag(g.spinPresentation_) && f->flag(g.arrivalConfirm_)
                  && f->flag(g.investmentWindow_) && f->flag(g.computerCardWindow_) && f->flag(g.computerTownWindow_)
                  && f->flag(g.computerShopWindow_) && f->flag(g.computerSaleWindow_) && f->flag(g.balanceWindow_)
                  && f->flag(g.statementWindow_) && f->done();
     if (ok && (ok = (f = rec("airports")) != nullptr)) {
-        for (int& t : g.airports_) ok = ok && f->get(t, -1, kInt);
+        for (int& t : g.airports_) ok = ok && f->get(t, -1, T);
         ok = ok && f->done();
     }
-    if (ok && (ok = (f = rec("reels")) && list(*f, n))) {
+    if (ok && (ok = (f = rec("reels")) && list(*f, n) && n <= 16)) {
         g.lastReels_.assign(size_t(n), 0);
-        for (int& r : g.lastReels_) ok = ok && f->get(r, 0, kInt);
+        for (int& r : g.lastReels_) ok = ok && f->get(r, 0, 9);
         ok = ok && f->done();
     }
     if (ok) ok = (f = rec("rollundo")) && f->text(g.rollUndo_) && f->done();
-    if (ok) ok = (f = rec("dragox")) && f->get(g.dragoPlacements_, 0, kInt) && f->get(g.dragoFormChanges_, 0, kInt)
-                 && f->get(g.dragoStartSide_, -kInt, kInt) && f->get(g.dragoHandOvers_, 0, kInt)
-                 && f->get(g.dragoHandOverFrom_, -1, kInt) && f->get(g.dragoFormChangeNotice_, -kInt, kInt)
-                 && f->get(g.dragoHandOverNotice_, -kInt, kInt) && f->done();
-    if (ok) ok = (f = rec("carry")) && f->get(g.carry_.serial, 0, kInt) && f->get(g.carry_.player, -1, P)
-                 && f->get(g.carry_.turn, -1, P) && f->get(g.carry_.from, -1, kInt) && f->get(g.carry_.to, -1, kInt)
-                 && f->get(g.carry_.corner, 0, 3) && f->get(g.carry_.notice, -kInt, kInt) && f->done();
-    if (ok) ok = (f = rec("serials")) && f->get(g.spinSerial_, 0, kInt) && f->get(g.nextNotice_, -kInt, kInt)
+    if (ok) ok = (f = rec("dragox")) && f->get(g.dragoPlacements_, 0, C) && f->get(g.dragoFormChanges_, 0, C)
+                 && f->get(g.dragoStartSide_, 0, 3) && f->get(g.dragoHandOvers_, 0, C)
+                 && f->get(g.dragoHandOverFrom_, -1, F) && f->get(g.dragoFormChangeNotice_, -1, C)
+                 && f->get(g.dragoHandOverNotice_, -1, C) && f->done();
+    if (ok) ok = (f = rec("carry")) && f->get(g.carry_.serial, 0, C) && f->get(g.carry_.player, -1, P)
+                 && f->get(g.carry_.turn, -1, P) && f->get(g.carry_.from, -1, F) && f->get(g.carry_.to, -1, F)
+                 && f->get(g.carry_.corner, 0, 3) && f->get(g.carry_.notice, -1, C) && f->done();
+    if (ok) ok = (f = rec("serials")) && f->get(g.spinSerial_, 0, C) && f->get(g.nextNotice_, 0, C)
                  && f->get(g.changeCandidate_, -1, P) && f->get(g.startedPlayer_, -1, P)
-                 && f->get(g.masterStarts_, 0, kInt) && f->get(g.seasonChanges_, 0, kInt) && f->done();
+                 && f->get(g.masterStarts_, 0, C) && f->get(g.seasonChanges_, 0, C) && f->done();
     if (ok && (ok = (f = rec("names")) != nullptr)) {
-        for (std::string& name : g.names_) ok = ok && f->text(name);
+        for (std::string& name : g.names_) ok = ok && f->text(name) && name.size() <= 256;
         ok = ok && f->done();
     }
     if (ok && (ok = (f = rec("jumps")) != nullptr)) {
-        for (int& j : g.jumps_) ok = ok && f->get(j, 0, kInt);
+        for (int& j : g.jumps_) ok = ok && f->get(j, 0, C);
         ok = ok && f->done();
     }
     long long announced = 0, spoken = 0;
-    if (ok) ok = (f = rec("balance")) && f->get(g.balanceSerial_, 0, kInt) && f->get(g.balanceChoice_, -kInt, kInt)
-                 && f->get(g.balanceIntro_, -kInt, kInt) && f->get(g.balanceClosing_, -kInt, kInt)
-                 && f->flag(g.balanceClosed_) && f->num(announced, 0, kMaxList) && f->num(spoken, 0, kMaxList)
+    // seg8:88C6: the choice rand() % 7, the opening rand() % 4, the closing letter 4 or 5.
+    if (ok) ok = (f = rec("balance")) && f->get(g.balanceSerial_, 0, C) && f->get(g.balanceChoice_, 0, 6)
+                 && f->get(g.balanceIntro_, 0, 3) && f->get(g.balanceClosing_, 4, 5)
+                 && f->flag(g.balanceClosed_) && f->num(announced, 0, kPlayerSlots) && f->num(spoken, 0, kPlayerSlots)
                  && f->done();
     if (ok && (ok = (f = rec("balanceturn")) != nullptr)) {
         TurnChange& t = g.balanceTurn_;
-        ok = f->get(t.player, -1, P) && f->get(t.monthsAdvanced, 0, kInt) && f->get(t.yearsEnded, 0, kInt)
-             && f->flag(t.suspended) && f->get(t.resumePlayer, -1, P) && f->flag(t.statement) && list(*f, n);
+        ok = f->get(t.player, -1, P) && f->get(t.monthsAdvanced, 0, C) && f->get(t.yearsEnded, 0, C)
+             && f->flag(t.suspended) && f->get(t.resumePlayer, -1, P) && f->flag(t.statement) && list(*f, n)
+             && n <= 64;
         if (ok) t.satOut.assign(size_t(n), 0);
         for (int& p : t.satOut) ok = ok && f->get(p, 0, P);
-        ok = ok && list(*f, n);
+        ok = ok && list(*f, n) && n <= 64;
         if (ok) t.texts.assign(size_t(n), SitOutText{});
         for (SitOutText& s : t.texts)
-            ok = ok && f->get(s.text, 0, kInt) && f->get(s.player, -1, P) && f->get(s.sound, -1, kInt);
+            ok = ok && f->get(s.text, 0, C) && f->get(s.player, -1, P) && f->get(s.sound, -1, 255);
         ok = ok && f->done();
     }
-    if (ok && (ok = (f = rec("balanceentries")) && list(*f, n))) {
+    if (ok && (ok = (f = rec("balanceentries")) && list(*f, n) && n <= kPlayerSlots)) {
         g.balance_.assign(size_t(n), Game::BalanceEntry{});
         for (Game::BalanceEntry& e : g.balance_)
-            ok = ok && f->get(e.player, -1, P) && f->get(e.variant, -kInt, kInt) && f->flag(e.positive)
-                 && f->get(e.letter, -kInt, kInt);
+            ok = ok && f->get(e.player, -1, P) && f->get(e.variant, -1, 3) && f->flag(e.positive)
+                 && f->get(e.letter, 0, 6);
         ok = ok && f->done() && size_t(announced) <= g.balance_.size() && size_t(spoken) <= g.balance_.size();
     }
     g.balanceAnnounced_ = size_t(announced);
     g.balanceSpoken_ = size_t(spoken);
-    if (ok) ok = (f = rec("statement")) && f->flag(g.statementMaster_) && f->get(g.statementSerial_, 0, kInt)
+    if (ok) ok = (f = rec("statement")) && f->flag(g.statementMaster_) && f->get(g.statementSerial_, 0, C)
                  && f->get(g.statementPlayer_, -1, P) && f->done();
-    if (ok) ok = (f = rec("announce")) && f->get(g.announceSerial_, 0, kInt) && f->get(g.announceMode_, 0, 3)
-                 && f->get(g.announceVariant_, 0, kInt) && f->get(g.lightStart_, -1, kInt)
-                 && f->get(g.lightReached_, -1, kInt) && f->done();
+    if (ok) ok = (f = rec("announce")) && f->get(g.announceSerial_, 0, C) && f->get(g.announceMode_, 0, 3)
+                 && f->get(g.announceVariant_, 0, 4) && f->get(g.lightStart_, -1, F)
+                 && f->get(g.lightReached_, -1, F) && f->done();
     int followUp = 0;
-    if (ok) ok = (f = rec("finish")) && f->get(g.finishSerial_, 0, kInt) && f->get(g.finishField_, -1, kInt)
-                 && f->get(g.finishPlayer_, -1, P) && f->get(g.finishNotice_, -kInt, kInt)
-                 && f->get(g.announceNotice_, -kInt, kInt) && f->get(followUp, 0, int(Game::FollowUp::StagePlace))
-                 && f->get(g.stageReached_, -1, kInt) && f->done();
+    if (ok) ok = (f = rec("finish")) && f->get(g.finishSerial_, 0, C) && f->get(g.finishField_, -1, F)
+                 && f->get(g.finishPlayer_, -1, P) && f->get(g.finishNotice_, -1, C)
+                 && f->get(g.announceNotice_, -1, C) && f->get(followUp, 0, int(Game::FollowUp::StagePlace))
+                 && f->get(g.stageReached_, -1, F) && f->done();
     g.followUp_ = Game::FollowUp(followUp);
     if (ok) ok = (f = rec("finishmusic")) && f->text(g.finishMusic_) && f->done();
     if (!ok) return fail("ungueltiger oder fehlender Eintrag " + at);

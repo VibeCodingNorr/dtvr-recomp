@@ -213,6 +213,34 @@ int main() {
         Authority au(*g, kSession);
         Authority other(*g, kSession + 1);
         CHECK(!other.restore(au.snapshot(), error)); // another session's snapshot
+        // Cut after the slot line (no newline), a slot table that does not fit the game
+        // (the active player Open), a counter at INT_MAX and a route outside the board.
+        const std::string full = au.snapshot();
+        const size_t controls = full.find("\ncontrols");
+        const size_t lineEnd = full.find('\n', controls + 1);
+        for (const std::string& bad : {full.substr(0, lineEnd), full.substr(0, controls + 1)}) {
+            error.clear();
+            CHECK(!au.restore(bad, error) && !error.empty() && SnapshotCodec::hash(*g) == before);
+        }
+        std::string open = full;
+        const int me = g->currentPlayer();
+        const size_t slotAt = controls + 10 + size_t(me) * 4; // "controls" then "c k" pairs
+        CHECK(open.substr(slotAt, 3) == "1 0");
+        open.replace(slotAt, 3, "0 0");
+        CHECK(!au.restore(open, error) && SnapshotCodec::hash(*g) == before);
+        auto withRecord = [&](const std::string& text, const std::string& key, const std::string& line) {
+            std::string t = text;
+            const size_t at = t.find("\n" + key + " ");
+            const size_t end = t.find('\n', at + 1);
+            t.replace(at + 1, end - at - 1, line);
+            return t;
+        };
+        CHECK(!SnapshotCodec::decode(*g, withRecord(good, "flags", "flags 0 0 0 0 0 0 -1 0 0 2147483647 1024"), error));
+        CHECK(!SnapshotCodec::decode(*g, withRecord(good, "serials", "serials 0 2147483647 -1 -1 0 0"), error));
+        CHECK(!SnapshotCodec::decode(*g, withRecord(good, "airoute", "airoute 1 13"), error)); // 13 fields: 0..12
+        CHECK(!SnapshotCodec::decode(*g, withRecord(good, "aitown", "aitown 1 99 0 0"), error)); // no town 99
+        CHECK(SnapshotCodec::decode(*g, withRecord(good, "airoute", "airoute 1 12"), error));
+        CHECK(SnapshotCodec::decode(*g, good, error) && SnapshotCodec::hash(*g) == before);
     }
     // Saves are unchanged: a save of the snapshot's game is the save of the game.
     {
