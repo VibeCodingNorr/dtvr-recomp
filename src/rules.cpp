@@ -61,6 +61,13 @@ bool MoveCounter::step(Direction d, bool commit) {
     return true;
 }
 
+bool MoveCounter::allows(Direction d) const {
+    if (allowance_ == 0) return false;
+    if (allowance_ < 0) return true;
+    if (!history_.empty() && opposite(d) == history_.back()) return true;
+    return history_.empty() || int(history_.size()) != allowance_;
+}
+
 std::vector<int> fieldDistances(const Board& board, int start, uint16_t blockMask) {
     const int n = int(board.fields.size());
     std::vector<int> dist(size_t(n), -1);

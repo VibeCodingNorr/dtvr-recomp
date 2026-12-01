@@ -14,8 +14,8 @@ void GameWindow::finishInvest(const InvestView::Result& r) {
     if (r.sound >= 0) sound_.play(2, r.sound); // seg8:7152 / 7285 / 72A9: seg1:2C9B(2, n, 0)
     if (!r.done) return;
     screen_.invest().close();
-    if (r.amount > 0 && play_.game().invest(r.amount)) report();
-    else { play_.game().declineInvestment(); report(); }
+    if (r.amount > 0 && play_.input().act(CommandKind::Invest, r.amount)) report();
+    else { play_.input().act(CommandKind::DeclineInvestment); report(); }
 }
 
 void GameWindow::updateInvest() {
@@ -89,7 +89,7 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
         // The key only sets the flag (no repaint); the loop notices it when its running
         // wait ends (seg7:68C5) and draws the pressed button then (Game::RisikoState
         // shownButton). Input of the blink arrives here only after it (queueRisikoInput).
-        if (button && (button == 1 ? play_.game().risikoPress() : play_.game().risikoStop())) report();
+        if (button && play_.input().act(button == 1 ? CommandKind::RisikoPress : CommandKind::RisikoStop)) report();
         if (button || event.type == SDL_KEYDOWN || click) return true;
     }
     if (screen_.invest().isOpen() && !screen_.messages().open()) { // seg8:7098
@@ -105,7 +105,7 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
     if (screen_.nails().isOpen()) { // seg3:1E5E
         const int d = screen_.nails().handle(event);
         if (d != 0) screen_.nails().close();
-        if (d > 0 && play_.game().playCard(nailsCardSlot_, d)) report();
+        if (d > 0 && play_.input().act(CommandKind::PlayCard, nailsCardSlot_, d)) report();
         return true;
     }
     if (screen_.flight().isOpen()) { // seg3:3384
@@ -117,7 +117,7 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
             screen_.flight().close();
             // seg3:32CE: the town whose name equals the booked one (_fstricmp).
             const int town = townByName(towns_, r.town);
-            if (town >= 0 && play_.game().playCard(flightCardSlot_, town)) report();
+            if (town >= 0 && play_.input().act(CommandKind::PlayCard, flightCardSlot_, town)) report();
         }
         return true;
     }
@@ -137,11 +137,10 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
             // seg2:5E93: the chosen driver changes between human and computer; for
             // the current one the computer turn starts or ends (seg5:6CE8 / 6BF2).
             screen_.selectPlayer().close();
-            Game& g = play_.game();
-            if (g.switchDriver(input.id)) report();
+            if (play_.input().act(CommandKind::SwitchDriver, input.id)) report();
         } else if (input.id >= 0) {
             screen_.selectPlayer().close();
-            if (play_.game().playCard(targetCardSlot_, input.id)) report();
+            if (play_.input().act(CommandKind::PlayCard, targetCardSlot_, input.id)) report();
         } // no cancel: only a chosen player closes the window (seg2:56B9, F5)
         return true;
     }
@@ -153,14 +152,13 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
 bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
     const auto action = screen_.cardShop().handle(event, play_.game());
     using Kind = CardShopView::Action::Kind;
-    Game& g = play_.game();
     if (action.sound >= 0) sound_.play(2, action.sound);
     if (action.kind == Kind::Buy || action.kind == Kind::Sell) {
         cardShopDone(action.kind == Kind::Sell,
-                     action.kind == Kind::Buy ? g.buyCard(action.value) : g.sellCard(action.value));
+                     play_.input().act(action.kind == Kind::Buy ? CommandKind::BuyCard : CommandKind::SellCard, action.value));
     } else if (action.kind == Kind::Close) { // Beenden: the stop ends the turn
         screen_.cardShop().close();
-        g.endTurn();
+        play_.input().act(CommandKind::EndTurn);
         report();
     }
     return true;
@@ -202,7 +200,7 @@ bool GameWindow::handleCardWindow(const SDL_Event& event) {
         using Step = CardWindowChoice::Step;
         switch (choice.step) {
         case Step::Discard: // seg3:1057: discard mode, the clicked card is dropped
-            if (g.discardForCard(slot)) report();
+            if (play_.input().act(CommandKind::DiscardForCard, slot)) report();
             cards_.close();
             break;
         case Step::ChooseTarget: { // seg2:51EA: SELPLAYER
@@ -221,7 +219,7 @@ bool GameWindow::handleCardWindow(const SDL_Event& event) {
             screen_.flight().open(g.eastOpen(), g.remainingStages() == 0);
             break;
         case Step::Play: // the card's handler (seg3:0EDB), never the town purchase
-            if (g.playCard(slot, choice.target)) report();
+            if (play_.input().act(CommandKind::PlayCard, slot, choice.target)) report();
             break;
         case Step::None: break;
         }
@@ -272,17 +270,17 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     if (!estates.isOpen() || cards_.isOpen()) return false;
     const auto action = estates.handle(event, screen_.estateRows());
     using Kind = EstatesView::Action::Kind;
-    Game& g = play_.game();
     if (action.kind == Kind::Row) {
-        estatesRowDone(estates.tab() == EstatesTab::Sell ? g.sellProperty(action.entry) : g.buyProperty(action.entry));
+        estatesRowDone(play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
+                                                                    : CommandKind::BuyProperty, action.entry));
     } else if (action.kind == Kind::Tab) {
         sound_.play(2, 2); // seg1:5436 / 546D: Plopp02
     } else if (action.kind == Kind::Cards) {
         openEstateCards();
     } else if (action.kind == Kind::ForcedSell) { // seg1:57A4 -> seg1:8327
-        forcedSellDone(g.forcedSell(action.town, action.entry));
+        forcedSellDone(play_.input().act(CommandKind::ForcedSell, action.town, action.entry));
     } else if (action.kind == Kind::Close && estates.forced()) { // seg1:5748: locked: Zaehler2
-        if (g.endTurn()) {
+        if (play_.input().act(CommandKind::EndTurn)) {
             estates.close();
             report();
         } else {
@@ -293,7 +291,7 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     } else if (action.kind == Kind::Close) { // leaving the town ends the turn (seg1:4DBC, seg2:161D)
         if (action.sound) sound_.play(2, 2); // seg1:54F8
         estates.close();
-        g.endTurn();
+        play_.input().act(CommandKind::EndTurn);
         report();
     }
     return true; // ESTATES has the focus (seg1:4D79): keys and clicks stay with it

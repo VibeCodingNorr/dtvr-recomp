@@ -164,6 +164,9 @@ public:
     bool spinPending() const { return pendingAllowance_ >= 0; }
     bool finishSpin();
     bool step(Direction d);      // one field; reversing undoes the last step
+    // step(d) would return false and change nothing (no road that way, the allowance used
+    // up, the wrong key in front of a barrier, no move): the authority refuses it then.
+    bool stepRefusedQuietly(Direction d) const;
     // After the arrival: the field's follow-up (below), the forced sale check seg1:4E39 and
     // nextPlayer seg2:06FC (seg2:1618). False while a follow-up step has just produced
     // something the window shows first (a message, the announcement, Dr. Drago's hand-over):
@@ -615,6 +618,9 @@ public:
     const Calendar& calendar() const { return calendar_; }
     // Messages produced by the last command (German, for the viewer log).
     const std::vector<std::string>& messages() const { return messages_; }
+    // Most commands clear this log first, also when they are refused (Authority keeps that
+    // for the commands it refuses before calling them).
+    void clearMessages() { messages_.clear(); }
     std::string townName(int field) const;
 
 private:

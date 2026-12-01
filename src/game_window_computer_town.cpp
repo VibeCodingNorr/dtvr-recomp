@@ -69,8 +69,9 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
             estatesRowDone(g.pressComputerTownAction());
         } else { // the row reached is not the planned one (a human who took over moved it)
             g.skipComputerTownAction();
-            estatesRowDone(estates.tab() == EstatesTab::Sell ? g.sellProperty(action.entry)
-                                                             : g.buyProperty(action.entry));
+            estatesRowDone(play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
+                                                                                : CommandKind::BuyProperty,
+                                             action.entry));
         }
         break;
     }

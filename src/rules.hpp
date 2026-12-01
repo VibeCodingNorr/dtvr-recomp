@@ -69,6 +69,8 @@ public:
     MoveCounter(int allowance, std::vector<Direction> history) : allowance_(allowance), history_(std::move(history)) {}
     const std::vector<Direction>& history() const { return history_; }
     bool step(Direction d, bool commit = true);
+    // What step(d, false) returns, without its backtrack_ write.
+    bool allows(Direction d) const;
     int allowance() const { return allowance_; }
     int taken() const { return int(history_.size()); }
     bool lastWasBacktrack() const { return backtrack_; }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "authority.hpp"
 #include "game.hpp"
+#include "local_input.hpp"
 #include "risiko_ticker.hpp"
 
 #include <SDL.h>
@@ -20,7 +22,13 @@ public:
              std::unique_ptr<TileProperties> props, const std::array<uint8_t, kPlayerSlots>& slots, int rounds,
              uint16_t seed);
 
+    // Read the game here; players' input goes through input() (the authority, stage A2).
+    // The mutable Game remains for the clock steps (stage A3), loading and set-up.
     Game& game() { return *game_; }
+    LocalInput& input() { return input_; }
+    const Authority& authority() const { return authority_; }
+    // After a load or a status change outside the commands: the slot table from the game.
+    void resetControls() { authority_.resetControls(); }
     // A new game with these slots (status 0 / 1 human / 2 computer) and names, handed
     // over into the existing Game object (save codec), so references stay valid.
     // `rounds` > 0 replaces the stage count (window TEMP, DS:A104 / A106).
@@ -30,8 +38,9 @@ public:
     std::string title() const;
     // Messages of the last command, the town's properties after arriving and the hand.
     void printLog(std::ostream& out) const;
-    // Returns true when the key belongs to the game (W, Enter, T, I, N, B, PgUp/PgDn,
-    // digits, arrows).
+    // Terminal mode (--play) only: returns true when the key belongs to the game (W,
+    // Enter, T, I, N, B, PgUp/PgDn, digits, arrows); the commands go through input().
+    // The game window has its own keys (GameWindow::mainWindowCommand).
     bool handleKey(SDL_Keycode key, Uint16 mod);
     // Timed game steps (Risiko light) and computer turns; true when the state changed.
     // `stepwise`: one stage of a computer turn per call (the game window drives the
@@ -48,6 +57,8 @@ private:
     std::unique_ptr<WorldMap> map_;           // kept alive for the game (barriers, robbers)
     std::unique_ptr<TileProperties> props_;
     std::unique_ptr<Game> game_;
+    Authority authority_;                     // over *game_, which newGame keeps in place
+    LocalInput input_;
     int rounds_ = 0;
     int cardTarget_ = -1;                     // T: target player with three or more players
     int pendingNails_ = -1;                   // hand slot waiting for a direction key

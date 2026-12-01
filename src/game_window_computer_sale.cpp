@@ -69,7 +69,7 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
             unlocked = forcedSellDone(g.pressComputerSaleAction());
         } else { // the row reached is not the planned one (a human who took over moved it)
             g.skipComputerSaleAction();
-            unlocked = forcedSellDone(g.forcedSell(action.town, action.entry));
+            unlocked = forcedSellDone(play_.input().act(CommandKind::ForcedSell, action.town, action.entry));
         }
         if (unlocked) saleReplay_.addWait(passWait(0x2EE)); // seg1:5896 inside the SendMessage
         break;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "authority.hpp"
 
+#include <algorithm>
+
 namespace dtvr {
 
 namespace {
@@ -22,16 +24,37 @@ bool entry(int v) { return v >= 0 && v < 10; }
 // pressReturn (Return's effects run before the arrival test, game.cpp:445-454), endTurn
 // (follow-up steps and the forced sale's start, game.cpp:649-664), answerObstacle (No
 // stops the vehicle, game.cpp:265-269), playCard and openCardWindow (blocked cards: text
-// 1020 + random(2), game_cards.cpp:18-28 / 88).
+// 1020 + random(2), game_cards.cpp:18-28 / 88). A step that changes nothing is refused all
+// the same (Game::stepRefusedQuietly). declineInvestment returns nothing (always true).
 bool unchangedWhenRefused(CommandKind kind) {
     switch (kind) {
     case CommandKind::Step: case CommandKind::PressReturn: case CommandKind::EndTurn:
     case CommandKind::AnswerObstacle: case CommandKind::PlayCard: case CommandKind::OpenCardWindow:
-    case CommandKind::DeclineInvestment:
         return false;
     default:
         return true;
     }
+}
+
+// The commands whose Game method clears the viewer log (messages_) before any of its
+// checks: refused for its phase before the call, the log is cleared as it would have
+// been (game.cpp roll, step, pressReturn, endTurn, discardForCard, buy / sellProperty,
+// forcedSell; game_cards.cpp playCard, buy / sellCard, invest).
+bool clearsLog(CommandKind kind) {
+    switch (kind) {
+    case CommandKind::Roll: case CommandKind::Step: case CommandKind::PressReturn: case CommandKind::EndTurn:
+    case CommandKind::DiscardForCard: case CommandKind::PlayCard: case CommandKind::Invest:
+    case CommandKind::BuyProperty: case CommandKind::SellProperty: case CommandKind::ForcedSell:
+    case CommandKind::BuyCard: case CommandKind::SellCard:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool hostOnly(CommandKind kind) {
+    return kind == CommandKind::SwitchDriver || kind == CommandKind::TakeOverComputer
+           || kind == CommandKind::RequestDemoEnd;
 }
 
 } // namespace
@@ -41,6 +64,8 @@ const char* rejectionName(Rejection r) {
     case Rejection::None: return "None";
     case Rejection::WrongSession: return "WrongSession";
     case Rejection::Duplicate: return "Duplicate";
+    case Rejection::OldId: return "OldId";
+    case Rejection::HostOnly: return "HostOnly";
     case Rejection::StaleRevision: return "StaleRevision";
     case Rejection::BadSlot: return "BadSlot";
     case Rejection::NotYourTurn: return "NotYourTurn";
@@ -83,13 +108,19 @@ int Authority::actingSlot(const Game& game) { return game.escapePlayer(); }
 Rejection Authority::senderCheck(const Command& command) const {
     if (command.slot < 0 || command.slot >= kPlayerSlots) return Rejection::BadSlot;
     if (command.slot != actingSlot(game_)) return Rejection::NotYourTurn;
+    if (hostOnly(command.kind) && command.client != kHostClient) return Rejection::HostOnly;
     const SlotControl& c = controls_[size_t(command.slot)];
     if (command.kind == CommandKind::TakeOverComputer || command.kind == CommandKind::RequestDemoEnd) {
         // seg1:01D7: Escape / the right button of the machine the computer plays on.
         if (c.controller != Controller::Computer || c.client != command.client) return Rejection::NotOwner;
         return Rejection::None;
     }
-    if (!humanControl(c.controller) || c.client != command.client) return Rejection::NotOwner;
+    // Mitspieler (MAIN1 of the acting human's turn menu): the host decides for any slot.
+    if (command.kind == CommandKind::SwitchDriver) {
+        if (!humanControl(c.controller)) return Rejection::NotOwner;
+    } else if (!humanControl(c.controller) || c.client != command.client) {
+        return Rejection::NotOwner;
+    }
     // seg1:00D2 drops a human's keys and buttons while the status byte of DS:94E2 is 2,
     // which includes a human's drive under Steuerlos (seg2:0A2F) (src/input_filter.hpp).
     if (game_.isComputer(command.slot)) return Rejection::ComputerTurn;
@@ -112,8 +143,9 @@ Rejection Authority::legality(const Game& g, const Command& c) {
     case K::EndTurn: return need(phase == Game::Phase::Arrived && !g.yellowCardPending()); // game.cpp:651
     case K::AnswerObstacle: return arg(flag(c.a), need(g.obstacleQuestion().card >= 0)); // game.cpp:262
     case K::DiscardForCard: return arg(handSlot(c.a), need(g.yellowCardPending()));     // game.cpp:640
-    case K::PlayCard: // game_cards.cpp:73-77
-        return arg(handSlot(c.a), need(!g.spinPending()
+    case K::PlayCard: // game_cards.cpp:73-77; b: a player, a direction 1..4 or a town (-1: none)
+        return arg(handSlot(c.a) && c.b >= -1 && c.b < std::max<int>(kPlayerSlots, int(g.economy().townCount())),
+                   need(!g.spinPending()
                                        && (phase == Game::Phase::Roll || phase == Game::Phase::Arrived)));
     case K::OpenCardWindow:
         // The window asks only from ONFIELD (game_window.cpp:461), which opens at the turn
@@ -122,8 +154,9 @@ Rejection Authority::legality(const Game& g, const Command& c) {
     case K::Invest: case K::DeclineInvestment: return need(g.investmentOffer() != EventKind::None);
     case K::BuyProperty: case K::SellProperty:                                          // game.cpp:129 / 179
         return arg(entry(c.a), need(phase == Game::Phase::Arrived));
-    case K::ForcedSell: return arg(c.a >= 0 && entry(c.b), need(g.forcedSale()));       // game.cpp:683
-    case K::BuyCard: return arg(c.a >= 0, need(g.atCardField()));                       // game_cards.cpp:320
+    case K::ForcedSell:                                                                 // game.cpp:683
+        return arg(c.a >= 0 && size_t(c.a) < g.economy().townCount() && entry(c.b), need(g.forcedSale()));
+    case K::BuyCard: return arg(c.a >= 0 && c.a < kCardTypes, need(g.atCardField()));   // game_cards.cpp:320
     case K::SellCard: return arg(handSlot(c.a), need(g.atCardField()));                 // game_cards.cpp:340
     case K::SwitchDriver:                                                               // game_ai.cpp:23
         return arg(c.a >= 0 && c.a < kPlayerSlots, need(phase == Game::Phase::Roll && !g.spinPending()));
@@ -136,9 +169,8 @@ Rejection Authority::legality(const Game& g, const Command& c) {
     return Rejection::BadArgument;
 }
 
-bool Authority::apply(const Command& c) {
+bool Authority::invoke(Game& g, const Command& c) {
     using K = CommandKind;
-    Game& g = game_;
     switch (c.kind) {
     case K::Roll: return g.roll();
     case K::CancelRoll: return g.cancelRoll(c.a != 0);
@@ -173,6 +205,12 @@ void Authority::afterAccepted(const Command& c) {
         controls_[size_t(c.slot)] = humanOf(c.client);
 }
 
+void Authority::remember(ClientLog& log, uint64_t id, const CommandResult& result) {
+    log.highest = id;
+    log.recent.emplace_back(id, result);
+    while (log.recent.size() > kRememberedIds) log.recent.pop_front();
+}
+
 CommandResult Authority::submit(const Command& command) {
     CommandResult r;
     r.revision = revision_;
@@ -180,17 +218,23 @@ CommandResult Authority::submit(const Command& command) {
         r.reason = Rejection::WrongSession;
         return r;
     }
-    const auto key = std::make_pair(command.client, command.id);
-    if (const auto seen = processed_.find(key); seen != processed_.end()) {
-        CommandResult again = seen->second;
-        again.duplicate = true;
-        return again;
+    ClientLog& log = clients_[command.client];
+    if (command.id <= log.highest) {
+        for (const auto& [id, answer] : log.recent)
+            if (id == command.id) {
+                CommandResult again = answer;
+                again.duplicate = true;
+                return again;
+            }
+        r.reason = Rejection::OldId; // out of order or forgotten: never applied now
+        return r;
     }
     Rejection why = command.expectedRevision != revision_ ? Rejection::StaleRevision : senderCheck(command);
     if (why == Rejection::None) why = legality(game_, command);
     if (why == Rejection::None) {
-        const bool result = apply(command);
-        if (!result && unchangedWhenRefused(command.kind)) {
+        const bool quiet = command.kind == CommandKind::Step && game_.stepRefusedQuietly(Direction(command.a));
+        const bool result = invoke(game_, command);
+        if (!result && (quiet || unchangedWhenRefused(command.kind))) {
             why = Rejection::RefusedByRules;
         } else {
             r.accepted = true;
@@ -198,9 +242,11 @@ CommandResult Authority::submit(const Command& command) {
             r.revision = ++revision_;
             afterAccepted(command);
         }
+    } else if (why == Rejection::WrongPhase && clearsLog(command.kind)) {
+        game_.clearMessages();
     }
     r.reason = why;
-    processed_[key] = r;
+    remember(log, command.id, r);
     return r;
 }
 

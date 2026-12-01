@@ -187,7 +187,7 @@ void GameWindow::start() {
     if (options_.finish) screen_.startFinish(play_.game().destination(), play_.game().currentPlayer(), SDL_GetTicks());
     if (options_.openStatistics) screen_.estates().openStatistics(play_.game().currentPlayer());
     if (options_.openCards && cards_.open(play_.game(), 2)) cardWindowState_ = turnState();
-    if (options_.rollAtStart && play_.game().roll()) report();
+    if (options_.rollAtStart && play_.input().act(CommandKind::Roll)) report();
     if (options_.drago >= 0) play_.game().startDrago(options_.drago); // --drago FORM
     if (!options_.event.empty()) { // --event: the name as eventName() gives it
         for (int k = int(EventKind::OpenEast); k <= int(EventKind::FootballClub); ++k)
@@ -370,6 +370,7 @@ void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
 // Otherwise a game was loaded (SaveSlots::load / loadAuto, Game::resumeLoaded).
 void GameWindow::startGame(bool fresh) {
     screen_.setTitle(false);
+    play_.resetControls(); // the slots of the new or loaded game (stage A2)
     screen_.reloadMap(); // europe.map afresh for every new or loaded game (R seg5:182F)
     syncColorcycle();    // seg5:186A(.., 1) of the start reads the current [Setup] Colorcycle
     stopMusic_ = StopMusic{}; // nothing of an earlier game is due any more
@@ -456,9 +457,9 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         startGame(true);
         break;
     }
-    case 1030: if (play_.game().roll()) report(); break;     // Würfeln: seg2:6426(1, 5, 1)
+    case 1030: if (play_.input().act(CommandKind::Roll)) report(); break;    // Würfeln: seg2:6426(1, 5, 1)
     case 1031:                                               // Karte einsetzen
-        if (!play_.game().openCardWindow()) { openMenu("ONFIELD"); break; } // blocked: menu stays
+        if (!play_.input().act(CommandKind::OpenCardWindow)) { openMenu("ONFIELD"); break; } // blocked: menu stays
         if (cards_.open(play_.game(), 2)) cardWindowState_ = turnState(); // seg3:0887(2)
         break;
     case 1033: openMenu("MAIN1"); break;                     // Hauptmenü

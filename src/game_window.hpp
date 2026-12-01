@@ -128,6 +128,7 @@ private:
     bool computerTurnFilter(const SDL_Event& event);
     bool computerInputFiltered();
     void mainWindowReturn(); // seg4:01EA -> seg2:0BC3 (keyboard, pad, MCTRL)
+    bool mainWindowCommand(SDL_Keycode key); // arrows, Risiko keys: commands (game_window_input.cpp)
     // game_window_dialogs.cpp: true when a game dialog took the event
     bool handleGameDialog(const SDL_Event& event);
     // The CHANCE blink (seg7:6A76-6ABB) waits with seg6:0CDF and repaints only, without a

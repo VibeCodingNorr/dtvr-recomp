@@ -58,7 +58,7 @@ void GameWindow::updateFrame(int frame) {
     // held right then is taken (seg2:3620) and the vehicle passes the field (Plopp01 and the
     // horn check, seg2:1F75 / 1F81); otherwise it stops there with Carb01 (seg2:207C).
     if (play_.game().lastFieldPending() && !moving_) {
-        if (heldArrow_ == SDLK_UNKNOWN || !play_.handleKey(heldArrow_, 0)) play_.game().settleLastField();
+        if (heldArrow_ == SDLK_UNKNOWN || !mainWindowCommand(heldArrow_)) play_.game().settleLastField();
         else report();
         moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
     }
@@ -412,7 +412,7 @@ void GameWindow::updateFrame(int frame) {
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
-        && !play_.game().isComputer(play_.game().currentPlayer()) && play_.handleKey(heldArrow_, 0))
+        && !play_.game().isComputer(play_.game().currentPlayer()) && mainWindowCommand(heldArrow_))
         report();
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)

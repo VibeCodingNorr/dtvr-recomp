@@ -3,11 +3,13 @@
 //
 // It wraps the Game the presentation owns, keeps which controller owns each player slot
 // and checks every Command before it calls the Game method the window calls today:
-// session, duplicate id, expected revision, sender = owner of the slot that acts, a human
-// slot not driven by the computer, the phase and the arguments. An accepted command
-// increases the revision by one. The rules are unchanged: an accepted command makes the
-// same call as the window, and every rejection happens where that call would have done
-// nothing (tests/authority_test.cpp compares both paths with the save codec).
+// session, duplicate id, expected revision, sender = owner of the slot that acts (the
+// host's client alone for Mitspieler, the takeover and the demo end: user decision
+// 2026-12-01), a human slot not driven by the computer, the phase and the arguments. An
+// accepted command increases the revision by one. The rules are unchanged: an accepted
+// command makes the same call as the window, and every rejection happens where that call
+// would have done nothing (tests/authority_test.cpp compares both paths with the save
+// codec and the viewer log Game::messages).
 #pragma once
 
 #include "command.hpp"
@@ -15,6 +17,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <utility>
 
@@ -29,7 +32,9 @@ struct SlotControl {
 enum class Rejection : uint8_t {
     None,
     WrongSession,  // Command::session is not this game's
-    Duplicate,     // the (client, id) pair was processed before; `original` holds its outcome
+    Duplicate,     // the (client, id) pair was processed before (the first answer is returned)
+    OldId,         // the id is not above the client's last one and no longer remembered
+    HostOnly,      // only the host's client may send it (Mitspieler, takeover, demo end)
     StaleRevision, // Command::expectedRevision is not the current revision
     BadSlot,       // Command::slot is not a player slot
     NotYourTurn,   // the slot is not the one that acts now
@@ -78,17 +83,27 @@ public:
     static int actingSlot(const Game& game);
     // The phase and argument checks alone (None when the command may be applied).
     static Rejection legality(const Game& game, const Command& command);
+    // The Game call of a command, without any check: the window's call. Used by submit and,
+    // until stage A3, by the computer's replays in the original windows (LocalInput).
+    static bool invoke(Game& game, const Command& command);
+
+    // Ids per client increase; the answers of the last kRememberedIds are kept for repeats.
+    static constexpr size_t kRememberedIds = 64;
 
 private:
+    struct ClientLog {
+        uint64_t highest = 0;
+        std::deque<std::pair<uint64_t, CommandResult>> recent;
+    };
     Rejection senderCheck(const Command& command) const;
-    bool apply(const Command& command);
     void afterAccepted(const Command& command);
+    void remember(ClientLog& log, uint64_t id, const CommandResult& result);
 
     Game& game_;
     uint32_t session_;
     uint64_t revision_ = 0;
     std::array<SlotControl, kPlayerSlots> controls_{};
-    std::map<std::pair<int, uint64_t>, CommandResult> processed_;
+    std::map<int, ClientLog> clients_;
 };
 
 } // namespace dtvr

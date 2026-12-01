@@ -4,12 +4,14 @@
 // the save codec compared after every step, and per command kind a valid command, a wrong
 // sender, a wrong phase, a duplicate and a stale revision.
 #include "authority.hpp"
+#include "local_input.hpp"
 #include "save.hpp"
 
 #include <array>
 #include <cstdio>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -113,6 +115,7 @@ void clockStep(Game& g) {
 struct Samples {
     std::array<std::unique_ptr<Game>, kCommandKinds> valid, wrongPhase;
     std::array<Command, kCommandKinds> command{};
+    std::unique_ptr<Game> question; // a human's obstacle question (seg2:24A6) is open
 };
 
 // `hoard`: no voluntary cards and every shop visit buys, so that hands fill (seg3:1057).
@@ -186,6 +189,7 @@ void scriptedGame(const Board& board, const std::vector<Town>& towns, const std:
         }
         const int acting = Authority::actingSlot(ga);
         const bool computer = ga.isComputer(acting);
+        if (!samples.question && !computer && ga.obstacleQuestion().card >= 0) samples.question.reset(new Game(ga));
         // States for the wrong-phase checks: the sender is right, the phase is not.
         for (int k = 0; k < kCommandKinds; ++k) {
             if (samples.wrongPhase[size_t(k)] || escapeKind(CommandKind(k)) != computer) continue;
@@ -238,6 +242,7 @@ void scriptedGame(const Board& board, const std::vector<Town>& towns, const std:
                 }
             }
         }
+        CHECK(ga.messages() == gd.messages()); // the viewer log (--play, the window's report)
         drain(ga);
         drain(gd);
         const std::string a = SaveCodec::encode(ga), d = SaveCodec::encode(gd);
@@ -281,7 +286,8 @@ void checkKind(int k, const Samples& s) {
         Authority wa(w, kSession);
         Command other = make(wa, kind, recorded.a, recorded.b);
         other.client = 3;
-        CHECK(wa.submit(other).reason == Rejection::NotOwner);
+        const bool hostOnly = kind == CommandKind::SwitchDriver || escapeKind(kind); // user decision 2026-12-01
+        CHECK(wa.submit(other).reason == (hostOnly ? Rejection::HostOnly : Rejection::NotOwner));
         Command slot = make(wa, kind, recorded.a, recorded.b);
         slot.slot = (slot.slot + 1) % kPlayerSlots;
         CHECK(wa.submit(slot).reason == Rejection::NotYourTurn);
@@ -303,6 +309,77 @@ void checkKind(int k, const Samples& s) {
     CHECK(SaveCodec::encode(p) == start);
 }
 
+
+// A save line `name ...` with its field `index` (after the name) replaced.
+std::string withField(const std::string& save, const std::string& name, int index, const std::string& value) {
+    std::istringstream in(save);
+    std::string out, line;
+    while (std::getline(in, line)) {
+        if (line.rfind(name + ' ', 0) == 0) {
+            std::istringstream words(line);
+            std::vector<std::string> w;
+            for (std::string x; words >> x;) w.push_back(x);
+            w[size_t(index) + 1] = value;
+            line.clear();
+            for (size_t i = 0; i < w.size(); ++i) line += (i ? " " : "") + w[i];
+        }
+        out += line + '\n';
+    }
+    return out;
+}
+
+// A command that changes the game while its method returns false: accepted with the result
+// false, revision + 1, the same state as the direct call, and not the state before.
+void checkChangeWithFalse(const Game& state, CommandKind kind, int a, int b) {
+    Game g(state), d(state);
+    const std::string before = SaveCodec::encode(g);
+    Authority au(g, kSession);
+    const Command c = make(au, kind, a, b);
+    const CommandResult r = au.submit(c);
+    CHECK(r.accepted && !r.ruleResult && r.revision == 1 && au.revision() == 1);
+    CHECK(!direct(d, c));
+    CHECK(SaveCodec::encode(g) == SaveCodec::encode(d) && SaveCodec::encode(g) != before);
+    CHECK(g.messages() == d.messages());
+    if (!r.accepted) std::fprintf(stderr, "%s: %s\n", commandKindName(kind), rejectionName(r.reason));
+}
+
+void checkFalsePaths(const Board& board, const std::vector<Town>& towns, const Samples& samples) {
+    Game fresh(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 5);
+    fresh.setSpinPresentation(true);
+    fresh.setArrivalConfirm(true);
+    const int me = fresh.currentPlayer();
+    std::string error;
+    // Return in the Roll phase with Verdoppeln active (DS:2EB0, seg2:0CE8): no arrival.
+    {
+        Game g(fresh);
+        CHECK(SaveCodec::decode(g, withField(SaveCodec::encode(fresh), "state", 3, "1"), error));
+        checkChangeWithFalse(g, CommandKind::PressReturn, 1, -1);
+    }
+    // Blocked cards (kFlagCardsBlocked, seg2:0B29): text 1020 + random(2), the window stays shut.
+    {
+        Game g(fresh);
+        const std::string flags = std::to_string(fresh.players()[size_t(me)].flags | kFlagCardsBlocked);
+        CHECK(SaveCodec::decode(g, withField(SaveCodec::encode(fresh), "player " + std::to_string(me), 2, flags), error));
+        CHECK(g.players()[size_t(me)].flags & kFlagCardsBlocked);
+        checkChangeWithFalse(g, CommandKind::OpenCardWindow, 1, -1);
+        int slot = -1;
+        for (int i = 0; i < 8 && slot < 0; ++i)
+            if (g.hand(me)[size_t(i)] != Deck::kTaken) slot = i;
+        CHECK(slot >= 0);
+        if (slot >= 0) checkChangeWithFalse(g, CommandKind::PlayCard, slot, -1);
+    }
+    // The obstacle question answered No (seg2:24FF): the vehicle stops in front of it.
+    CHECK(samples.question != nullptr);
+    if (samples.question) {
+        checkChangeWithFalse(*samples.question, CommandKind::AnswerObstacle, 0, -1);
+        Game g(*samples.question), d(*samples.question);
+        Authority au(g, kSession);
+        const Command yes = make(au, CommandKind::AnswerObstacle, 1, -1);
+        const CommandResult r = au.submit(yes);
+        CHECK(r.accepted && r.ruleResult == direct(d, yes) && SaveCodec::encode(g) == SaveCodec::encode(d));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -321,6 +398,90 @@ int main() {
     CHECK(accepted > 500);
     for (int k = 0; k < kCommandKinds; ++k) checkKind(k, samples);
 
+    checkFalsePaths(board, towns, samples);
+
+    // Ids per client increase; the last Authority::kRememberedIds answers are repeated.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        Command first = make(au, CommandKind::Step, 1); // phase Roll: refused, but remembered
+        first.id = 10;
+        CHECK(au.submit(first).reason == Rejection::WrongPhase);
+        Command lower = first;
+        lower.id = 9;
+        CHECK(au.submit(lower).reason == Rejection::OldId);
+        CHECK(au.submit(first).duplicate);
+        for (uint64_t id = 11; id < 11 + Authority::kRememberedIds; ++id) {
+            Command c = first;
+            c.id = id;
+            au.submit(c);
+        }
+        const CommandResult forgotten = au.submit(first);
+        CHECK(!forgotten.duplicate && forgotten.reason == Rejection::OldId);
+        Command recent = first;
+        recent.id = 11 + Authority::kRememberedIds - 1;
+        CHECK(au.submit(recent).duplicate);
+        Command other = first; // another client counts on its own
+        other.client = 2;
+        other.id = 1;
+        CHECK(au.submit(other).reason == Rejection::NotOwner);
+        CHECK(au.revision() == 0);
+    }
+    // A step without a road changes nothing: refused, no revision (Game::stepRefusedQuietly).
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        CHECK(au.submit(make(au, CommandKind::Roll)).accepted && g.phase() == Game::Phase::Move);
+        const std::string before = SaveCodec::encode(g);
+        const CommandResult up = au.submit(make(au, CommandKind::Step, int(Direction::Up))); // the ring has no road up
+        CHECK(!up.accepted && up.reason == Rejection::RefusedByRules && au.revision() == 1);
+        CHECK(SaveCodec::encode(g) == before);
+        CHECK(au.submit(make(au, CommandKind::Step, int(Direction::Right))).accepted && au.revision() == 2);
+    }
+    // Upper bounds of the arguments.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        CHECK(au.submit(make(au, CommandKind::PlayCard, 0, 99)).reason == Rejection::BadArgument);
+        CHECK(au.submit(make(au, CommandKind::PlayCard, 0, -2)).reason == Rejection::BadArgument);
+        CHECK(au.submit(make(au, CommandKind::BuyCard, kCardTypes)).reason == Rejection::BadArgument);
+        CHECK(au.submit(make(au, CommandKind::ForcedSell, int(towns.size()), 0)).reason == Rejection::BadArgument);
+        CHECK(au.revision() == 0);
+    }
+    // Mitspieler is the host's decision: a remote client may not send it, the host may also
+    // on a remote player's turn.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer(), other = (me + 1) % 2;
+        CHECK(au.assignRemote(me, 5));
+        Command remote = make(au, CommandKind::SwitchDriver, other);
+        CHECK(remote.client == 5 && au.submit(remote).reason == Rejection::HostOnly);
+        Command host = make(au, CommandKind::SwitchDriver, other);
+        host.client = kHostClient;
+        CHECK(au.submit(host).accepted && g.isComputer(other));
+    }
+    // LocalInput: a human's input is a command; the same call while the computer drives the
+    // acting slot (the window's decline of a computer's offer, seg6:0FB4) is made directly.
+    {
+        const std::array<uint8_t, kPlayerSlots> slots{2, 1, 0, 0, 0, 0, 0, 0};
+        Game g(board, towns, slots, 0, 1), d(board, towns, slots, 0, 1);
+        for (Game* x : {&g, &d}) { x->setRandomEvents(false); x->triggerEvent(EventKind::Professor); x->setInvestmentWindow(true); }
+        Authority au(g, kSession);
+        LocalInput local(au);
+        CHECK(g.isComputer(g.currentPlayer()) && g.investmentOffer() == EventKind::Professor);
+        CHECK(local.act(CommandKind::DeclineInvestment) && au.revision() == 0);
+        d.declineInvestment();
+        CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
+        CHECK(!local.act(CommandKind::Roll) && au.revision() == 0); // the computer's turn: refused by Game as before
+        Game h(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority hu(h, kSession);
+        LocalInput human(hu);
+        CHECK(human.act(CommandKind::Roll) && hu.revision() == 1);
+        CHECK(!human.act(CommandKind::Roll) && hu.revision() == 1 && h.messages().empty()); // refused, log cleared
+        const CommandResult r = human.submit(CommandKind::Roll);
+        CHECK(r.reason == Rejection::WrongPhase && r.revision == 1);
+    }
     // Slot ownership: a remote client's human slot takes only that client's commands.
     {
         Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);

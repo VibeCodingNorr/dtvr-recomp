@@ -68,7 +68,7 @@ void GameWindow::performShopOp(const CardShopOp& op) {
             cardShopDone(sale, g.pressComputerShopAction());
         } else { // the card reached is not the planned one (a human who took over chose another)
             g.skipComputerShopAction();
-            cardShopDone(sale, sale ? g.sellCard(action.value) : g.buyCard(action.value));
+            cardShopDone(sale, play_.input().act(sale ? CommandKind::SellCard : CommandKind::BuyCard, action.value));
         }
         break;
     }
