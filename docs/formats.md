@@ -809,8 +809,8 @@ dialog.
   cleared when that player's turn ends; Steuerlos (seg3:1994) bit 0x20 → the
   target plays his cards and spins himself; once his move has started (seg2:0A2F) the
   computer routine seg5:A1CD drives it with random route scores until the Return of the
-  arrival (seg2:0CF9), rebuilt in round steuerlos-ds10 (see "Steuerlos" below). Tschüss sets bit 0x10 (seg3:2B88,
-  meaning open).
+  arrival (seg2:0CF9), rebuilt in round steuerlos-ds10 (see "Steuerlos" below). Tschüss sets bit 0x10 (seg3:2B88)
+  while the balloon carries the player (see "Tschüss balloon").
 
 Rebuilt: selling at full value from the town, credit charge and clearing at the
 year end, target resolution, Fiskus, Konto, Schulden, Zero, Zucker, Schlafen
@@ -1087,7 +1087,7 @@ window; *round 141* adds the form change's drive and Hau ab.
   each frame the foreground of the visible cells is built in the current colours; after
   each vehicle and each flagged Drago frame the covered cells' foreground is drawn over
   it. Previously everything was drawn above the whole map (the reported Dr. Drago on top
-  of a mountain). **Not modelled:** the Tschüss bit 0x10.
+  of a mountain). The Tschüss bit 0x10 is drawn by the balloon (see "Tschüss balloon").
   *Sprite list order (round sprite-order):* seg2:3D9C takes the first free one of the
   45 entries (+0 sprite null, seg2:3DC0–3DE1); seg2:3EB0 draws the entries in index
   order (seg2:414F–421A) and empties all of them afterwards (seg2:4223 ff.), so every
@@ -1468,8 +1468,8 @@ Risiko, card fields, Nebel, computer players.
   13 cells at 640, 17 at 800, 21 at 1024 wide. seg2:42A4 compares inclusively
   (`view.right ≥ field.left`, `field.top ≤ view.bottom`, …), so a touching cell is
   visible. Then seg3:2A0A draws random(3), the corner (four start offsets at
-  bp−0x3C / −0x44) the carrier flies in from; the flight loops (seg2:343E, 4F7D,
-  3D9C, 3EB0, ADAB, AE77, seg6:0CDF / 4420 / 03F7) draw nothing; seg2:04AD follows
+  bp−0x3C / −0x44) the carrier flies in from; the flight loops draw the balloon (see
+  "Tschüss balloon" below); seg2:04AD follows
   (Dr. Drago random(3) when the target carries him), the zoom is restored when it
   was changed (seg3:2CDE) and, with DS:2EAE = 0, nextPlayer. With DS:2EAE = 1
   (set only by Flugzeug, seg3:326C; cleared by every card, seg3:0E25) the target is
@@ -1477,6 +1477,53 @@ Risiko, card fields, Nebel, computer players.
   of the centring (seg2:05A8 → seg8:7F7D) restart the ambient animations with
   random draws (seg8:82DA); like all ambient draws these depend on presentation
   timing and are not reproduced (seg8:7F7D, see `src/ambient.hpp`).
+
+#### Tschüss balloon (round tschuess-balloon)
+
+seg3:28ED–2D16 shows the carrying as a balloon; Flugzeug runs the same code for the
+current player (seg3:326C sets DS:2EAE = 1, seg3:3272 calls 28ED). No film, sound or
+message in the handler (its calls: seg6:406D, seg2:51EA, seg6:2E54, seg2:3216 / 05A8 /
+47D2, seg6:1343, seg2:343E / 4F7D / 3D9C / 3EB0, seg6:0CDF / 4420 / 03F7, seg2:AE77 /
+ADAB / 4766 / 04AD, seg6:2BD9, seg2:06FC, seg5:71B3).
+
+- DS:96A0 = 0 at seg3:2940 (no input) until seg3:2CE8. The frame is seg6:406D("Ballon",
+  DS:321B), frame `BALLON` of `assorted.sbs` (59 × 108).
+- Start (seg3:2985–2A34): W = DS:94DE − 94DA, H = DS:94E0 − 94DC after the zoom, halves
+  by cwd / sub / sar; random(3) (seg6:1343: rand() % 4, so 0..3) picks (W/2, −100),
+  (W + 100, H/2), (W/2, H + 100) or (−100, H/2), plus the origin DS:956A / 9568 × 16.
+- Approach (seg3:2A41–2B77), one frame per pass: seg2:343E / 4F7D redraw the map and
+  enter the sprites (no drive seg2:1CB0 and no Dr. Drago seg2:9F61: seg2:1C37 does not
+  run), seg2:3D9C enters the balloon with foreground flag 0 after them, seg2:3EB0 draws,
+  seg6:0CDF(20) waits 20 ms. Then d = seg2:AE77(+0x16, +0x18 − +0x2E, x + 0x11, y + 0x5A)
+  and the distances |x − (+0x16) + 0x11|, |y − (+0x18 − +0x2E) + 0x5A| (seg10:1DB2): an
+  axis at 6 or more moves by the step table ([bp−0x56] x {0,0,2,2,2,0,−2,−2,−2},
+  [bp−0x68] y {0,−2,−2,0,2,2,2,0,−2}, seg3:2901–293D); both under 6 end the loop.
+- Carried: player +0x40 |= 0x10 (seg3:2B88), so seg2:188F–18A3 enters the vehicle with
+  flag 0 (no foreground over it). d = seg2:ADAB(hidden field, x + 0x11, y + 0x5A)
+  (AE77 towards the field's cell × 16) stays fixed for the flight.
+- Flight (seg3:2BB3–2CB1): the same frame, then the balloon and the vehicle's +0x16 /
+  +0x18 move by the step of d, until seg2:4766 finds that (x − 5, y − 5, x + 0x50,
+  y + 0xA8) no longer meets the view inflated by 5 (USER.INFLATERECT, seg2:42A4
+  inclusive).
+- Then seg2:04AD sets the player down on the hidden field, +0x40 &= ~0x10, the zoom
+  comes back when seg6:2E54(2) had raised it (seg6:2E54 itself never moves the origin),
+  DS:96A0 = 1 and nextPlayer (Tschüss) or seg5:71B3(0xB) (Flugzeug).
+- Rebuilt: `Game::carryEvent` keeps the flight (player, the player whose turn it was,
+  fields, the drawn corner, the first notice after it; presentation only, the random
+  order unchanged); `CarryFlight` (src/carry_flight.cpp) the start, approach and flight;
+  the window (src/game_screen_carry.cpp) zooms in, centres, holds input, the game and
+  the notices after the flight (`GameScreen::carrying`), shows the player whose turn it
+  was, keeps the vehicles and Dr. Drago still, draws the balloon after the sprites and
+  the carried vehicle without the foreground, one frame per 20 ms of the animation clock.
+  Previously the vehicle jumped to the hidden field.
+- Recomp choices, not evidence: after the flight the origin is clamped to the larger view
+  of the restored zoom (rally.exe's seg6:2E54(1) leaves DS:956A / 9568 unchanged; how its
+  next redraw treats an origin past the edge is not traced); the balloon and the frames
+  follow the animation clock, so the recomp's animation tempo scales the 20 ms; a
+  direction 0 from seg2:ADAB (impossible, the field lies outside the view) ends the
+  flight instead of looping. A save is not possible during the flight (input blocked),
+  and a load starts without it. The balloon takes the (−16, −16) shift of every seg2:3EB0
+  entry (seg2:3F21 ff., kSpriteShift).
 - **Steuerlos** (card 13, seg3:1994): sets bit 0x20 of the target's +0x40 and
   spins (WM_COMMAND 10000). *Round steuerlos-ds10 (correction):* the swap is not at
   the target's turn start. seg2:0A2F(DS:94E2) has only two kinds of callers, both
