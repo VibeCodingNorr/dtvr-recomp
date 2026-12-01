@@ -46,7 +46,11 @@ void GameWindow::updateFrame(int frame) {
                                              townReplay_.active() || shopReplay_.active() || saleReplay_.active()),
                            SDL_GetTicks()); // the replay waits stand still
     replayClock_.update(SDL_GetTicks());
-    play_.hostClock().advanceTo(SDL_GetTicks()); // the host's time (a network game's answer timeouts)
+    // The host's time: steps that waited for a remote view and were answered or timed out are
+    // made here (network policy; locally nothing waits). Their window follow-ups (the move
+    // after FinishSpin, the drive after the last field) are the remote play round's (B4).
+    for (const ClockEvent& made : play_.hostClock().advanceTo(SDL_GetTicks()))
+        if (made.changed) report();
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
         && play_.hostClock().propose(ClockKind::FinishSpin).event.result)

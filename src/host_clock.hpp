@@ -67,7 +67,7 @@ public:
     bool presentationDone(const PresentationDone& ack, std::vector<ClockEvent>* made = nullptr);
     // Host time passes; steps waiting longer than the timeout count as answered.
     std::vector<ClockEvent> advance(uint32_t ms);
-    void advanceTo(uint64_t now) { advance(now > now_ ? uint32_t(now - now_) : 0); }
+    std::vector<ClockEvent> advanceTo(uint64_t now) { return advance(now > now_ ? uint32_t(now - now_) : 0); }
 
     const std::deque<PendingStep>& pending() const { return pending_; }
 
