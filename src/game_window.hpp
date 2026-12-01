@@ -99,7 +99,10 @@ private:
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);
-    bool computerEscape(const SDL_Event& event); // seg1:01D7: demo end or takeover
+    // seg1:00D2 -> 01D7: drops a human's keys and buttons on a computer's turn (true: taken),
+    // with the demo end or the takeover; computerInputFiltered: seg2:5C02 with DS:94C4.
+    bool computerTurnFilter(const SDL_Event& event);
+    bool computerInputFiltered();
     void mainWindowReturn(); // seg4:01EA -> seg2:0BC3 (keyboard, pad, MCTRL)
     // game_window_dialogs.cpp: true when a game dialog took the event
     bool handleGameDialog(const SDL_Event& event);

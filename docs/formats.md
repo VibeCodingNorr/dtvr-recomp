@@ -1493,8 +1493,9 @@ Risiko, card fields, Nebel, computer players.
   ended the turn (shut in) still started the time limit for the next player. **Now**
   (`Game::steerlessTakesWheel`, src/game_ai.cpp; `returnEffects`, src/game.cpp):
   status byte and DS:10 as traced, `computerControls` is the status byte alone,
-  `Game::portraitStatus`, and the game window drops the user's Return while the
-  current player has status 2 (seg1:00D2). DS:10 is not saved: rally.exe saves only
+  `Game::portraitStatus`, and the game window drops the user's keys and clicks while the
+  current player has status 2 (seg1:00D2, `GameWindow::computerTurnFilter`, see "Taking
+  over a computer"). DS:10 is not saved: rally.exe saves only
   at a turn start (DS:10 = 0) and the rebuild's save dialog and autosave are reached
   only then as well; loading clears it (seg4:05F6 / 067B). Rules revision 59.
 - **Risiko** (card 26, seg7:674D): opens its own window with a reaction game;
@@ -1836,9 +1837,10 @@ Round 20 (player setup and the end of computer games):
 
 ### Taking over a computer (round sound-takeover)
 
-- **Filter** seg1:00D2: every message pump (the main loop seg1:0048 ff. at seg1:0071 /
-  0085 and the modal loop seg6:03F7 at seg6:0432 / 0470 and 04A4 / 04E2) passes each
-  message through it first. While seg2:5C02(DS:94E2) holds (status byte +0 = 2 and
+- **Filter** seg1:00D2: every message pump (the main loop's PeekMessage seg1:0055, which
+  leaves on WM_QUIT first (seg1:0061), with seg1:0071 / 0085, and the modal loop seg6:03F7
+  with PeekMessage seg6:0421 → 0432 / 0470 and, after WaitMessage when DS:94E6 = 0,
+  seg6:0493 → 04A4 / 04E2) passes each message through it first. While seg2:5C02(DS:94E2) holds (status byte +0 = 2 and
   DS:94C4 ≠ 0, i.e. a computer is the current player) it returns 0 for 0x100–0x102 and
   0x201–0x204 / 0x206; such a message is not translated or dispatched but handed to
   seg1:01D7. Every window in front (message window, STAT, investment offer, slot
@@ -1861,21 +1863,54 @@ Round 20 (player setup and the end of computer games):
      spin a computer under Steuerlos can be taken over (DS:10 = 0).
 - **Keys.** Only Escape and the right button; the joystick's button 2 posts WM_KEYDOWN
   VK_ESCAPE (seg2:8BC6) and passes the same filter. Backspace is not handled.
-- **Rebuilt** (`Game::computerEscapeAction` / `takeOverComputer`, `src/game_ai.cpp`;
-  `GameWindow::computerEscape`, `src/game_window_input.cpp`): the same conditions with
-  DS:14 as `Game::setDemo` (not saved; a new game and a loaded one clear it as
-  seg4:0DA9(0) / 0675). The window checks the input after the display keys, the desktop
-  quit question and an open recomp menu (recomp), before every game window; on a
-  computer's turn a refused Escape / right click is swallowed as seg1:00D2 does, on a
-  human's turn Escape keeps its roles (recomp menu on the map). Sound 16 plays at once
-  on channel 0 (also for the demo end, which the rebuild had played without it). The
-  pad's B is the original button 2 and takes over; View (Backspace) does not.
-  Approximations: the rebuild's computer arrives at once, so its arrival phase counts as
-  after the Return (DS:10 restored, `Game::steerlessTakesWheel` / `returnEffects`); a takeover after the computer has arrived ends the
-  turn as a human's arrival does (the computer's town purchases do not run); during STAT
-  DS:94E2 is the sheet's player (`Game::escapePlayer`); the year balance's own loop
-  (BILANZ) is not traced and left out. Not saved state: save format and rules revision
-  unchanged.
+- **Where the filter is off** (round input-filter). seg2:5C02 also needs DS:94C4 ≠ 0
+  (seg2:5C3C). DS:94C4 is set when a game starts or is loaded (seg4:064E / 06D3 / 0EBA)
+  and cleared before it (seg4:05E4 / 0669 / 0DC2) and when it ends (seg4:075B, WM_COMMAND
+  0x424). Five windows clear it in WM_CREATE and set it again in WM_DESTROY: OUTLINE
+  (seg1:A978 / A998), OPTION (seg1:B0AB / B150), ZIEL — the finish and the announcement —
+  (seg7:4DD7 / 4E1C), SIEG (seg7:805C / 810C) and BILANZ (seg8:9A5E / 9AA3). While one of
+  them exists nothing is dropped and seg1:01D7 is not called: a human skips a computer's
+  finish, announcement, victory or year balance with its keys, and Escape or the right
+  button takes no computer over there. Only the three PeekMessage sites exist (seg1:0055,
+  seg6:0421, 0493); no GetMessage loop bypasses the filter. Not dropped otherwise:
+  WM_SYSKEYDOWN / UP (Alt+F4 reaches the main window's seg4:0048 → 0EDF), WM_MOUSEMOVE,
+  WM_RBUTTONUP (0x205), the middle button (0x207–0x209) and the posted 0x7EF / 0x7F0, which
+  seg1:0176 turns into WM_KEYDOWN / KEYUP only after the filter (the computer's timeouts).
+  Windows 3.1 has no wheel message.
+- **Rebuilt** (`Game::computerEscapeAction` / `takeOverComputer`, `src/game_ai.cpp`; the
+  filter's rules in `src/input_filter.{hpp,cpp}` (no SDL, `tests/input_filter_test.cpp`);
+  `GameWindow::computerTurnFilter` / `computerInputFiltered`, `src/game_window_input.cpp`):
+  the same conditions with DS:14 as `Game::setDemo` (not saved; a new game and a loaded one
+  clear it as seg4:0DA9(0) / 0675). The window's input order: the display keys (F11,
+  Alt+Return, F12, recomp), the desktop quit question (recomp), then the filter, before
+  every game window (film, sights, MCTRL, messages, menus, the scenes, slot machine, the
+  dialogs, the map and the main window's keys). While the asked player is a computer and
+  none of the five windows is open it drops SDL key presses and releases, text input,
+  left / right button presses (also double clicks) and releases, and the wheel (recomp: it
+  stands for the arrow or page buttons it scrolls); Escape's press and the right button's
+  press go to the demo end or the takeover, the rest does nothing. Recomp keys stay: an
+  open recomp menu keeps all input, F8 opens it, the pad's Start opens it (no key event);
+  Alt combinations are WM_SYSKEY*: Alt+F4 goes on as on a human's turn, the others are
+  swallowed because the rebuild's windows would read them as plain keys (DefWindowProc
+  does nothing for them in rally.exe). The pad's original keys arrive as key events (A
+  Return, B Escape like the joystick's button 2, seg2:8BC6, View Backspace, the stick the
+  arrows) and are filtered like the keys; its recomp actions on rally.exe's windows (Y in
+  ONFIELD and in the town dialog, the right stick in Umfeld) are switched off in
+  `GameWindow::padContext` while the filter applies. STAT keeps its own check
+  (`handleStatementEvent`, the same rule). Sound 16 plays at once on channel 0 (also for
+  the demo end, which the rebuild had played without it). The pad's B is the original
+  button 2 and takes over; View (Backspace) does not. The asked player DS:94E2 is
+  `Game::escapePlayer` (during STAT the sheet's player) or, while a message of a player
+  change is shown, its `Notice::candidate` (seg2:074E), as for the message window's own
+  timeout. Approximations: the rebuild's computer arrives at once, so its arrival phase
+  counts as after the Return (DS:10 restored, `Game::steerlessTakesWheel` /
+  `returnEffects`); a takeover after the computer has arrived ends the turn as a human's
+  arrival does (the computer's town purchases do not run); the takeover itself acts on
+  `escapePlayer`, not on a change message's candidate; the rebuild's phase `Balance` counts
+  as without DS:94C4 for the takeover (`computerEscapeAction`) also while BILANZ does not
+  exist yet (the filter then drops the input, Escape does nothing); `GameOver` counts as
+  without DS:94C4 for both, also before SIEG opens (rally.exe clears it only at SIEG and
+  seg4:075B). Not saved state: save format and rules revision unchanged.
 
 Rebuilt in `src/game_risiko.cpp` (Risiko as phase `Risiko` with the commands
 `risikoTick`, `risikoPress`, `risikoStop`) and the `Game` constructor (computer
