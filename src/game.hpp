@@ -218,6 +218,7 @@ public:
     // seg2:3ABD gives (n + 2) * 5 seconds; seg2:3B0E then fines the driver every
     // second (500 for 10 s, 750 for 10 s, then 1000) until the turn ends.
     void setTimeLimit(bool on) { timeLimitOn_ = on; }
+    bool timeLimit() const { return timeLimitOn_; }
     // One second of the timer (seg2:3B0E); the presentation calls it every 1000 ms
     // while the game window is active (DS:94E6). Returns the sound for channel 6 to
     // play at once (0x22 time up, 0x15 a fine), -1 none.
@@ -538,6 +539,7 @@ public:
     // Random events on/off (default on). Used for scenario tests and as a game
     // variant; the original always runs them.
     void setRandomEvents(bool on) { randomEvents_ = on; }
+    bool randomEvents() const { return randomEvents_; }
 
     Phase phase() const { return phase_; }
     int currentPlayer() const { return current_; }

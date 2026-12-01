@@ -27,6 +27,8 @@ public:
     Game& game() { return *game_; }
     LocalInput& input() { return input_; }
     const Authority& authority() const { return authority_; }
+    // The host's clock steps and session rules (stage A3a).
+    Authority& host() { return authority_; }
     // After a load or a status change outside the commands: the slot table from the game.
     void resetControls() { authority_.resetControls(); }
     // A new game with these slots (status 0 / 1 human / 2 computer) and names, handed

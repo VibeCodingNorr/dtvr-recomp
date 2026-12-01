@@ -20,11 +20,7 @@ bool LocalInput::act(CommandKind kind, int a, int b) {
     const bool escape = kind == CommandKind::TakeOverComputer || kind == CommandKind::RequestDemoEnd;
     const Game& g = authority_.game();
     if (!escape && g.isComputer(Authority::actingSlot(g))) {
-        Command c;
-        c.kind = kind;
-        c.a = a;
-        c.b = b;
-        return Authority::invoke(authority_.clockGame(), c);
+        return authority_.clock(ClockStep{ClockKind::ComputerCall, kind, a, b}).result != 0;
     }
     const CommandResult r = submit(kind, a, b);
     return r.accepted && r.ruleResult;

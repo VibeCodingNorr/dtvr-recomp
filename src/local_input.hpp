@@ -19,7 +19,7 @@ public:
     // true. While the computer drives the acting slot the same call comes from a computer's
     // replay in an original window (the card press seg3:4161, the town plan seg1:49D4, the
     // shop seg3:4266, the forced sale seg1:50D1, the offer's and STAT's timeout seg6:0FB4):
-    // a clock step until stage A3, made directly on the Game.
+    // a clock step of the host (Authority::clock, ClockKind::ComputerCall).
     bool act(CommandKind kind, int a = 0, int b = -1);
 
     Authority& authority() { return authority_; }

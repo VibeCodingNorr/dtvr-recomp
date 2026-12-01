@@ -110,6 +110,25 @@ void clockStep(Game& g) {
     }
 }
 
+// The same step through the host's clock (stage A3a): one event and one revision each.
+void clockStepHost(Authority& au) {
+    const Game& g = au.game();
+    const uint64_t before = au.revision(), events = au.clockEvents();
+    int made = 1;
+    if (g.phase() == Game::Phase::Statement) au.clock(ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 0, -1});
+    else if (g.phase() == Game::Phase::Risiko) au.clock(ClockKind::RisikoTick);
+    else if (g.spinPending()) au.clock(ClockKind::FinishSpin);
+    else if (g.computerControls() || g.computerTurnRunning()) {
+        if (!au.clock(ClockKind::ComputerAdvance).result && !g.computerTurnRunning()) {
+            au.clock(ClockKind::RunComputerTurn);
+            made = 2;
+        }
+    } else {
+        made = 0;
+    }
+    CHECK(au.revision() == before + uint64_t(made) && au.clockEvents() == events + uint64_t(made));
+}
+
 // The first accepted command of each kind with the state before it, and a state where
 // each kind is refused for its phase.
 struct Samples {
@@ -209,7 +228,7 @@ void scriptedGame(const Board& board, const std::vector<Town>& towns, const std:
             c = r() % 5 ? sensible(ga, au, r, seed % 2 == 0) : anyCommand(au, r);
         }
         if (!command) {
-            clockStep(ga);
+            clockStepHost(au);
             clockStep(gd);
         } else {
             ++commands;
@@ -470,10 +489,10 @@ int main() {
         Authority au(g, kSession);
         LocalInput local(au);
         CHECK(g.isComputer(g.currentPlayer()) && g.investmentOffer() == EventKind::Professor);
-        CHECK(local.act(CommandKind::DeclineInvestment) && au.revision() == 0);
+        CHECK(local.act(CommandKind::DeclineInvestment) && au.revision() == 1 && au.clockEvents() == 1); // a clock event
         d.declineInvestment();
         CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
-        CHECK(!local.act(CommandKind::Roll) && au.revision() == 0); // the computer's turn: refused by Game as before
+        CHECK(!local.act(CommandKind::Roll) && au.revision() == 2); // the computer's turn: refused by Game as before
         Game h(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
         Authority hu(h, kSession);
         LocalInput human(hu);
@@ -481,6 +500,50 @@ int main() {
         CHECK(!human.act(CommandKind::Roll) && hu.revision() == 1 && h.messages().empty()); // refused, log cleared
         const CommandResult r = human.submit(CommandKind::Roll);
         CHECK(r.reason == Rejection::WrongPhase && r.revision == 1);
+    }
+    // Session rules (stage A3a): the record follows the game; a change is a host event.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Game d(g);
+        Authority au(g, kSession);
+        CHECK(au.rules() == SessionRules{});
+        au.setTimeLimit(false); // unchanged: no event
+        CHECK(au.revision() == 0);
+        au.setTimeLimit(true);
+        d.setTimeLimit(true);
+        CHECK(au.revision() == 1 && au.rules().timeLimit && g.timeLimit());
+        CHECK(!au.setMapCanvas(700) && au.revision() == 1); // rally.exe's 640 / 800 / 1024 only
+        CHECK(au.setMapCanvas(640) && g.mapCanvas() == 640 && au.revision() == 2);
+        d.setMapCanvas(640);
+        au.setComputerExtraCards(true);
+        d.setComputerExtraCards(true);
+        au.setRandomEvents(false);
+        d.setRandomEvents(false);
+        au.setColorcycle(true); // OPTION's close: seg5:186A again, an event even unchanged
+        d.setColorcycle(true);
+        CHECK(au.revision() == 5 && SaveCodec::encode(g) == SaveCodec::encode(d));
+        SessionRules expected;
+        expected.mapCanvas = 640;
+        expected.timeLimit = true;
+        expected.computerExtraCards = true;
+        expected.randomEvents = false;
+        CHECK(au.rules() == expected);
+        // A load brings the game's own values; resetControls reads them back.
+        std::string error;
+        CHECK(SaveCodec::decode(g, SaveCodec::encode(Game(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3)), error));
+        au.resetControls();
+        CHECK(!au.rules().computerExtraCards && au.rules().randomEvents && au.rules().mapCanvas == 640);
+    }
+    // Clock events count and raise the revision; their names.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const ClockEvent none = au.clock(ClockKind::FinishSpin); // nothing pending: result 0
+        CHECK(none.id == 1 && none.revision == 1 && none.result == 0);
+        const ClockEvent t = au.clock(ClockKind::TimeLimitSecond); // no timer running: -1
+        CHECK(t.id == 2 && t.revision == 2 && t.result == -1);
+        CHECK(std::string(clockKindName(ClockKind::ComputerCall)) == "ComputerCall");
+        CHECK(std::string(clockKindName(ClockKind::BalanceFinish)) == "BalanceFinish");
     }
     // Slot ownership: a remote client's human slot takes only that client's commands.
     {

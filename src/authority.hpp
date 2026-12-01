@@ -57,6 +57,32 @@ struct CommandResult {
     bool duplicate = false; // repeated id: the fields above are the first answer's
 };
 
+// A host event of the clock (stage A3a).
+struct ClockEvent {
+    uint64_t id = 0;       // counts the clock events of this authority
+    uint64_t revision = 0; // the revision it produced
+    int result = 0;        // the Game call's result: 0 / 1, timeLimitSecond's sound or -1
+};
+
+// The session's rule inputs that are not commands (stage A3a): the original canvas width
+// whose map view Tschüss / Flugzeug avoid (seg2:46C8, Game::setMapCanvas), [Setup] TimeOut
+// (DS:B5D6), the recomp extension ComputerExtraCards, random events and [Setup]
+// Colorcycle (DS:B5DC). Locally they follow the settings as in rally.exe (TimeOut is
+// read live, Colorcycle at OPTION's close); each change is a host event with a revision.
+// A network game will fix them at its start (lobby, stage B); they are saved from A4 on.
+struct SessionRules {
+    int mapCanvas = 1024;
+    bool timeLimit = false;
+    bool computerExtraCards = false;
+    bool randomEvents = true;
+    bool colorcycle = true;
+    bool operator==(const SessionRules& o) const {
+        return mapCanvas == o.mapCanvas && timeLimit == o.timeLimit && computerExtraCards == o.computerExtraCards
+               && randomEvents == o.randomEvents && colorcycle == o.colorcycle;
+    }
+    bool operator!=(const SessionRules& o) const { return !(*this == o); }
+};
+
 class Authority {
 public:
     // Controllers start from the game's slots: humans local, computers on this machine.
@@ -65,15 +91,29 @@ public:
     uint32_t session() const { return session_; }
     uint64_t revision() const { return revision_; }
     const Game& game() const { return game_; }
-    // Stage A1: the clock steps (finishSpin, risikoTick, computerAdvance, ...) still call
-    // the game directly through this; they do not count as revisions yet (stage A3).
-    Game& clockGame() { return game_; }
+    // The host's clock (authority_clock.cpp): one clock step on the Game, a host event that
+    // raises the revision. The same call, in the same order, as the window made before.
+    ClockEvent clock(const ClockStep& step);
+    ClockEvent clock(ClockKind kind) { return clock(ClockStep{kind, CommandKind::Roll, 0, -1}); }
+    uint64_t clockEvents() const { return clockEvents_; }
+
+    // Session rules (authority_clock.cpp). Each setter makes the Game setter's call; a
+    // changed record raises the revision. setColorcycle always does (seg5:186A runs again).
+    const SessionRules& rules() const { return rules_; }
+    bool setMapCanvas(int width);
+    void setTimeLimit(bool on);
+    void setComputerExtraCards(bool on);
+    void setRandomEvents(bool on);
+    void setColorcycle(bool on);
+    // The record from the game (after a new game or a load, which carry their own values).
+    void readRules();
 
     const SlotControl& control(int slot) const { return controls_[size_t(slot & 7)]; }
     // A human slot handed to a remote client (> kHostClient) or back to this machine.
     bool assignRemote(int slot, int client);
     bool assignLocal(int slot);
-    // Rebuilds the table from the game (after a new game or a load); the revision stays.
+    // Rebuilds the table and the rules record from the game (after a new game or a load);
+    // the revision stays.
     void resetControls();
 
     CommandResult submit(const Command& command);
@@ -83,8 +123,8 @@ public:
     static int actingSlot(const Game& game);
     // The phase and argument checks alone (None when the command may be applied).
     static Rejection legality(const Game& game, const Command& command);
-    // The Game call of a command, without any check: the window's call. Used by submit and,
-    // until stage A3, by the computer's replays in the original windows (LocalInput).
+    // The Game call of a command, without any check: the window's call. Used by submit and
+    // by the clock's ComputerCall (a window's call for a computer, LocalInput).
     static bool invoke(Game& game, const Command& command);
 
     // Ids per client increase; the answers of the last kRememberedIds are kept for repeats.
@@ -102,6 +142,8 @@ private:
     Game& game_;
     uint32_t session_;
     uint64_t revision_ = 0;
+    uint64_t clockEvents_ = 0;
+    SessionRules rules_;
     std::array<SlotControl, kPlayerSlots> controls_{};
     std::map<int, ClientLog> clients_;
 };

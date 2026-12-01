@@ -161,12 +161,12 @@ bool PlayView::update(Uint32 now, bool stepwise) {
     Game& g = *game_;
     // Computer slots start their turn in the spin phase (seg5:6BF2: state 1).
     const bool computerDue = g.computerControls() && g.phase() == Game::Phase::Roll;
-    if (stepwise && (g.computerTurnRunning() || computerDue)) return g.computerAdvance();
+    if (stepwise && (g.computerTurnRunning() || computerDue)) return authority_.clock(ClockKind::ComputerAdvance).result;
     // A Steuerlos drive (seg2:0A2F) starts after the human's own spin, in the Move phase.
-    if (computerDue || g.computerTurnRunning()) return g.runComputerTurn();
+    if (computerDue || g.computerTurnRunning()) return authority_.clock(ClockKind::RunComputerTurn).result;
     if (g.phase() != Game::Phase::Risiko) { ticker_.reset(); return false; }
     if (int(now - risikoHold_) < 0) { ticker_.reset(); return false; }
-    return ticker_.update(g, now); // risiko_ticker.hpp: the next wait is read after the tick
+    return ticker_.update(g, now, [this] { return authority_.clock(ClockKind::RisikoTick).result != 0; }); // risiko_ticker.hpp: the next wait is read after the tick
 }
 
 void PlayView::draw(SDL_Renderer* renderer, float x, float y, float zoom) const {

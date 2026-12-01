@@ -206,6 +206,43 @@ step after the first. Options for A3 / B1: `expectedRevision` optional (0 = any)
 revision per phase (the revision at which the acting player's Move phase began) that
 stays valid for all steps of that drive. The decision belongs to the protocol round.
 
+### Stand A3a (2026-12-01): clock steps and session rules as host events
+
+Stage A3 is split. A3a moves every clock step listed under "Stand A1" into the authority
+without changing when it happens: `ClockKind` (`src/command.hpp`) names them, and
+`Authority::clock` (`src/authority_clock.cpp`) makes the same `Game` call, counts a clock
+event and raises the revision. The window and `PlayView` call it at exactly the points
+where they called `Game` before (the slot window closed, the drawn vehicle on its last
+field, the balloon landed, the stop's windows closed, the TimeOut second, the Risiko
+wait of `RisikoTicker`, a computer stage per frame, the computers' presses in the card
+window, town dialog, card shop and forced sale, the year balance's show and end). The
+window's calls for a computer (the timeouts of the offer and STAT, seg6:0FB4, and the
+rows a computer's replay presses) are `ClockKind::ComputerCall` events. Every duration
+stays where docs/formats.md puts it (the views and `src/computer_replay.hpp`), and the
+random order is unchanged: `tests/authority_test.cpp` runs the scripted games' clock
+through the authority and compares with direct calls.
+
+`SessionRules` (`src/authority.hpp`) records the rule inputs that are no commands: the
+original canvas width (`setMapCanvas`, the area Tschüss / Flugzeug avoid, seg2:46C8),
+[Setup] TimeOut, ComputerExtraCards, random events and [Setup] Colorcycle. The window
+sets them through the authority (a changed value is a host event; Colorcycle always,
+because seg5:186A runs again at OPTION's close). Locally they still follow the settings
+live, as in rally.exe (TimeOut is read every frame); `resetControls` reads the record
+back after a new game or a load. A network game fixes them at its start (lobby, stage
+B); saving them is A4.
+
+Still open, stage A3b: the host decides the timing itself. `advance(simMs)` on a host
+clock produces the steps above from the durations in docs/formats.md (lever and reel
+waits, seg6:0F60 passes, the computer's replay waits, the Risiko waits, the year
+balance's timeline, STAT's and the offer's 2 × 2500 ms timeouts), and the window answers
+with `PresentationDone{eventId}` acknowledgements; locally at once, in a network game
+only from the affected or acting player, with a timeout (user decision 2026-12-01).
+The host also derives `CancelRoll.reelsDrawn` and `PressReturn.aligned` for network
+commands from its clock, takes a Risiko press at its arrival, and lets only the host
+skip the year balance or a scene. A3b changes who owns the timing, so it needs the
+per-window timing evidence re-expressed in simulated time; until then the window's
+presentation remains the clock.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

@@ -81,6 +81,7 @@ const char* rejectionName(Rejection r) {
 Authority::Authority(Game& game, uint32_t session) : game_(game), session_(session) { resetControls(); }
 
 void Authority::resetControls() {
+    readRules();
     for (int p = 0; p < kPlayerSlots; ++p) {
         int status = game_.players()[size_t(p)].status;
         // Under Steuerlos the driver's own status waits in DS:10 (Game::steerlessSavedStatus).

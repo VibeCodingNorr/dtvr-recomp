@@ -87,12 +87,12 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     play.game().setAirports(flightAirports(screen.texts(), towns));
     // Tschüss / Flugzeug avoid the map view of the original canvas (seg2:46C8), not
     // the widescreen extension's wider map.
-    play.game().setMapCanvas(baseLayout.baseWidth);
+    play.host().setMapCanvas(baseLayout.baseWidth);
     // [Setup] Colorcycle is a rule input of the game (seg5:186A reads DS:B5DC).
-    play.game().setColorcycle(screen.settings().value[Settings::Colorcycle] != 0);
+    play.host().setColorcycle(screen.settings().value[Settings::Colorcycle] != 0);
     // The command-line game (not a loaded one) takes the extension from the settings.
     if (options.loadSlot < 0)
-        play.game().setComputerExtraCards(screen.settings().computerExtraCards || options.computerExtraCards);
+        play.host().setComputerExtraCards(screen.settings().computerExtraCards || options.computerExtraCards);
     std::vector<std::string> musicIssues;
     auto musicPacks = discoverMusicPacks(root.parent_path() / "music/packs", musicIssues);
     for (const auto& issue : musicIssues) std::cerr << "Klangset: " << issue << "\n";
@@ -311,7 +311,7 @@ void GameWindow::applySettings(const Settings& s) { // saved; the OPTION window 
 // The game waits while OPTION or the recomp menu is open (modal_), so taking it at every
 // change there is the same as taking it at the close.
 void GameWindow::syncColorcycle() {
-    play_.game().setColorcycle(screen_.settings().value[Settings::Colorcycle] != 0);
+    play_.host().setColorcycle(screen_.settings().value[Settings::Colorcycle] != 0);
 }
 
 void GameWindow::report() {
@@ -451,7 +451,7 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         std::string error;
         // The demo continues the session's generator as well (seg4:0DA9(1)).
         if (!play_.newGame(status, names, error)) { std::cerr << "Demo: " << error << "\n"; openTitle(); break; }
-        play_.game().setComputerExtraCards(screen_.settings().computerExtraCards);
+        play_.host().setComputerExtraCards(screen_.settings().computerExtraCards);
         play_.game().setDemo(true); // seg4:05CF: DS:14 = 1
         for (int p = 0; p < kPlayerSlots; ++p) screen_.setZoom(p, p == 0 || p == 4);
         startGame(true);

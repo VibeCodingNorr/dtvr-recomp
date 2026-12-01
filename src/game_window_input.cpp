@@ -269,7 +269,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             screen_.applySettings(s);
             std::string error;
             if (play_.newGame(pendingStatus_, pendingNames_, error, s.rounds)) {
-                play_.game().setComputerExtraCards(screen_.settings().computerExtraCards);
+                play_.host().setComputerExtraCards(screen_.settings().computerExtraCards);
                 startGame(true);
             } else { std::cerr << "Neues Spiel: " << error << "\n"; openTitle(); }
         }

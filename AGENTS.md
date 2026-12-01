@@ -118,7 +118,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   holds the input of its CHANCE blink (no message pump) for the next pump.
 - `src/command.{hpp,cpp}` (no SDL): the multiplayer command vocabulary (stage A1);
   `src/authority.{hpp,cpp}` (no SDL): the authority over a Game (slot owners, session,
-  duplicate ids, revisions, phase checks; docs/architecture.md "Multiplayer");
+  duplicate ids, revisions, phase checks; docs/architecture.md "Multiplayer") with
+  `src/authority_clock.cpp` its clock steps and session rules as host events (stage A3a);
   `src/local_input.{hpp,cpp}` (no SDL): this machine's commands, which the game window
   and `--play` send through `PlayView::input()` (stage A2).
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the
