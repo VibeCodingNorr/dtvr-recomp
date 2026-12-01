@@ -346,6 +346,34 @@ gives the same PublicState. The views that still read the Game directly (the gam
 the window's dialogs) and the encoding of a PublicState for the wire belong to the remote
 play and protocol rounds (B1, B4).
 
+### Stand B1 (2026-12-01): session protocol and codec
+
+`src/protocol.hpp` (no SDL, no I/O). A frame is a 4-byte little-endian length (1 ..
+`kMaxFrameBytes` = 256 KiB) and the body: a message type byte and its payload, all
+integers little-endian, numbers as IEEE doubles, texts with a 16-bit length. Messages:
+
+| Type | Content |
+| --- | --- |
+| Hello | protocol version (`kProtocolVersion` 1), `kRulesRevision`, `kSaveFormat`, the SHA-256 of rally.exe of the edition, the board / town data fingerprint (`dataFingerprint`, the save's), the player's name (UTF-8, at most 64 bytes); `ProtocolCodec::mismatch` says what differs |
+| Command | a `Command` |
+| Ack | client, id and the `CommandResult` (accepted, reason, revision, rule result, duplicate) |
+| Event | a log entry (command, clock step or rule change) with its revision and result |
+| PresentationDone | the pending step's id and the answering client |
+| PublicSnapshot | a revision and the recipient's `PublicState` |
+| Notices | the recipient's messages (`noticesFor`), at most 256 |
+| SnapshotRequest | the last revision the client has |
+
+Decoding checks every field against its bounds (enums, slots, card types, amounts finite
+and below 10^15, list lengths, UTF-8 without overlong forms or surrogates, an
+accepted Ack without a reason) and refuses missing or trailing bytes; `FrameReader`
+splits a byte stream and ends it at a length of 0 or above the limit. No data of the
+installation travels: a PublicState refers to the receiver's own towns (the data
+fingerprint of Hello must match first). `tests/protocol_test.cpp` round-trips every
+message through a byte-wise frame reader, every viewer's PublicState and filtered notices
+of a played game (frames up to about 3 KB on the test board; the real map is about
+25 KB), the Hello mismatches, and 40,000 fuzzed bodies (bit flips, cut, extended, random)
+that must be refused or decode to bounded values; it also runs clean under ASan / UBSan.
+
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at

@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Tests of the session protocol (src/protocol.hpp, stage B1): every message through the
+// codec and a byte-wise frame reader, a viewer's PublicState over the wire, Hello
+// matching, bounds, and fuzzed frames (mutated, cut, extended, random) that must be
+// refused or decode to valid fields, never crash.
+#include "protocol.hpp"
+#include "save.hpp"
+
+#include <cstdio>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace dtvr;
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
+
+namespace {
+
+Board ring(std::vector<Town>& towns) {
+    Board b;
+    b.fields.resize(13);
+    static constexpr uint16_t odd[6] = {3, 1, 5, 2, 3, 5};
+    for (int i = 0; i < 13; ++i) {
+        Field& f = b.fields[size_t(i)];
+        f.x = uint8_t(i * 10);
+        f.kind = i % 2 ? odd[size_t(i / 2)] : uint16_t(4);
+        f.next = {Field::kNone, int16_t((i + 1) % 13), Field::kNone, int16_t((i + 12) % 13)};
+        if (i % 2) continue;
+        Town t;
+        t.x = f.x;
+        t.name = i == 0 ? "London" : i == 12 ? "Rom" : "Stadt" + std::to_string(i);
+        for (int e = 0; e < 4; ++e) {
+            t.entries[size_t(e)].name = "Haus" + std::to_string(e);
+            t.entries[size_t(e)].value = uint32_t(20000 + 15000 * e + 1000 * i);
+        }
+        towns.push_back(t);
+    }
+    b.fields[0].kind = 6;
+    b.fields[12].kind = 6;
+    return b;
+}
+
+// Everything of a PublicState as text.
+std::string text(const PublicState& s) {
+    std::ostringstream o;
+    o << s.viewer() << ' ' << int(s.phase()) << ' ' << s.currentPlayer() << ' ' << s.calendar().month << ' '
+      << s.calendar().year << ' ' << s.calendar().inflation << ' ' << s.origin() << ' ' << s.destination() << ' '
+      << s.remainingStages() << ' ' << s.allowance() << ' ' << s.stepsTaken() << ' ' << s.moveComplete() << ' '
+      << s.routeMaskForDisplay() << ' ' << s.drago().holder << ' ' << s.drago().form << ' ' << s.propertyMode() << ' '
+      << s.yellowCardPending() << ' ' << s.nailsInWater() << ' ' << s.eastOpen() << ' ' << int(s.investmentOffer())
+      << ' ' << s.obstacleQuestion().card << ' ' << int(s.obstacleQuestion().direction) << '\n';
+    for (int p = 0; p < kPlayerSlots; ++p) {
+        const PlayerSlot& pl = s.players()[size_t(p)];
+        const PlayerMoney& m = s.economy().money(p);
+        o << int(pl.status) << ' ' << pl.flags << ' ' << pl.field << ' ' << s.playerName(p) << ' ' << s.handCount(p)
+          << ' ' << m.cash << ' ' << m.monthFlow << ' ' << m.creditDebt << ' ' << m.monthlyIncome << ' '
+          << m.propertyValue << ' ' << m.yearRent << ' ' << m.yearFlow << ' ' << m.worth[0] << ' ' << m.worth[1] << '\n';
+    }
+    for (size_t t = 0; t < s.economy().townCount(); ++t) {
+        o << int(s.economy().town(int(t)).wholeOwner);
+        for (const PropertyState& e : s.economy().town(int(t)).entries)
+            o << ' ' << int(e.owner) << ':' << e.burden << ':' << int(e.landlord) << ':' << int(e.monthsLeft);
+        o << '\n';
+    }
+    for (uint16_t d : s.distanceTable()) o << d << ' ';
+    for (int r : s.ranking()) o << 'r' << r;
+    for (const CardOffer& c : s.shopOffers()) o << ' ' << c.type << ':' << c.position;
+    if (s.viewer() >= 0)
+        for (uint8_t slot : s.hand(s.viewer())) o << ' ' << int(slot) << '=' << s.cardTypeOfSlot(slot);
+    for (const Obstacle& ob : s.obstacles().slots())
+        if (ob.type) o << " o" << ob.type << ',' << ob.duration << ',' << ob.x << ',' << ob.y << ',' << ob.field << ',' << ob.amount;
+    return o.str();
+}
+
+// Encodes, feeds the frame byte by byte and decodes.
+bool roundTrip(const Message& m, const std::vector<Town>& towns, Message& out) {
+    const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
+    FrameReader reader;
+    std::optional<std::vector<uint8_t>> body;
+    bool ok = true;
+    for (uint8_t b : frame) {
+        CHECK(!body);
+        reader.push(&b, 1);
+        body = reader.next(ok);
+        CHECK(ok);
+    }
+    std::string error;
+    return body && ProtocolCodec::decode(*body, towns, out, error) && reader.buffered() == 0;
+}
+
+} // namespace
+
+int main() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    const std::array<uint8_t, kPlayerSlots> slots{1, 1, 2, 0, 0, 0, 0, 0};
+    Game g(board, towns, slots, 20, 7);
+    std::array<std::string, kPlayerSlots> names;
+    names[0] = "Jürgen";
+    names[1] = "Zoë";
+    g.setPlayerNames(names);
+    std::vector<std::vector<uint8_t>> corpus; // valid frames for the fuzzing below
+
+    // Hello.
+    {
+        const HelloMessage mine = ProtocolCodec::hello(board, towns, Edition::GermanRetail, "Jürgen");
+        CHECK(mine.rules == kRulesRevision && mine.saveFormat == kSaveFormat && mine.exeSha256[0] == 0xaa);
+        Message out;
+        CHECK(roundTrip(mine, towns, out));
+        const HelloMessage& h = std::get<HelloMessage>(out);
+        CHECK(h.name == "Jürgen" && h.exeSha256 == mine.exeSha256 && h.dataFingerprint == mine.dataFingerprint);
+        CHECK(ProtocolCodec::mismatch(mine, h).empty());
+        HelloMessage other = h;
+        other.rules += 1;
+        CHECK(!ProtocolCodec::mismatch(mine, other).empty());
+        other = h;
+        other.exeSha256[5] ^= 1;
+        CHECK(!ProtocolCodec::mismatch(mine, other).empty());
+        CHECK(!ProtocolCodec::mismatch(mine, ProtocolCodec::hello(board, towns, Edition::EnglishRetail, "x")).empty());
+        std::vector<Town> changed = towns;
+        changed[1].entries[0].value += 1;
+        CHECK(!ProtocolCodec::mismatch(mine, ProtocolCodec::hello(board, changed, Edition::GermanRetail, "x")).empty());
+        HelloMessage bad = mine;
+        bad.name = std::string("\xC0\xAF"); // an overlong '/'
+        const std::vector<uint8_t> frame = ProtocolCodec::encode(bad);
+        std::string error;
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(frame.begin() + 4, frame.end()), towns, out, error));
+        bad.name = std::string(kMaxNameBytes + 1, 'a');
+        bool threw = false;
+        try { ProtocolCodec::encode(bad); } catch (const std::length_error&) { threw = true; }
+        CHECK(threw);
+        corpus.push_back(ProtocolCodec::encode(mine));
+    }
+    // Command, Ack, Event, PresentationDone, SnapshotRequest.
+    {
+        Command c;
+        c.session = 9;
+        c.id = 1234567890123ull;
+        c.expectedRevision = kAnyRevision;
+        c.client = 3;
+        c.slot = 2;
+        c.kind = CommandKind::PlayCard;
+        c.a = 5;
+        c.b = -1;
+        Message out;
+        CHECK(roundTrip(CommandMessage{c}, towns, out));
+        const Command& d = std::get<CommandMessage>(out).command;
+        CHECK(d.session == 9 && d.id == c.id && d.expectedRevision == kAnyRevision && d.client == 3 && d.slot == 2
+              && d.kind == CommandKind::PlayCard && d.a == 5 && d.b == -1);
+        corpus.push_back(ProtocolCodec::encode(CommandMessage{c}));
+        AckMessage ack;
+        ack.client = 3;
+        ack.id = 77;
+        ack.result.reason = Rejection::NoHostView;
+        ack.result.revision = 41;
+        CHECK(roundTrip(ack, towns, out));
+        const AckMessage& a = std::get<AckMessage>(out);
+        CHECK(a.id == 77 && !a.result.accepted && a.result.reason == Rejection::NoHostView && a.result.revision == 41);
+        corpus.push_back(ProtocolCodec::encode(ack));
+        ack.result.accepted = true; // accepted with a reason: inconsistent
+        CHECK(!roundTrip(ack, towns, out));
+        for (const LogEntry& e : {LogEntry{LogEntry::Type::Command, c, ClockStep{}, RuleKind::MapCanvas, 0, 12},
+                                  LogEntry{LogEntry::Type::Clock, Command{},
+                                           ClockStep{ClockKind::ComputerCall, CommandKind::CloseStatement, 1, 2},
+                                           RuleKind::MapCanvas, 0, 13},
+                                  LogEntry{LogEntry::Type::Rule, Command{}, ClockStep{}, RuleKind::Colorcycle, 1, 14}}) {
+            EventMessage ev{e, -1};
+            CHECK(roundTrip(ev, towns, out));
+            const EventMessage& x = std::get<EventMessage>(out);
+            CHECK(x.entry.type == e.type && x.entry.revision == e.revision && x.result == -1);
+            CHECK(x.entry.command.kind == e.command.kind && x.entry.step.kind == e.step.kind
+                  && x.entry.step.call == e.step.call && x.entry.step.a == e.step.a && x.entry.rule == e.rule
+                  && x.entry.value == e.value);
+            corpus.push_back(ProtocolCodec::encode(ev));
+        }
+        CHECK(roundTrip(PresentationDoneMessage{PresentationDone{99, 4}}, towns, out));
+        CHECK(std::get<PresentationDoneMessage>(out).done.pending == 99 && std::get<PresentationDoneMessage>(out).done.client == 4);
+        corpus.push_back(ProtocolCodec::encode(PresentationDoneMessage{PresentationDone{99, 4}}));
+        CHECK(roundTrip(SnapshotRequestMessage{55}, towns, out) && std::get<SnapshotRequestMessage>(out).lastRevision == 55);
+        corpus.push_back(ProtocolCodec::encode(SnapshotRequestMessage{55}));
+    }
+    // PublicState of every viewer during a game, and the filtered notices.
+    {
+        std::minstd_rand r(5);
+        size_t largest = 0;
+        int states = 0, notices = 0;
+        std::vector<Notice> produced; // the messages since the last check
+        for (int i = 0; i < 600 && g.phase() != Game::Phase::GameOver; ++i) {
+            if (g.computerControls() || g.computerTurnRunning()) {
+                if (!g.computerAdvance() && !g.computerTurnRunning()) g.runComputerTurn();
+            } else if (g.phase() == Game::Phase::Roll) g.roll();
+            else if (g.phase() == Game::Phase::Move) g.step(r() % 4 ? Direction::Right : Direction::Left);
+            else if (g.yellowCardPending()) g.discardForCard(int(r() % 8));
+            else if (g.obstacleQuestion().card >= 0) g.answerObstacle(r() % 2);
+            else if (g.phase() == Game::Phase::Arrived) { if (r() % 2) g.buyProperty(int(r() % 4)); g.endTurn(); }
+            for (Notice& n : g.takeNotices()) produced.push_back(std::move(n));
+            if (i % 11) continue;
+            if (produced.size() > kMaxNotices) produced.resize(kMaxNotices);
+            for (int viewer = -1; viewer < 3; ++viewer) {
+                PublicSnapshotMessage m;
+                m.revision = uint64_t(i);
+                m.state.emplace(g, viewer);
+                const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
+                largest = std::max(largest, frame.size());
+                Message out;
+                CHECK(roundTrip(m, towns, out));
+                const PublicSnapshotMessage& back = std::get<PublicSnapshotMessage>(out);
+                CHECK(back.revision == uint64_t(i) && text(*back.state) == text(*m.state));
+                ++states;
+                if (corpus.size() < 40) corpus.push_back(frame);
+                NoticesMessage nm{noticesFor(produced, viewer, g.currentPlayer())};
+                CHECK(roundTrip(nm, towns, out));
+                const std::vector<Notice>& got = std::get<NoticesMessage>(out).notices;
+                CHECK(got.size() == nm.notices.size());
+                for (size_t k = 0; k < got.size() && k < nm.notices.size(); ++k) {
+                    const Notice &x = got[k], &y = nm.notices[k];
+                    CHECK(x.text == y.text && x.args.size() == y.args.size() && x.buttons == y.buttons
+                          && x.cardPicture == y.cardPicture && x.focusX == y.focusX && x.variant == y.variant
+                          && x.picture == y.picture && x.seq == y.seq && x.candidate == y.candidate);
+                    for (size_t j = 0; j < x.args.size() && j < y.args.size(); ++j)
+                        CHECK(x.args[j].kind == y.args[j].kind && x.args[j].player == y.args[j].player
+                              && x.args[j].money == y.args[j].money && x.args[j].text == y.args[j].text);
+                    ++notices;
+                }
+                if (!nm.notices.empty() && corpus.size() < 60) corpus.push_back(ProtocolCodec::encode(nm));
+            }
+            produced.clear();
+        }
+        std::printf("states %d, notices %d, largest frame %zu bytes\n", states, notices, largest);
+        CHECK(states > 50 && notices > 20 && largest < kMaxFrameBytes);
+    }
+    // Frame lengths: 0 and above the limit end the stream.
+    {
+        for (uint32_t length : {0u, kMaxFrameBytes + 1}) {
+            FrameReader reader;
+            const uint8_t bytes[4] = {uint8_t(length), uint8_t(length >> 8), uint8_t(length >> 16), uint8_t(length >> 24)};
+            reader.push(bytes, 4);
+            bool ok = true;
+            CHECK(!reader.next(ok) && !ok && reader.failed());
+        }
+        Message out;
+        std::string error;
+        CHECK(!ProtocolCodec::decode({}, towns, out, error));
+        CHECK(!ProtocolCodec::decode({uint8_t(99)}, towns, out, error)); // unknown type
+        std::vector<uint8_t> extra = corpus[1];
+        extra.push_back(0);
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(extra.begin() + 4, extra.end()), towns, out, error));
+    }
+    // Fuzz: mutated, cut and extended frames and random bodies are refused or decode to
+    // valid values (the fields' bounds), and never crash.
+    {
+        std::mt19937 r(12345);
+        int accepted = 0, refused = 0;
+        for (int round = 0; round < 40000; ++round) {
+            std::vector<uint8_t> body;
+            if (round % 10 == 0) {
+                body.resize(r() % 200 + 1);
+                for (uint8_t& b : body) b = uint8_t(r());
+            } else {
+                const std::vector<uint8_t>& f = corpus[r() % corpus.size()];
+                body.assign(f.begin() + 4, f.end());
+                const int flips = int(r() % 4) + 1;
+                for (int k = 0; k < flips; ++k) body[r() % body.size()] ^= uint8_t(1u << (r() % 8));
+                if (r() % 5 == 0) body.resize(r() % body.size() + 1);
+                if (r() % 7 == 0) body.push_back(uint8_t(r()));
+            }
+            Message out;
+            std::string error;
+            if (ProtocolCodec::decode(body, towns, out, error)) {
+                ++accepted;
+                if (const auto* s = std::get_if<PublicSnapshotMessage>(&out)) {
+                    CHECK(s->state && s->state->currentPlayer() >= -1 && s->state->currentPlayer() < kPlayerSlots);
+                    for (int p = 0; p < kPlayerSlots; ++p) CHECK(s->state->handCount(p) >= 0 && s->state->handCount(p) <= 8);
+                }
+                if (const auto* h = std::get_if<HelloMessage>(&out)) CHECK(validUtf8(h->name) && h->name.size() <= kMaxNameBytes);
+                if (const auto* c = std::get_if<CommandMessage>(&out))
+                    CHECK(int(c->command.kind) < kCommandKinds && c->command.slot >= -1 && c->command.slot < kPlayerSlots);
+            } else {
+                ++refused;
+                CHECK(!error.empty());
+            }
+        }
+        std::printf("fuzz: %d decoded, %d refused\n", accepted, refused);
+        CHECK(refused > accepted);
+        // A stream of random bytes through the frame reader.
+        FrameReader reader;
+        for (int k = 0; k < 2000 && !reader.failed(); ++k) {
+            const uint8_t b = uint8_t(r());
+            reader.push(&b, 1);
+            bool ok = true;
+            while (auto body = reader.next(ok)) {
+                Message out;
+                std::string error;
+                ProtocolCodec::decode(*body, towns, out, error);
+            }
+        }
+    }
+
+    if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}

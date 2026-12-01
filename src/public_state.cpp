@@ -32,6 +32,13 @@ PublicState::PublicState(const Game& g, int viewer)
     obstacles_.restore(slots);
 }
 
+PublicState::PublicState(const std::vector<Town>& towns)
+    : players_(size_t(kPlayerSlots)), economy_(towns, kPlayerSlots), towns_(&towns) {
+    hidden_.fill(Deck::kTaken);
+    ownHand_.fill(Deck::kTaken);
+    ownTypes_.fill(-1);
+}
+
 std::string PublicState::playerName(int player) const {
     if (player >= 0 && player < kPlayerSlots && !names_[size_t(player)].empty()) return names_[size_t(player)];
     return "Spieler " + std::to_string(player + 1); // as Game::playerName

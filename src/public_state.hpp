@@ -19,8 +19,11 @@
 namespace dtvr {
 
 class PublicState : public TableState {
+    friend class ProtocolCodec; // src/protocol_state.cpp encodes it for the wire
 public:
     PublicState(const Game& game, int viewer);
+    // An empty state on the installation's towns, filled by the protocol decoder.
+    explicit PublicState(const std::vector<Town>& towns);
 
     int viewer() const { return viewer_; }
 
@@ -59,30 +62,30 @@ public:
     bool eastOpen() const { return eastOpen_; }
 
 private:
-    int viewer_;
-    GamePhase phase_;
-    int current_;
+    int viewer_ = -1;
+    GamePhase phase_ = GamePhase::Roll;
+    int current_ = 0;
     Calendar calendar_;
     std::vector<PlayerSlot> players_;
     std::array<std::string, kPlayerSlots> names_;
-    int origin_, destination_, remaining_;
-    int allowance_, stepsTaken_;
-    bool moveComplete_;
+    int origin_ = -1, destination_ = -1, remaining_ = 0;
+    int allowance_ = 0, stepsTaken_ = 0;
+    bool moveComplete_ = false;
     std::vector<uint16_t> distances_;
-    uint16_t routeMask_;
+    uint16_t routeMask_ = 0;
     DragoState drago_;
     Economy economy_;
     std::vector<int> ranking_;
     const std::vector<Town>* towns_;
-    int propertyMode_;
-    bool yellowPending_, nailsInWater_, eastOpen_;
+    int propertyMode_ = 0xFF;
+    bool yellowPending_ = false, nailsInWater_ = false, eastOpen_ = false;
     std::array<int, kPlayerSlots> handCounts_{};
     Hand ownHand_{};
     Hand hidden_{};
     std::array<int, 8> ownTypes_{};
     std::vector<CardOffer> shopOffers_;
     Game::ObstacleQuestion question_;
-    EventKind offer_;
+    EventKind offer_ = EventKind::None;
     ObstacleTable obstacles_;
 };
 
