@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The input of this machine to the authority (no SDL; docs/architecture.md "Multiplayer",
+// stage A2): the game window and the terminal mode send their players' commands here.
+// In local play every human slot and every computer belongs to kHostClient.
+#pragma once
+
+#include "authority.hpp"
+
+namespace dtvr {
+
+class LocalInput {
+public:
+    explicit LocalInput(Authority& authority) : authority_(authority) {}
+
+    // A command of this machine for the acting slot (DS:94E2) at the current revision.
+    CommandResult submit(CommandKind kind, int a = 0, int b = -1);
+    // The window's call with its old result. While a human acts (and for the takeover and
+    // the demo end) it is a command: true when it was accepted and the Game method returned
+    // true. While the computer drives the acting slot the same call comes from a computer's
+    // replay in an original window (the card press seg3:4161, the town plan seg1:49D4, the
+    // shop seg3:4266, the forced sale seg1:50D1, the offer's and STAT's timeout seg6:0FB4):
+    // a clock step of the host (Authority::clock, ClockKind::ComputerCall).
+    bool act(CommandKind kind, int a = 0, int b = -1);
+
+    Authority& authority() { return authority_; }
+
+private:
+    Authority& authority_;
+    uint64_t nextId_ = 1;
+};
+
+} // namespace dtvr

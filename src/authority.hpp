@@ -3,11 +3,13 @@
 //
 // It wraps the Game the presentation owns, keeps which controller owns each player slot
 // and checks every Command before it calls the Game method the window calls today:
-// session, duplicate id, expected revision, sender = owner of the slot that acts, a human
-// slot not driven by the computer, the phase and the arguments. An accepted command
-// increases the revision by one. The rules are unchanged: an accepted command makes the
-// same call as the window, and every rejection happens where that call would have done
-// nothing (tests/authority_test.cpp compares both paths with the save codec).
+// session, duplicate id, expected revision, sender = owner of the slot that acts (the
+// host's client alone for Mitspieler, the takeover and the demo end: user decision
+// 2026-12-01), a human slot not driven by the computer, the phase and the arguments. An
+// accepted command increases the revision by one. The rules are unchanged: an accepted
+// command makes the same call as the window, and every rejection happens where that call
+// would have done nothing (tests/authority_test.cpp compares both paths with the save
+// codec and the viewer log Game::messages).
 #pragma once
 
 #include "command.hpp"
@@ -15,6 +17,8 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
+#include <functional>
 #include <map>
 #include <utility>
 
@@ -29,7 +33,10 @@ struct SlotControl {
 enum class Rejection : uint8_t {
     None,
     WrongSession,  // Command::session is not this game's
-    Duplicate,     // the (client, id) pair was processed before; `original` holds its outcome
+    Duplicate,     // the (client, id) pair was processed before (the first answer is returned)
+    OldId,         // the id is not above the client's last one and no longer remembered
+    HostOnly,      // only the host's client may send it (Mitspieler, takeover, demo end)
+    NoHostView,    // a remote CancelRoll / PressReturn, but the host has no view to judge it
     StaleRevision, // Command::expectedRevision is not the current revision
     BadSlot,       // Command::slot is not a player slot
     NotYourTurn,   // the slot is not the one that acts now
@@ -52,6 +59,33 @@ struct CommandResult {
     bool duplicate = false; // repeated id: the fields above are the first answer's
 };
 
+// A host event of the clock (stage A3a).
+struct ClockEvent {
+    uint64_t id = 0;       // counts the clock events of this authority
+    uint64_t revision = 0; // the revision after it (raised only when it changed the game)
+    int result = 0;        // the Game call's result: 0 / 1, timeLimitSecond's sound or -1
+    bool changed = true;   // false: the step found nothing to do (Authority::clock)
+};
+
+// The session's rule inputs that are not commands (stage A3a): the original canvas width
+// whose map view Tschüss / Flugzeug avoid (seg2:46C8, Game::setMapCanvas), [Setup] TimeOut
+// (DS:B5D6), the recomp extension ComputerExtraCards, random events and [Setup]
+// Colorcycle (DS:B5DC). Locally they follow the settings as in rally.exe (TimeOut is
+// read live, Colorcycle at OPTION's close); each change is a host event with a revision.
+// A network game will fix them at its start (lobby, stage B); they are saved from A4 on.
+struct SessionRules {
+    int mapCanvas = 1024;
+    bool timeLimit = false;
+    bool computerExtraCards = false;
+    bool randomEvents = true;
+    bool colorcycle = true;
+    bool operator==(const SessionRules& o) const {
+        return mapCanvas == o.mapCanvas && timeLimit == o.timeLimit && computerExtraCards == o.computerExtraCards
+               && randomEvents == o.randomEvents && colorcycle == o.colorcycle;
+    }
+    bool operator!=(const SessionRules& o) const { return !(*this == o); }
+};
+
 class Authority {
 public:
     // Controllers start from the game's slots: humans local, computers on this machine.
@@ -60,35 +94,73 @@ public:
     uint32_t session() const { return session_; }
     uint64_t revision() const { return revision_; }
     const Game& game() const { return game_; }
-    // Stage A1: the clock steps (finishSpin, risikoTick, computerAdvance, ...) still call
-    // the game directly through this; they do not count as revisions yet (stage A3).
-    Game& clockGame() { return game_; }
+    // The host's clock (authority_clock.cpp): one clock step on the Game, a host event that
+    // raises the revision when it changed the game (a waiting computerAdvance per frame does
+    // not). The same call, in the same order, as the window made before.
+    ClockEvent clock(const ClockStep& step);
+    ClockEvent clock(ClockKind kind) { return clock(ClockStep{kind, CommandKind::Roll, 0, -1}); }
+    uint64_t clockEvents() const { return clockEvents_; }
+
+    // Session rules (authority_clock.cpp). Each setter makes the Game setter's call; a
+    // changed record raises the revision. setColorcycle always does (seg5:186A runs again).
+    const SessionRules& rules() const { return rules_; }
+    bool setMapCanvas(int width);
+    void setTimeLimit(bool on);
+    void setComputerExtraCards(bool on);
+    void setRandomEvents(bool on);
+    void setColorcycle(bool on);
+    // The record from the game (after a new game or a load, which carry their own values).
+    void readRules();
 
     const SlotControl& control(int slot) const { return controls_[size_t(slot & 7)]; }
     // A human slot handed to a remote client (> kHostClient) or back to this machine.
     bool assignRemote(int slot, int client);
     bool assignLocal(int slot);
-    // Rebuilds the table from the game (after a new game or a load); the revision stays.
+    // Rebuilds the table and the rules record from the game (after a new game or a load);
+    // the revision stays.
     void resetControls();
 
     CommandResult submit(const Command& command);
+
+    // The host's own presentation (stage A3b). CancelRoll.a (the reels drawn: the lever's
+    // callback seg2:7671 had set them turning, one draw of the generator) and
+    // PressReturn.a (the vehicle on the cell grid, seg2:2C0F) are views of the slot window
+    // and the drawn vehicle. A remote sender's values are replaced by the host's; without
+    // a view such a command is refused (NoHostView). Local commands keep their values.
+    void setHostView(std::function<bool()> reelsDrawn, std::function<bool()> aligned) {
+        reelsDrawn_ = std::move(reelsDrawn);
+        aligned_ = std::move(aligned);
+    }
 
     // The slot whose owner may send `kind` now: DS:94E2 (Game::escapePlayer, the current
     // player or STAT's player).
     static int actingSlot(const Game& game);
     // The phase and argument checks alone (None when the command may be applied).
     static Rejection legality(const Game& game, const Command& command);
+    // The Game call of a command, without any check: the window's call. Used by submit and
+    // by the clock's ComputerCall (a window's call for a computer, LocalInput).
+    static bool invoke(Game& game, const Command& command);
+
+    // Ids per client increase; the answers of the last kRememberedIds are kept for repeats.
+    static constexpr size_t kRememberedIds = 64;
 
 private:
+    struct ClientLog {
+        uint64_t highest = 0;
+        std::deque<std::pair<uint64_t, CommandResult>> recent;
+    };
     Rejection senderCheck(const Command& command) const;
-    bool apply(const Command& command);
     void afterAccepted(const Command& command);
+    void remember(ClientLog& log, uint64_t id, const CommandResult& result);
 
     Game& game_;
     uint32_t session_;
     uint64_t revision_ = 0;
+    uint64_t clockEvents_ = 0;
+    SessionRules rules_;
+    std::function<bool()> reelsDrawn_, aligned_;
     std::array<SlotControl, kPlayerSlots> controls_{};
-    std::map<std::pair<int, uint64_t>, CommandResult> processed_;
+    std::map<int, ClientLog> clients_;
 };
 
 } // namespace dtvr

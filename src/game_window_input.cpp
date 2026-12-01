@@ -116,7 +116,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         bool closed = false;
         const SDL_Keycode key = screen_.mouseControl().handle(event, closed);
         if (key == SDLK_RETURN) mainWindowReturn(); // seg4:11B3 posts it to the main window
-        else if (key != SDLK_UNKNOWN && play_.handleKey(key, 0)) report();
+        else if (key != SDLK_UNKNOWN && mainWindowCommand(key)) report();
         if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN
             || event.type == SDL_MOUSEBUTTONUP || closed)
             return;
@@ -249,7 +249,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             Game& g = play_.game();
             bool reelsDrawn = false;
             if (g.rollCancellable() && !g.isComputer(g.currentPlayer()) && screen_.slotCancel(now, reelsDrawn)
-                && g.cancelRoll(reelsDrawn))
+                && play_.input().act(CommandKind::CancelRoll, reelsDrawn))
                 report(); // the turn menu opens again (seg2:068F)
         }
         if (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN) return;
@@ -269,7 +269,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             screen_.applySettings(s);
             std::string error;
             if (play_.newGame(pendingStatus_, pendingNames_, error, s.rounds)) {
-                play_.game().setComputerExtraCards(screen_.settings().computerExtraCards);
+                play_.host().setComputerExtraCards(screen_.settings().computerExtraCards);
                 startGame(true);
             } else { std::cerr << "Neues Spiel: " << error << "\n"; openTitle(); }
         }
@@ -371,7 +371,7 @@ bool GameWindow::computerTurnFilter(const SDL_Event& event) {
     switch (g.computerEscapeAction()) {
     case Game::EscapeAction::DemoEnd: // seg1:021D -> seg2:5CAD
         sound_.play(0, 16);           // seg2:5CC7: seg1:2C9B(0, 0x10, 0), Elefant
-        g.requestDemoEnd();
+        play_.input().act(CommandKind::RequestDemoEnd);
         // Recomp: the title follows at once; rally.exe ends the game at the next player
         // change (seg2:0869 -> WM_COMMAND 0x424) with the shortened waits of DS:16.
         screen_.messages().clear();
@@ -380,7 +380,7 @@ bool GameWindow::computerTurnFilter(const SDL_Event& event) {
         return true;
     case Game::EscapeAction::TakeOver:
         sound_.play(0, 16); // seg1:0259: seg1:2C9B(0, 0x10, 0), Elefant, before the status
-        if (g.takeOverComputer()) {
+        if (play_.input().act(CommandKind::TakeOverComputer)) {
             heldArrow_ = SDLK_UNKNOWN; // seg1:0272: DS:A77A = 0
             report();
         }
@@ -425,7 +425,7 @@ void GameWindow::handleQuestion(const SDL_Event& event) {
             recompMenu_.menu().resume(menuSettings());
             recompReturn_ = false;
         }
-    } else if (play_.game().answerObstacle(answer == 6)) {
+    } else if (play_.input().act(CommandKind::AnswerObstacle, answer == 6)) {
         report();
     }
 }
@@ -487,7 +487,7 @@ void GameWindow::mainWindowReturn() {
     // seg1:00D2 drops WM_KEYDOWN while seg2:5C02 holds (a computer, or a Steuerlos driver
     // between seg2:0A2F and the Return): the user's Return never reaches seg2:0BC3 then.
     if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) return;
-    const bool arrived = g.pressReturn(!moving_);
+    const bool arrived = play_.input().act(CommandKind::PressReturn, !moving_);
     if (!arrived && screen_.viewStopped()) { // stopped on the (aligned) view point cell
         const SDL_Point c = screen_.viewStopCell();
         screen_.sight().open(c.x, c.y);
@@ -548,8 +548,25 @@ void GameWindow::handleKey(const SDL_Event& event) {
     if (key == SDLK_ESCAPE && !risiko && !screen_.title() && !event.key.repeat)
         recompMenu_.menu().open(menuSettings(), true);
     else if ((key == SDLK_ESCAPE || key == SDLK_BACKSPACE) && !risiko) openMenu("RIGHTBTN");
-    else if (mainWindowKey(key) && play_.handleKey(key == SDLK_ESCAPE ? SDLK_BACKSPACE : key, event.key.keysym.mod))
+    else if (mainWindowKey(key) && mainWindowCommand(key == SDLK_ESCAPE ? SDLK_BACKSPACE : key))
         report();
+}
+
+// The game commands of the main window's keys that reach no window (stage A2: formerly
+// through PlayView::handleKey, whose terminal keys W, digits, I, N, B, T no longer reach
+// the window): an arrow drives (seg4:01EA ff. -> seg2:1E5B), Space and Backspace are
+// Risiko's CHANCE and STOP when its window does not hold the focus. Return never gets here
+// (mainWindowReturn). True when the key was a game key (the log is printed then).
+bool GameWindow::mainWindowCommand(SDL_Keycode key) {
+    switch (key) {
+    case SDLK_UP: play_.input().act(CommandKind::Step, int(Direction::Up)); return true;
+    case SDLK_RIGHT: play_.input().act(CommandKind::Step, int(Direction::Right)); return true;
+    case SDLK_DOWN: play_.input().act(CommandKind::Step, int(Direction::Down)); return true;
+    case SDLK_LEFT: play_.input().act(CommandKind::Step, int(Direction::Left)); return true;
+    case SDLK_SPACE: play_.input().act(CommandKind::RisikoPress); return true;
+    case SDLK_BACKSPACE: play_.input().act(CommandKind::RisikoStop); return true;
+    default: return false;
+    }
 }
 
 } // namespace dtvr

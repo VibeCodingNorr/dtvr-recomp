@@ -608,7 +608,7 @@ int main() {
         std::vector<uint32_t> at;
         for (uint32_t now = 0; now <= 1400 && g->phase() == Game::Phase::Risiko; now += 5) {
             if (now == 600) CHECK(g->risiko().light == 2 && g->risikoPress()); // lit since 570
-            if (ticker.update(*g, now)) at.push_back(now);
+            if (ticker.update(*g, now, [&] { return g->risikoTick(); })) at.push_back(now);
         }
         CHECK(at.size() == 5 && g->risiko().level == 3);
         if (at.size() == 5) {

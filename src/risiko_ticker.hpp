@@ -16,14 +16,16 @@ namespace dtvr {
 class RisikoTicker {
 public:
     void reset() { next_ = 0; armed_ = false; }
-    // Runs the tick once its wait has passed; true when it did.
-    bool update(Game& g, uint32_t now) {
+    // Runs the tick once its wait has passed; true when it did. `tick` makes the call
+    // (Game::risikoTick, through the host's clock in the views).
+    template <class Tick>
+    bool update(const Game& g, uint32_t now, Tick&& tick) {
         if (!armed_) {
             next_ = now + uint32_t(g.risikoTickMs());
             armed_ = true;
         }
         if (int32_t(now - next_) < 0) return false;
-        const bool ticked = g.risikoTick();
+        const bool ticked = tick();
         next_ = now + uint32_t(g.risikoTickMs());
         return ticked;
     }

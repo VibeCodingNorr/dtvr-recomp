@@ -43,6 +43,11 @@ const char* commandKindName(CommandKind kind);
 
 // The machine that runs the authority; its own players' commands carry this client.
 constexpr int kHostClient = 0;
+// Command::expectedRevision for Step, RisikoPress and RisikoStop only (stage A3b): an
+// arrow held on a remote machine sends steps faster than the answers return, and a
+// Risiko press counts when it arrives at the host (user decision 2026-12-01), whatever
+// clock events came in between. The authority checks their phase and arguments anyway.
+constexpr uint64_t kAnyRevision = UINT64_MAX;
 
 struct Command {
     uint32_t session = 0;          // the game session the sender believes it is in
@@ -52,6 +57,46 @@ struct Command {
     int slot = -1;                 // the player slot it acts for (0..7)
     CommandKind kind = CommandKind::Roll;
     int a = 0, b = -1;             // arguments, see CommandKind
+};
+
+// The host's clock steps (stage A3a): the Game calls no player sends, which the window
+// makes when its presentation has reached their point. Each is a host event with a
+// revision (Authority::clock); the window no longer calls them on the Game itself.
+enum class ClockKind : uint8_t {
+    FinishSpin,          // Game::finishSpin: the slot window has closed (seg2:6426 -> 66B9)
+    SettleLastField,     // Game::settleLastField: the drawn vehicle stopped on its last field
+    FlightReturn,        // Game::pressReturn(true): the Return Flugzeug posts (seg3:3361)
+    AutoEndTurn,         // Game::endTurn: the stop's windows have closed (seg2:1618)
+    TimeLimitSecond,     // Game::timeLimitSecond: one second of the TimeOut timer (seg2:3B0E)
+    RisikoTick,          // Game::risikoTick: the Risiko loop's wait has passed (seg7:68C5)
+    ComputerAdvance,     // Game::computerAdvance: one stage of a computer turn
+    RunComputerTurn,     // Game::runComputerTurn: a whole computer turn (terminal mode)
+    PressComputerCard,   // the computer's card press seg3:4161
+    DropComputerCard,
+    PressComputerTown,   // the computer's town plan seg1:49D4
+    SkipComputerTown,
+    CloseComputerTown,
+    PressComputerShop,   // the computer's card shop plan seg3:4266
+    SkipComputerShop,
+    CloseComputerShop,
+    PressComputerSale,   // the computer's forced sale seg1:50D1
+    SkipComputerSale,
+    CloseComputerSale,
+    BalanceAnnounce,     // the year balance's show (seg8:8E38 / 913D / 9605, its end)
+    BalanceSpeak,
+    BalanceClose,
+    BalanceFinish,
+    ComputerCall,        // a player's Game call made for a computer by a window (`call`)
+};
+constexpr int kClockKinds = int(ClockKind::ComputerCall) + 1;
+const char* clockKindName(ClockKind kind);
+
+struct ClockStep {
+    ClockKind kind = ClockKind::FinishSpin;
+    // ComputerCall: the window's call (an offer's or STAT's timeout seg6:0FB4, the shop's
+    // close, a computer's town dialog row): its kind and arguments as in Command.
+    CommandKind call = CommandKind::Roll;
+    int a = 0, b = -1;
 };
 
 } // namespace dtvr

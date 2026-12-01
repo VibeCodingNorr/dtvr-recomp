@@ -337,6 +337,14 @@ void Game::closeComputerSale() {
     messages_.clear();
 }
 
+bool Game::computerAdvanceIdle() const {
+    // The returns of computerAdvance below that come before any write (messages_ aside).
+    if (spinPending() || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending || aiSale_.pending || flightReturn_)
+        return true;
+    if (offer_ != EventKind::None && investmentWindow_) return true;
+    return !aiTurn_ && (phase_ != Phase::Roll || !computerControls());
+}
+
 bool Game::computerAdvance() {
     const ActingScope acting(aiActing_);
     if (spinPending()) return false; // the window finishes the spin (finishSpin)

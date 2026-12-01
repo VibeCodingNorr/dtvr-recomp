@@ -164,6 +164,9 @@ public:
     bool spinPending() const { return pendingAllowance_ >= 0; }
     bool finishSpin();
     bool step(Direction d);      // one field; reversing undoes the last step
+    // step(d) would return false and change nothing (no road that way, the allowance used
+    // up, the wrong key in front of a barrier, no move): the authority refuses it then.
+    bool stepRefusedQuietly(Direction d) const;
     // After the arrival: the field's follow-up (below), the forced sale check seg1:4E39 and
     // nextPlayer seg2:06FC (seg2:1618). False while a follow-up step has just produced
     // something the window shows first (a message, the announcement, Dr. Drago's hand-over):
@@ -215,6 +218,7 @@ public:
     // seg2:3ABD gives (n + 2) * 5 seconds; seg2:3B0E then fines the driver every
     // second (500 for 10 s, 750 for 10 s, then 1000) until the turn ends.
     void setTimeLimit(bool on) { timeLimitOn_ = on; }
+    bool timeLimit() const { return timeLimitOn_; }
     // One second of the timer (seg2:3B0E); the presentation calls it every 1000 ms
     // while the game window is active (DS:94E6). Returns the sound for channel 6 to
     // play at once (0x22 time up, 0x15 a fine), -1 none.
@@ -343,6 +347,10 @@ public:
     // step per call, then the stop's actions and the end of the turn. The same draws
     // in the same order as runComputerTurn, which runs these stages at once.
     bool computerAdvance();
+    // computerAdvance would return at once without a change (it waits for a window, or no
+    // computer turn is due); only the viewer log is cleared then. The host's clock raises
+    // no revision for such a call (stage A3b).
+    bool computerAdvanceIdle() const;
     bool computerTurnRunning() const { return aiTurn_ || aiCard_.slot >= 0 || aiTown_.pending || aiShop_.pending || aiSale_.pending; }
     // seg3:4161: a computer plays its card through the card window (round
     // computer-card-window). State 9 (seg5:6F6A) and the discard of a full hand
@@ -535,6 +543,7 @@ public:
     // Random events on/off (default on). Used for scenario tests and as a game
     // variant; the original always runs them.
     void setRandomEvents(bool on) { randomEvents_ = on; }
+    bool randomEvents() const { return randomEvents_; }
 
     Phase phase() const { return phase_; }
     int currentPlayer() const { return current_; }
@@ -615,6 +624,9 @@ public:
     const Calendar& calendar() const { return calendar_; }
     // Messages produced by the last command (German, for the viewer log).
     const std::vector<std::string>& messages() const { return messages_; }
+    // Most commands clear this log first, also when they are refused (Authority keeps that
+    // for the commands it refuses before calling them).
+    void clearMessages() { messages_.clear(); }
     std::string townName(int field) const;
 
 private:

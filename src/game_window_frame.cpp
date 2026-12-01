@@ -46,9 +46,10 @@ void GameWindow::updateFrame(int frame) {
                                              townReplay_.active() || shopReplay_.active() || saleReplay_.active()),
                            SDL_GetTicks()); // the replay waits stand still
     replayClock_.update(SDL_GetTicks());
+    play_.hostClock().advanceTo(SDL_GetTicks()); // the host's time (a network game's answer timeouts)
     // seg2:6426 returns when the slot window has closed: then the move starts (66B9).
     if (play_.game().spinPending() && screen_.slotDone(play_.game().spinSerial(), screen_.presentationNow())
-        && play_.game().finishSpin())
+        && play_.hostClock().propose(ClockKind::FinishSpin).event.result)
         report();
     screen_.setNoticeLimit(noticeLimit(stopSequences())); // turnPlayer / shownPlayer
     screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
@@ -58,13 +59,13 @@ void GameWindow::updateFrame(int frame) {
     // held right then is taken (seg2:3620) and the vehicle passes the field (Plopp01 and the
     // horn check, seg2:1F75 / 1F81); otherwise it stops there with Carb01 (seg2:207C).
     if (play_.game().lastFieldPending() && !moving_) {
-        if (heldArrow_ == SDLK_UNKNOWN || !play_.handleKey(heldArrow_, 0)) play_.game().settleLastField();
+        if (heldArrow_ == SDLK_UNKNOWN || !mainWindowCommand(heldArrow_)) play_.hostClock().propose(ClockKind::SettleLastField);
         else report();
         moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
     }
     // seg3:3361: the Return Flugzeug posted is the first message after its handler, i.e.
     // after the balloon (seg3:3272) and the setting down in the town (seg3:3302).
-    if (!screen_.carrying() && play_.game().flightReturnPending() && play_.game().pressReturn(true)) report();
+    if (!screen_.carrying() && play_.game().flightReturnPending() && play_.hostClock().propose(ClockKind::FlightReturn).event.result) report();
     // The original handles a field when the vehicle has reached it (the arrival
     // runs after the drive), so its message waits for the drawn car like its sounds.
     // seg7:69B9: once the loop has noticed a flag at the end of its wait it repaints with
@@ -304,13 +305,13 @@ void GameWindow::updateFrame(int frame) {
         balanceSeen_ = play_.game().balanceSerial();
         BalanceView::Commands commands; // the show's draws go through the game (round 144)
         commands.announce = [this](size_t i) {
-            Game& g = play_.game();
-            g.balanceAnnounce();
+            play_.hostClock().propose(ClockKind::BalanceAnnounce);
+            const Game& g = play_.game();
             return i < g.balanceEntries().size() ? g.balanceEntries()[i].variant : -1;
         };
-        commands.spoken = [this](size_t) { play_.game().balanceSpeak(); }; // seg8:913D
+        commands.spoken = [this](size_t) { play_.hostClock().propose(ClockKind::BalanceSpeak); }; // seg8:913D
         commands.close = [this] {
-            play_.game().balanceClose();
+            play_.hostClock().propose(ClockKind::BalanceClose);
             return play_.game().balanceClosing();
         };
         music_.interrupt("a1"); // seg2:0788: A1 (DS:1A23) before seg8:88C6, no volume change
@@ -333,7 +334,7 @@ void GameWindow::updateFrame(int frame) {
     if (balanceShown_ && !screen_.balance().active()) {
         balanceShown_ = false;
         music_.nextBackground(); // seg2:07D4 seg1:275E after seg8:88C6 / 8BC6 / 8B41
-        if (play_.game().balanceFinish()) report();
+        if (play_.hostClock().propose(ClockKind::BalanceFinish).event.result) report();
     }
     // After the Master-Rallye: the victory (seg7:71C4), then the title (WM_COMMAND 0x424).
     screen_.victory().update(SDL_GetTicks());
@@ -381,17 +382,17 @@ void GameWindow::updateFrame(int frame) {
         // announcement and Dr. Drago's placement are shown before the next call.
         if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !g.isComputer(p) && g.phase() == Game::Phase::Arrived
             && !estates.isOpen() && !townDialogDue && !g.hasNotices() && stopSequencesDone(stopSequences())
-            && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && g.endTurn())
+            && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && play_.hostClock().propose(ClockKind::AutoEndTurn).event.result)
             report();
     }
     // [Setup] TimeOut: the 1000 ms timer of seg2:3ABD runs while the window is active.
-    play_.game().setTimeLimit(screen_.settings().value[Settings::TimeOut] != 0);
+    play_.host().setTimeLimit(screen_.settings().value[Settings::TimeOut] != 0); // a session rule (A3a)
     if (play_.game().timeLimitRunning() && !screen_.title() && !recompMenu_.isOpen() // paused in the recomp menu
         && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS || options_.smokeTest)) {
         if (int(SDL_GetTicks() - timeLimitTick_) >= 1000) {
             timeLimitTick_ += 1000;
             if (int(SDL_GetTicks() - timeLimitTick_) >= 1000) timeLimitTick_ = SDL_GetTicks();
-            if (const int fx = play_.game().timeLimitSecond(); fx >= 0) sound_.play(6, fx);
+            if (const int fx = play_.hostClock().propose(ClockKind::TimeLimitSecond).event.result; fx >= 0) sound_.play(6, fx);
         }
     } else {
         timeLimitTick_ = SDL_GetTicks();
@@ -412,7 +413,7 @@ void GameWindow::updateFrame(int frame) {
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
-        && !play_.game().isComputer(play_.game().currentPlayer()) && play_.handleKey(heldArrow_, 0))
+        && !play_.game().isComputer(play_.game().currentPlayer()) && mainWindowCommand(heldArrow_))
         report();
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)

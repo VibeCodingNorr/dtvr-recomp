@@ -32,7 +32,7 @@ void GameWindow::updateComputerCard() {
         if (recompMenu_.isOpen()) return; // recomp: the step waits behind the Escape menu
         if (targetChoice_.take(replayNow()) == kTargetChoiceClose) {
             screen_.selectPlayer().close(); // seg2:5580 (a human's click may have closed it)
-            if (g.pressComputerCard()) report(); // the handler goes on with DS:94BC
+            if (play_.hostClock().propose(ClockKind::PressComputerCard).event.result) report(); // the handler goes on with DS:94BC
         }
         return;
     }
@@ -40,7 +40,7 @@ void GameWindow::updateComputerCard() {
         if (card.slot < 0 || cards_.isOpen() || moving_ || screen_.carrying() || screen_.messages().open() || screen_.title())
             return; // also not while the balloon flies (seg3:28ED runs its loops first)
         if (!cards_.open(g, card.discard ? -1 : 2)) { // nothing to show: play it as before
-            if (g.pressComputerCard()) report();
+            if (play_.hostClock().propose(ClockKind::PressComputerCard).event.result) report();
             return;
         }
         cardWindowState_ = turnState();
@@ -55,11 +55,11 @@ void GameWindow::updateComputerCard() {
         break;
     case kCardPressSpace: {
         if (!cards_.isOpen()) { // a human who took over closed the window: Space finds no card
-            g.dropComputerCard();
+            play_.hostClock().propose(ClockKind::DropComputerCard).event.result;
             break;
         }
         if (!g.isComputer(g.currentPlayer())) { // taken over: the focused card plays as his
-            g.dropComputerCard();
+            play_.hostClock().propose(ClockKind::DropComputerCard).event.result;
             SDL_Event space{};
             space.type = SDL_KEYDOWN;
             space.key.keysym.sym = SDLK_SPACE;
@@ -70,7 +70,7 @@ void GameWindow::updateComputerCard() {
         const CardView::Input input = cards_.key(SDLK_SPACE, 0);
         if (input.sound >= 0) sound_.play(2, input.sound); // Plopp02 (seg1:0FAB)
         if (card.discard) { // seg3:1057's drop ends the discard window; the stop reports it
-            g.pressComputerCard();
+            play_.hostClock().propose(ClockKind::PressComputerCard).event.result;
             cards_.close();
             break;
         }
@@ -86,7 +86,7 @@ void GameWindow::updateComputerCard() {
             targetChoice_.start(targetChoiceSteps(), replayTiming(), replayNow());
             break;
         }
-        if (g.pressComputerCard()) report();
+        if (play_.hostClock().propose(ClockKind::PressComputerCard).event.result) report();
         break;
     }
     default: break;

@@ -478,7 +478,7 @@ static int run(int argc, char** argv) {
     }
     load();
     report();
-    if (playView && rollAtStart) { playView->game().roll(); report(); }
+    if (playView && rollAtStart) { playView->input().act(dtvr::CommandKind::Roll); report(); }
     bool running = true;
     while (running) {
         SDL_Event event;

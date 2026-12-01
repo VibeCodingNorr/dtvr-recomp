@@ -29,7 +29,7 @@ void GameWindow::updateComputerTown() {
     if (townReplayTurn_ != g.turnSerial() || !estates.isOpen() || estates.statistics()) {
         // A human who took over closed the dialog: seg1:49D4's keys find no window (DS:44 = 0).
         townReplay_.clear();
-        g.closeComputerTown();
+        play_.hostClock().propose(ClockKind::CloseComputerTown).event.result;
         return;
     }
     // recomp: the step waits behind the Escape menu; a message (the blocked cards' text
@@ -60,17 +60,18 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
     case Op::RowReturn: { // seg1:5583: the purchase of the selected row, as a human's Enter
         const auto action = estates.handle(keyDownEvent(SDLK_RETURN, SDL_SCANCODE_RETURN), screen_.estateRows());
         if (action.kind != EstatesView::Action::Kind::Row) {
-            g.skipComputerTownAction();
+            play_.hostClock().propose(ClockKind::SkipComputerTown).event.result;
             break;
         }
         const Game::ComputerTown& plan = g.computerTown();
         const bool planned = plan.next < plan.actions.size() && plan.actions[plan.next].value == action.entry;
         if (planned) {
-            estatesRowDone(g.pressComputerTownAction());
+            estatesRowDone(play_.hostClock().propose(ClockKind::PressComputerTown).event.result);
         } else { // the row reached is not the planned one (a human who took over moved it)
-            g.skipComputerTownAction();
-            estatesRowDone(estates.tab() == EstatesTab::Sell ? g.sellProperty(action.entry)
-                                                             : g.buyProperty(action.entry));
+            play_.hostClock().propose(ClockKind::SkipComputerTown).event.result;
+            estatesRowDone(play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
+                                                                                : CommandKind::BuyProperty,
+                                             action.entry));
         }
         break;
     }
@@ -81,18 +82,18 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
         const CardView::Input input = cards_.isOpen() ? cards_.key(SDLK_SPACE, 0) : CardView::Input{};
         if (input.sound >= 0) sound_.play(2, input.sound);
         bool played = false;
-        if (input.id >= 0 && input.id == op.value) played = g.pressComputerTownAction();
-        else g.skipComputerTownAction();
+        if (input.id >= 0 && input.id == op.value) played = play_.hostClock().propose(ClockKind::PressComputerTown).event.result;
+        else play_.hostClock().propose(ClockKind::SkipComputerTown).event.result;
         if (played) report();
         // recomp: a card that did not play leaves DS:3FC6 at 0xFF, where seg1:4ADC would
         // wait for good; the window closes instead and the plan goes on (not traced further).
         else if (cards_.isOpen()) cards_.close();
         break;
     }
-    case Op::CardMissing: g.skipComputerTownAction(); break; // recomp: see TownReplayOp
+    case Op::CardMissing: play_.hostClock().propose(ClockKind::SkipComputerTown).event.result; break; // recomp: see TownReplayOp
     case Op::Close: // seg1:4BC9: DestroyWindow, no sound
         estates.close();
-        g.closeComputerTown();
+        play_.hostClock().propose(ClockKind::CloseComputerTown).event.result;
         break;
     }
 }

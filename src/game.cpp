@@ -279,6 +279,15 @@ void Game::settleLastField() {
     sound(1, 9); // seg2:207C: the stop on the last field, Carb01 and no horn check
 }
 
+bool Game::stepRefusedQuietly(Direction d) const {
+    // The early returns of step() below that come before any write (messages_ aside).
+    if (phase_ != Phase::Move || d < Direction::Up || d > Direction::Left || question_.card >= 0) return true;
+    if (lastFieldPending_) return false; // settled or passed first
+    if (barrierStop_) return int(d) != (barrierStop_ + 1) % 4 + 1;
+    const PlayerSlot& p = players_[size_t(current_)];
+    return board_.fields[size_t(p.field)].next[size_t(d) - 1] == Field::kNone || !counter_.allows(d);
+}
+
 bool Game::step(Direction d) {
     messages_.clear();
     if (phase_ != Phase::Move || d == Direction::None || question_.card >= 0) return false;

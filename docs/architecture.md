@@ -105,16 +105,22 @@ client (the connection; `kHostClient` = 0 is this machine), slot and two argumen
 `Authority` wraps the `Game` the presentation owns and keeps a slot table (open, local
 human, remote human, computer and the owning client; built from the status bytes, a
 Steuerlos driver counted with the status saved in DS:10). `submit` checks in this order:
-session, duplicate `(client, id)` (the first answer is returned again, nothing applies
-twice), expected revision = current revision, slot = the acting slot DS:94E2
-(`Game::escapePlayer`: the current player, during STAT its player), sender = that
-slot's owner, a human slot not driven by the computer (seg1:00D2 drops human input
+session, duplicate `(client, id)` (ids increase per client; the answers of the last 64
+are returned again, nothing applies twice; an older id is refused as `OldId`), expected
+revision = current revision, slot = the acting slot DS:94E2 (`Game::escapePlayer`: the
+current player, during STAT its player), sender = that slot's owner (Mitspieler, the
+takeover and the demo end only from the host's client, `HostOnly`: user decision
+2026-12-01; there is no demo end in a network game, a demo has no human), a human slot not driven by the computer (seg1:00D2 drops human input
 while the status byte is 2, `src/input_filter.hpp`), phase and argument ranges; then it
 calls the same `Game` method as the window. An accepted command raises the revision by
 one. Where a `Game` method refuses without changing anything the command is rejected
-(`RefusedByRules`); `step`, `pressReturn`, `endTurn`, `answerObstacle`, `playCard` and
-`openCardWindow` can change the state while returning false and are accepted with the
-method's result. Every phase rejection lies where the window's call would have changed
+(`RefusedByRules`), also a `step` that changes nothing (`Game::stepRefusedQuietly`: no
+road, the allowance used up, the wrong key at a barrier); `step`, `pressReturn`,
+`endTurn`, `answerObstacle`, `playCard` and `openCardWindow` can otherwise change the
+state while returning false and are accepted with the method's result. Arguments have
+upper bounds (hand slot, entry, town, card type, a target of -1 up to the larger of
+eight slots and the town count). A command refused for its phase clears the viewer log
+`Game::messages` when its method would have done so before its own checks. Every phase rejection lies where the window's call would have changed
 nothing, except two gates the window applies itself: `OpenCardWindow` only in phase
 Roll (ONFIELD, seg4:0930) and `RequestDemoEnd` only when `computerEscapeAction` says
 so. Rules, random order, `kRulesRevision` and `kSaveFormat` are unchanged;
@@ -123,7 +129,8 @@ window's spin, arrival and STAT modes) through the authority and directly and co
 `SaveCodec::encode` after every command and clock step, and checks every kind for a
 valid command, wrong sender, wrong phase, duplicate and stale revision.
 
-Commands (human input) and today's callers that A2 routes through the authority:
+Commands (human input) and their callers at A1 (line numbers of `a3d7f61`), which A2
+routes through the authority:
 
 | Kind | `Game` call | Callers today |
 | --- | --- | --- |
@@ -165,13 +172,126 @@ investment offer. Session operations outside the command set: new game
 game_window_input.cpp:272) and the flow switches (game_window.cpp:132-140), and the
 developer options `triggerEvent` / `startDrago` (game_window.cpp:191-194).
 
-Open for A2 / A3: the game window still calls `Game` directly; `PlayView::handleKey`
-keeps its terminal-mode meanings (W rolls, digits buy in phase Arrived). Who may switch
-another client's slot (Mitspieler), take over a computer or end a demo over the network
-are user decisions; the authority now gives a slot switched to human to the sending
-client and computers to this machine. Processed ids are kept for the whole session.
-A `Step` without a road is accepted with result false (the authority does not test
-links).
+### Stand A2 (2026-12-01): the game window and `--play` send commands
+
+`PlayView` owns the `Authority` over its `Game` (session 1, rebuilt slot table after a new
+game, `PlayView::newGame`, and at every game start, `GameWindow::startGame`, which
+follows each load) and a `LocalInput` (`src/local_input.hpp`, no SDL): every human slot
+and every computer belongs to `kHostClient`. Every call of the table above now goes
+through `LocalInput::act`, which submits the command while a human acts (or for the
+takeover and the demo end) and returns the old call's result (accepted and the method's
+true). While the computer drives the acting slot the same call comes from a computer's
+replay in an original window (the card press seg3:4161, the town plan seg1:49D4 after a
+takeover, the shop seg3:4266, the forced sale seg1:50D1, the timeouts of the offer and of
+STAT, seg6:0FB4); those stay direct `Game` calls (`Authority::invoke`) as clock steps
+until A3. `PlayView::handleKey` with its terminal keys (W, Enter ends the turn, digits,
+I, N, B, T) serves only `--play`; the game window's main-window keys use
+`GameWindow::mainWindowCommand` (arrows: Step, Space / Backspace: Risiko's CHANCE /
+STOP), so the terminal keys no longer reach it. The behaviour is unchanged: the scripted
+games of `tests/authority_test.cpp` compare state and viewer log with direct calls, and
+smoke runs of `--game` and `--play` (computers only, one human with computers, two humans,
+`--roll`, `--cards`, `--invest`, `--estates`) give the same log before and after.
+
+Sender-side presentation values: `CancelRoll.a` (`reelsDrawn`: whether the lever's
+animation had ended, which decides one draw of the generator, game.cpp `cancelRoll`)
+and `PressReturn.a` (`aligned`: the drawn vehicle on the cell grid, seg2:2C0F) come
+from the sender's presentation. Local commands keep them; for a network client the host
+must derive both from its own clock (A3) and ignore the client's values.
+
+Revisions for the network (draft, not implemented): local commands are created at the
+current revision, so the check never fails. A remote driver holding an arrow sends steps
+faster than acknowledgements return; requiring the exact revision would refuse every
+step after the first. Options for A3 / B1: `expectedRevision` optional (0 = any) for
+`Step` and the Risiko keys, whose legality the authority checks anyway; or a base
+revision per phase (the revision at which the acting player's Move phase began) that
+stays valid for all steps of that drive. The decision belongs to the protocol round.
+
+### Stand A3a (2026-12-01): clock steps and session rules as host events
+
+Stage A3 is split. A3a moves every clock step listed under "Stand A1" into the authority
+without changing when it happens: `ClockKind` (`src/command.hpp`) names them, and
+`Authority::clock` (`src/authority_clock.cpp`) makes the same `Game` call, counts a clock
+event and raises the revision. The window and `PlayView` call it at exactly the points
+where they called `Game` before (the slot window closed, the drawn vehicle on its last
+field, the balloon landed, the stop's windows closed, the TimeOut second, the Risiko
+wait of `RisikoTicker`, a computer stage per frame, the computers' presses in the card
+window, town dialog, card shop and forced sale, the year balance's show and end). The
+window's calls for a computer (the timeouts of the offer and STAT, seg6:0FB4, and the
+rows a computer's replay presses) are `ClockKind::ComputerCall` events. Every duration
+stays where docs/formats.md puts it (the views and `src/computer_replay.hpp`), and the
+random order is unchanged: `tests/authority_test.cpp` runs the scripted games' clock
+through the authority and compares with direct calls.
+
+`SessionRules` (`src/authority.hpp`) records the rule inputs that are no commands: the
+original canvas width (`setMapCanvas`, the area Tschüss / Flugzeug avoid, seg2:46C8),
+[Setup] TimeOut, ComputerExtraCards, random events and [Setup] Colorcycle. The window
+sets them through the authority (a changed value is a host event; Colorcycle always,
+because seg5:186A runs again at OPTION's close). Locally they still follow the settings
+live, as in rally.exe (TimeOut is read every frame); `resetControls` reads the record
+back after a new game or a load. A network game fixes them at its start (lobby, stage
+B); saving them is A4.
+
+Still open, stage A3b: the host decides the timing itself. `advance(simMs)` on a host
+clock produces the steps above from the durations in docs/formats.md (lever and reel
+waits, seg6:0F60 passes, the computer's replay waits, the Risiko waits, the year
+balance's timeline, STAT's and the offer's 2 × 2500 ms timeouts), and the window answers
+with `PresentationDone{eventId}` acknowledgements; locally at once, in a network game
+only from the affected or acting player, with a timeout (user decision 2026-12-01).
+The host also derives `CancelRoll.reelsDrawn` and `PressReturn.aligned` for network
+commands from its clock, takes a Risiko press at its arrival, and lets only the host
+skip the year balance or a scene. A3b changes who owns the timing, so it needs the
+per-window timing evidence re-expressed in simulated time; until then the window's
+presentation remains the clock.
+
+### Stand A3b (2026-12-01): the host's clock, answers of remote views, revisions
+
+`HostClock` (`src/host_clock.hpp`, no SDL) sits between the window and
+`Authority::clock`. Decision: the host's own window stays the timing source. It runs the
+same presentation as in hotseat play (everyone watches the active player's turn) and
+already carries every traced duration (slot lever and reel passes, seg6:0F60 pauses, the
+computer's replay waits of `src/computer_replay.hpp`, `Game::risikoTickMs`, the TimeOut
+second, STAT's and the offer's 2 × 2500 ms timeouts, the year balance's timeline); a
+second simulated clock re-expressing them would duplicate that evidence and could drift
+from it. The window proposes each clock step where it called it before; `advance(ms)` /
+`advanceTo` passes host time.
+
+- Local policy (the game window and `--play`): every step is made at once, in the
+  proposed order: the same calls as A3a (`tests/host_clock_test.cpp` compares a computer
+  game with direct calls).
+- Network policy: a step that ends with a remote human's view — `FinishSpin` (his slot
+  window), `SettleLastField` (his vehicle on its last field), `FlightReturn` (the
+  balloon), `AutoEndTurn` (the windows of his stop) — waits for `PresentationDone{id}`
+  from that player's client only, or for the timeout (`kDefaultAckTimeoutMs` = 10 s, not
+  an original value, to be confirmed with the user). Later steps queue behind it and are
+  made in order; a step proposed again while queued is not queued twice.
+- Skipping: the year balance's show and the scenes run on the host's window; their steps
+  wait for no client, and no command lets a remote client end them (only the host
+  skips, user decision).
+- Risiko: `RisikoPress` / `RisikoStop` (and `Step` for a held arrow) may carry
+  `kAnyRevision`; the press counts when it arrives at the host, scored at the next tick
+  as for a local key (`Game::risikoPress`, seg7:6C0D / 68C5).
+- Sender-side values: for a remote client the authority replaces `CancelRoll.a` and
+  `PressReturn.a` with the host's view (`Authority::setHostView`: the slot window's
+  reels set turning by the lever's callback seg2:7671, `GameScreen::slotReelsDrawn`, and
+  the vehicle on the cell grid, `!moving_`); without a view the command is refused
+  (`NoHostView`). Local commands keep their own values. The slot window's own keys
+  (lever, stop, release) of a remote player are presentation input that the protocol
+  (stage B) forwards to the host's slot window.
+- Revisions: a clock event raises the revision only when it changed the game. Decided on
+  the Game's guards rather than a state hash (`SaveCodec::encode` leaves out mid-turn
+  state such as a pending spin or the Balance phase, and costs a full encoding per
+  frame) or the return value (`computerAdvance` returns false after drawing a computer's
+  card choice): `computerAdvance` waiting for a window (`Game::computerAdvanceIdle`),
+  `finishSpin` without a spin, `timeLimitSecond` without a running timer and `risikoTick`
+  outside Risiko change nothing (only the viewer log may be cleared); every other step is
+  proposed only when due and counts. A waiting computer stage per frame therefore no
+  longer moves the revision.
+
+User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
+player (where rally.exe waits for a human), not for every client; skipping the year
+balance or a scene is the host's alone and applies to all; Risiko counts the press at
+its arrival at the host; hand cards are hidden (others see the count), played cards and
+card films are public as in hotseat.
 
 ### Presentation draft (2026-11-24, not implemented)
 

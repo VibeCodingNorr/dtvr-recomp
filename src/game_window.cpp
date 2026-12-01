@@ -87,12 +87,12 @@ int runGameWindow(PlayView& play, const fs::path& root, char languageLetter, con
     play.game().setAirports(flightAirports(screen.texts(), towns));
     // Tschüss / Flugzeug avoid the map view of the original canvas (seg2:46C8), not
     // the widescreen extension's wider map.
-    play.game().setMapCanvas(baseLayout.baseWidth);
+    play.host().setMapCanvas(baseLayout.baseWidth);
     // [Setup] Colorcycle is a rule input of the game (seg5:186A reads DS:B5DC).
-    play.game().setColorcycle(screen.settings().value[Settings::Colorcycle] != 0);
+    play.host().setColorcycle(screen.settings().value[Settings::Colorcycle] != 0);
     // The command-line game (not a loaded one) takes the extension from the settings.
     if (options.loadSlot < 0)
-        play.game().setComputerExtraCards(screen.settings().computerExtraCards || options.computerExtraCards);
+        play.host().setComputerExtraCards(screen.settings().computerExtraCards || options.computerExtraCards);
     std::vector<std::string> musicIssues;
     auto musicPacks = discoverMusicPacks(root.parent_path() / "music/packs", musicIssues);
     for (const auto& issue : musicIssues) std::cerr << "Klangset: " << issue << "\n";
@@ -141,6 +141,10 @@ GameWindow::GameWindow(const GameWindowResources& r)
 }
 
 void GameWindow::start() {
+    // The host's view of a remote player's CancelRoll / PressReturn (stage A3b); local
+    // commands carry their own values, as before.
+    play_.host().setHostView([this] { return screen_.slotReelsDrawn(screen_.presentationNow()); },
+                             [this] { return !moving_; });
     busyCursor_.release(); // seg5:0207: the cursor from before, then the logo goes (seg5:020C)
     introShown_ = options_.title && (options_.intro || (!options_.noIntro && screen_.settings().showIntro != 0))
                       && screen_.startIntro(play_.game().sessionRandom(), SDL_GetTicks());
@@ -187,7 +191,7 @@ void GameWindow::start() {
     if (options_.finish) screen_.startFinish(play_.game().destination(), play_.game().currentPlayer(), SDL_GetTicks());
     if (options_.openStatistics) screen_.estates().openStatistics(play_.game().currentPlayer());
     if (options_.openCards && cards_.open(play_.game(), 2)) cardWindowState_ = turnState();
-    if (options_.rollAtStart && play_.game().roll()) report();
+    if (options_.rollAtStart && play_.input().act(CommandKind::Roll)) report();
     if (options_.drago >= 0) play_.game().startDrago(options_.drago); // --drago FORM
     if (!options_.event.empty()) { // --event: the name as eventName() gives it
         for (int k = int(EventKind::OpenEast); k <= int(EventKind::FootballClub); ++k)
@@ -311,7 +315,7 @@ void GameWindow::applySettings(const Settings& s) { // saved; the OPTION window 
 // The game waits while OPTION or the recomp menu is open (modal_), so taking it at every
 // change there is the same as taking it at the close.
 void GameWindow::syncColorcycle() {
-    play_.game().setColorcycle(screen_.settings().value[Settings::Colorcycle] != 0);
+    play_.host().setColorcycle(screen_.settings().value[Settings::Colorcycle] != 0);
 }
 
 void GameWindow::report() {
@@ -370,6 +374,7 @@ void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
 // Otherwise a game was loaded (SaveSlots::load / loadAuto, Game::resumeLoaded).
 void GameWindow::startGame(bool fresh) {
     screen_.setTitle(false);
+    play_.resetControls(); // the slots of the new or loaded game (stage A2)
     screen_.reloadMap(); // europe.map afresh for every new or loaded game (R seg5:182F)
     syncColorcycle();    // seg5:186A(.., 1) of the start reads the current [Setup] Colorcycle
     stopMusic_ = StopMusic{}; // nothing of an earlier game is due any more
@@ -450,15 +455,15 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         std::string error;
         // The demo continues the session's generator as well (seg4:0DA9(1)).
         if (!play_.newGame(status, names, error)) { std::cerr << "Demo: " << error << "\n"; openTitle(); break; }
-        play_.game().setComputerExtraCards(screen_.settings().computerExtraCards);
+        play_.host().setComputerExtraCards(screen_.settings().computerExtraCards);
         play_.game().setDemo(true); // seg4:05CF: DS:14 = 1
         for (int p = 0; p < kPlayerSlots; ++p) screen_.setZoom(p, p == 0 || p == 4);
         startGame(true);
         break;
     }
-    case 1030: if (play_.game().roll()) report(); break;     // Würfeln: seg2:6426(1, 5, 1)
+    case 1030: if (play_.input().act(CommandKind::Roll)) report(); break;    // Würfeln: seg2:6426(1, 5, 1)
     case 1031:                                               // Karte einsetzen
-        if (!play_.game().openCardWindow()) { openMenu("ONFIELD"); break; } // blocked: menu stays
+        if (!play_.input().act(CommandKind::OpenCardWindow)) { openMenu("ONFIELD"); break; } // blocked: menu stays
         if (cards_.open(play_.game(), 2)) cardWindowState_ = turnState(); // seg3:0887(2)
         break;
     case 1033: openMenu("MAIN1"); break;                     // Hauptmenü

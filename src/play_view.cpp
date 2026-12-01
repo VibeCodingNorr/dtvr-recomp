@@ -7,11 +7,16 @@
 
 namespace dtvr {
 
+namespace {
+constexpr uint32_t kLocalSession = 1; // the local game's session (no network yet)
+} // namespace
+
 PlayView::PlayView(const Board& board, const std::vector<Town>& towns, std::unique_ptr<WorldMap> map,
                    std::unique_ptr<TileProperties> props, const std::array<uint8_t, kPlayerSlots>& slots,
                    int rounds, uint16_t seed)
     : board_(board), towns_(towns), map_(std::move(map)), props_(std::move(props)),
-      game_(std::make_unique<Game>(board, towns, slots, rounds, seed, 1, map_.get(), props_.get())), rounds_(rounds) {}
+      game_(std::make_unique<Game>(board, towns, slots, rounds, seed, 1, map_.get(), props_.get())),
+      authority_(*game_, kLocalSession), clock_(authority_, AckPolicy::Local), input_(authority_), rounds_(rounds) {}
 
 bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
                        const std::array<std::string, kPlayerSlots>& names, std::string& error,
@@ -32,6 +37,7 @@ bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
     cardTarget_ = pendingNails_ = -1;
     offerCursor_ = 0;
     ticker_.reset();
+    authority_.resetControls();
     return true;
 }
 
@@ -88,24 +94,25 @@ void PlayView::printLog(std::ostream& out) const {
 }
 
 bool PlayView::handleKey(SDL_Keycode key, Uint16 mod) {
-    Game& g = *game_;
+    const Game& g = *game_;
+    using K = CommandKind;
     auto direction = [&](Direction d) {
-        if (pendingNails_ >= 0) { g.playCard(pendingNails_, int(d)); pendingNails_ = -1; }
-        else g.step(d);
+        if (pendingNails_ >= 0) { input_.act(K::PlayCard, pendingNails_, int(d)); pendingNails_ = -1; }
+        else input_.act(K::Step, int(d));
         return true;
     };
     switch (key) {
-    case SDLK_SPACE: g.risikoPress(); return true;
-    case SDLK_BACKSPACE: g.risikoStop(); return true;
-    case SDLK_w: g.roll(); return true;
+    case SDLK_SPACE: input_.act(K::RisikoPress); return true;
+    case SDLK_BACKSPACE: input_.act(K::RisikoStop); return true;
+    case SDLK_w: input_.act(K::Roll); return true;
     case SDLK_RETURN: case SDLK_KP_ENTER:
         // Terminal mode (--play) only: the game window sends Return to Game::pressReturn
         // (seg4:01EA -> seg2:0BC3), which never ends a turn; here Enter also does.
-        if (g.arrivalDue()) return g.pressReturn();
-        g.endTurn();
+        if (g.arrivalDue()) return input_.act(K::PressReturn, 1);
+        input_.act(K::EndTurn);
         return true;
-    case SDLK_i: g.invest(std::max(1000, int(g.cash(g.currentPlayer()) / 2000) * 1000)); return true;
-    case SDLK_n: g.declineInvestment(); return true;
+    case SDLK_i: input_.act(K::Invest, std::max(1000, int(g.cash(g.currentPlayer()) / 2000) * 1000)); return true;
+    case SDLK_n: input_.act(K::DeclineInvestment); return true;
     case SDLK_PAGEUP: case SDLK_PAGEDOWN: {
         const int n = int(g.cardOffers().size());
         if (n > 0) offerCursor_ = (offerCursor_ + (key == SDLK_PAGEUP ? n - 1 : 1)) % n;
@@ -113,7 +120,7 @@ bool PlayView::handleKey(SDL_Keycode key, Uint16 mod) {
     }
     case SDLK_b: {
         const auto offers = g.cardOffers();
-        if (offerCursor_ < int(offers.size())) g.buyCard(offers[size_t(offerCursor_)].type);
+        if (offerCursor_ < int(offers.size())) input_.act(K::BuyCard, offers[size_t(offerCursor_)].type);
         return true;
     }
     case SDLK_t:
@@ -131,19 +138,19 @@ bool PlayView::handleKey(SDL_Keycode key, Uint16 mod) {
     if ((key >= SDLK_1 && key <= SDLK_9) || key == SDLK_0) {
         const int digit = key == SDLK_0 ? 9 : int(key - SDLK_1);
         if (g.yellowCardPending()) {
-            if (digit < 8) g.discardForCard(digit);       // full hand on a yellow field
+            if (digit < 8) input_.act(K::DiscardForCard, digit);       // full hand on a yellow field
         } else if (g.atCardField()) {
-            if ((mod & KMOD_SHIFT) && digit < 8) g.sellCard(digit);
+            if ((mod & KMOD_SHIFT) && digit < 8) input_.act(K::SellCard, digit);
         } else if (g.phase() == Game::Phase::Arrived) {
-            if (mod & KMOD_CTRL) { if (digit < 8) g.playCard(digit, cardTarget_); }
-            else (mod & KMOD_SHIFT) ? g.sellProperty(digit) : g.buyProperty(digit);
+            if (mod & KMOD_CTRL) { if (digit < 8) input_.act(K::PlayCard, digit, cardTarget_); }
+            else input_.act((mod & KMOD_SHIFT) ? K::SellProperty : K::BuyProperty, digit);
         } else if (digit < 8) {
             const CardKind kind = cardKind(g.deck().typeOfSlot(g.hand(g.currentPlayer())[size_t(digit)]));
             if (kind == CardKind::Naegel) pendingNails_ = digit;          // direction follows
-            else if (kind == CardKind::Flugzeug) g.playCard(digit, g.townAt(g.destination())); // viewer: fly to the goal
+            else if (kind == CardKind::Flugzeug) input_.act(K::PlayCard, digit, g.townAt(g.destination())); // viewer: fly to the goal
             else if (kind == CardKind::Tschuess) // without T: the next other player
-                g.playCard(digit, cardTarget_ >= 0 ? cardTarget_ : (g.currentPlayer() + 1) % activePlayerCount(g.players()));
-            else g.playCard(digit, cardTarget_);
+                input_.act(K::PlayCard, digit, cardTarget_ >= 0 ? cardTarget_ : (g.currentPlayer() + 1) % activePlayerCount(g.players()));
+            else input_.act(K::PlayCard, digit, cardTarget_);
         }
         return true;
     }
@@ -154,12 +161,12 @@ bool PlayView::update(Uint32 now, bool stepwise) {
     Game& g = *game_;
     // Computer slots start their turn in the spin phase (seg5:6BF2: state 1).
     const bool computerDue = g.computerControls() && g.phase() == Game::Phase::Roll;
-    if (stepwise && (g.computerTurnRunning() || computerDue)) return g.computerAdvance();
+    if (stepwise && (g.computerTurnRunning() || computerDue)) return clock_.propose(ClockKind::ComputerAdvance).event.result;
     // A Steuerlos drive (seg2:0A2F) starts after the human's own spin, in the Move phase.
-    if (computerDue || g.computerTurnRunning()) return g.runComputerTurn();
+    if (computerDue || g.computerTurnRunning()) return clock_.propose(ClockKind::RunComputerTurn).event.result;
     if (g.phase() != Game::Phase::Risiko) { ticker_.reset(); return false; }
     if (int(now - risikoHold_) < 0) { ticker_.reset(); return false; }
-    return ticker_.update(g, now); // risiko_ticker.hpp: the next wait is read after the tick
+    return ticker_.update(g, now, [this] { return clock_.propose(ClockKind::RisikoTick).event.result != 0; }); // risiko_ticker.hpp: the next wait is read after the tick
 }
 
 void PlayView::draw(SDL_Renderer* renderer, float x, float y, float zoom) const {

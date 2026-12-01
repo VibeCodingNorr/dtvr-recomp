@@ -37,7 +37,7 @@ void GameWindow::updateStatement() {
     // nextPlayer, or the victory (seg7:71C4) after the Master-Rallye.
     if (statementShown_ && !stat.isOpen()) {
         statementShown_ = false;
-        if (g.statementFinish()) report();
+        if (play_.input().act(CommandKind::CloseStatement)) report();
     }
 }
 

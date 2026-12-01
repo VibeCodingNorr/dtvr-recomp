@@ -31,4 +31,15 @@ const char* commandKindName(CommandKind kind) {
     return "?";
 }
 
+const char* clockKindName(ClockKind kind) {
+    static const char* const names[kClockKinds] = {
+        "FinishSpin", "SettleLastField", "FlightReturn", "AutoEndTurn", "TimeLimitSecond", "RisikoTick",
+        "ComputerAdvance", "RunComputerTurn", "PressComputerCard", "DropComputerCard", "PressComputerTown",
+        "SkipComputerTown", "CloseComputerTown", "PressComputerShop", "SkipComputerShop", "CloseComputerShop",
+        "PressComputerSale", "SkipComputerSale", "CloseComputerSale", "BalanceAnnounce", "BalanceSpeak",
+        "BalanceClose", "BalanceFinish", "ComputerCall"};
+    const int i = int(kind);
+    return i >= 0 && i < kClockKinds ? names[i] : "?";
+}
+
 } // namespace dtvr
