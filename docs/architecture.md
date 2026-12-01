@@ -51,8 +51,9 @@ complete human turn using that edition's original data.
 
 ## Multiplayer
 
-Not implemented. By user decision (2026-11-26) multiplayer work starts only after
-the port of the original game is complete; until then this section is the plan.
+Not playable yet. By user decision (2026-11-26) multiplayer work started after the
+port of the original game was complete (2026-12-01, LAN first); stage A1 below exists,
+the rest of this section is the plan.
 
 One host owns the authoritative state. Clients send commands, not replacement
 states, random outcomes or account balances. The host checks sender ownership,
@@ -71,8 +72,9 @@ authority boundary without requiring a network socket.
 ### Delivery order
 
 1. Recover a complete human turn and make its state serializable. Saves exist
-   (docs/save-format.md); a command boundary with revisions and a snapshot of every
-   phase for the network do not yet.
+   (docs/save-format.md); the command boundary with revisions exists (stage A1 below)
+   but the game window does not use it yet; a snapshot of every phase for the network
+   does not exist.
 2. Add a host/join lobby over LAN with direct address entry and explicit player
    slot assignment. Later add discovery and local-machine naming.
 3. Add reconnect using session identity, a reconnect credential and an authoritative
@@ -94,6 +96,82 @@ so Internet support does not require rewriting the recovered game rules.
 Host migration, matchmaking, accounts and a public server browser are deferred.
 Host disconnection initially ends the connection; a persisted session enables
 manual recovery, not automatic host migration.
+
+### Stand A1 (2026-12-01): command vocabulary and authority, no sockets
+
+`src/command.hpp` lists the commands, `src/authority.hpp` checks and applies them (both
+without SDL). A `Command` carries session, id (unique per client), expected revision,
+client (the connection; `kHostClient` = 0 is this machine), slot and two arguments.
+`Authority` wraps the `Game` the presentation owns and keeps a slot table (open, local
+human, remote human, computer and the owning client; built from the status bytes, a
+Steuerlos driver counted with the status saved in DS:10). `submit` checks in this order:
+session, duplicate `(client, id)` (the first answer is returned again, nothing applies
+twice), expected revision = current revision, slot = the acting slot DS:94E2
+(`Game::escapePlayer`: the current player, during STAT its player), sender = that
+slot's owner, a human slot not driven by the computer (seg1:00D2 drops human input
+while the status byte is 2, `src/input_filter.hpp`), phase and argument ranges; then it
+calls the same `Game` method as the window. An accepted command raises the revision by
+one. Where a `Game` method refuses without changing anything the command is rejected
+(`RefusedByRules`); `step`, `pressReturn`, `endTurn`, `answerObstacle`, `playCard` and
+`openCardWindow` can change the state while returning false and are accepted with the
+method's result. Every phase rejection lies where the window's call would have changed
+nothing, except two gates the window applies itself: `OpenCardWindow` only in phase
+Roll (ONFIELD, seg4:0930) and `RequestDemoEnd` only when `computerEscapeAction` says
+so. Rules, random order, `kRulesRevision` and `kSaveFormat` are unchanged;
+`tests/authority_test.cpp` plays scripted games (14 seeds, three slot set-ups, the
+window's spin, arrival and STAT modes) through the authority and directly and compares
+`SaveCodec::encode` after every command and clock step, and checks every kind for a
+valid command, wrong sender, wrong phase, duplicate and stale revision.
+
+Commands (human input) and today's callers that A2 routes through the authority:
+
+| Kind | `Game` call | Callers today |
+| --- | --- | --- |
+| Roll | `roll` | game_window.cpp:459 (menu 1030), 190 (`--roll`); play_view.cpp:100; main.cpp:481 |
+| CancelRoll | `cancelRoll(reelsDrawn)` | game_window_input.cpp:252 (`reelsDrawn` from the slot animation) |
+| Step | `step(d)` | play_view.cpp:94 via `PlayView::handleKey` from game_window_input.cpp:119, 551 and the held arrow game_window_frame.cpp:61, 415 |
+| PressReturn | `pressReturn(aligned)` | game_window_input.cpp:490; play_view.cpp:104 |
+| EndTurn | `endTurn` | game_window_dialogs.cpp:163, 285, 296; play_view.cpp:105 |
+| AnswerObstacle | `answerObstacle(yes)` | game_window_input.cpp:428 |
+| DiscardForCard | `discardForCard(slot)` | game_window_dialogs.cpp:205; play_view.cpp:134 |
+| PlayCard | `playCard(slot, target)` | game_window_dialogs.cpp:108 (Nägel), 120 (Flugzeug), 144 (target), 224; play_view.cpp:93, 138, 143, 145, 146 |
+| OpenCardWindow | `openCardWindow` | game_window.cpp:461 |
+| Invest / DeclineInvestment | `invest(amount)` / `declineInvestment` | game_window_dialogs.cpp:17 / 18; play_view.cpp:107 / 108 |
+| BuyProperty / SellProperty | `buyProperty` / `sellProperty(entry)` | game_window_dialogs.cpp:277; play_view.cpp:139; game_window_computer_town.cpp:72-73 (a human who took over moved the row) |
+| ForcedSell | `forcedSell(town, entry)` | game_window_dialogs.cpp:283; game_window_computer_sale.cpp:72 (after a takeover) |
+| BuyCard / SellCard | `buyCard(type)` / `sellCard(slot)` | game_window_dialogs.cpp:160; play_view.cpp:116, 136; game_window_computer_shop.cpp:71 (after a takeover) |
+| SwitchDriver | `switchDriver(player)` | game_window_dialogs.cpp:141 |
+| RisikoPress / RisikoStop | `risikoPress` / `risikoStop` | game_window_dialogs.cpp:92; play_view.cpp:98 / 99 |
+| CloseStatement | `statementFinish` | game_window_statement.cpp:40 (a human closes STAT) |
+| RequestDemoEnd / TakeOverComputer | `requestDemoEnd` / `takeOverComputer` | game_window_input.cpp:374 / 383 (seg1:01D7) |
+
+Clock steps, still direct calls (stage A3; they do not raise the revision yet):
+`finishSpin` (game_window_frame.cpp:51), `settleLastField` (frame.cpp:61), the
+Flugzeug Return `pressReturn` after the balloon (frame.cpp:67), the automatic
+`endTurn` once no dialog is open (frame.cpp:384), `timeLimitSecond` (frame.cpp:394),
+`risikoTick` (risiko_ticker.hpp:26 from play_view.cpp:162), `computerAdvance` /
+`runComputerTurn` (play_view.cpp:157 / 159 from frame.cpp:372), the computer replays
+`pressComputerCard` / `dropComputerCard` (game_window_computer.cpp:35-89),
+`press/skip/closeComputerTown` (game_window_computer_town.cpp), `...Shop`
+(game_window_computer_shop.cpp), `...Sale` (game_window_computer_sale.cpp), the year
+balance's `balanceAnnounce` / `balanceSpeak` / `balanceClose` / `balanceFinish`
+(frame.cpp:308-336), a computer's STAT closing itself (`statementFinish` after the
+wait, game_window_statement.cpp:23-40) and the window's decline of a computer's
+investment offer. Session operations outside the command set: new game
+(`PlayView::newGame`, play_view.cpp:16), loading (`SaveCodec::decode` +
+`resumeLoaded`, save_slots.cpp:259-281), the rule-relevant settings
+`setTimeLimit` (frame.cpp:388, every frame), `setMapCanvas`, `setComputerExtraCards`,
+`setAirports`, `setColorcycle`, `setDemo` (game_window.cpp:87-95, 314, 453-454;
+game_window_input.cpp:272) and the flow switches (game_window.cpp:132-140), and the
+developer options `triggerEvent` / `startDrago` (game_window.cpp:191-194).
+
+Open for A2 / A3: the game window still calls `Game` directly; `PlayView::handleKey`
+keeps its terminal-mode meanings (W rolls, digits buy in phase Arrived). Who may switch
+another client's slot (Mitspieler), take over a computer or end a demo over the network
+are user decisions; the authority now gives a slot switched to human to the sending
+client and computers to this machine. Processed ids are kept for the whole session.
+A `Step` without a road is accepted with result false (the authority does not test
+links).
 
 ### Presentation draft (2026-11-24, not implemented)
 

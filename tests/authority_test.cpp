@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Tests of the command boundary (src/command.hpp, src/authority.hpp; stage A1): scripted
+// games through the Authority against the same calls made directly on a second Game, with
+// the save codec compared after every step, and per command kind a valid command, a wrong
+// sender, a wrong phase, a duplicate and a stale revision.
+#include "authority.hpp"
+#include "save.hpp"
+
+#include <array>
+#include <cstdio>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace dtvr;
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
+
+namespace {
+
+constexpr uint32_t kSession = 0x5EED;
+
+// A ring of 13 fields: towns (kind 4) with four properties on the even fields, London and
+// Rom (kind 6) at 0 and 12; the odd fields are yellow (3), money (1 / 2) and card shops (5).
+Board ring(std::vector<Town>& towns) {
+    Board b;
+    b.fields.resize(13);
+    towns.clear();
+    static constexpr uint16_t odd[6] = {3, 1, 5, 2, 3, 5};
+    for (int i = 0; i < 13; ++i) {
+        Field& f = b.fields[size_t(i)];
+        f.x = uint8_t(i * 10);
+        f.kind = i % 2 ? odd[size_t(i / 2)] : uint16_t(4);
+        f.next = {Field::kNone, int16_t((i + 1) % 13), Field::kNone, int16_t((i + 12) % 13)};
+        if (i % 2) continue;
+        Town t;
+        t.x = f.x;
+        t.name = i == 0 ? "London" : i == 12 ? "Rom" : "Stadt" + std::to_string(i);
+        for (int e = 0; e < 4; ++e) {
+            t.entries[size_t(e)].name = "Haus" + std::to_string(e);
+            t.entries[size_t(e)].value = uint32_t(20000 + 15000 * e + 1000 * i);
+            t.entries[size_t(e)].words = {uint16_t(4 + e), uint16_t(1 + e), 0};
+        }
+        towns.push_back(t);
+    }
+    b.fields[0].kind = 6;
+    b.fields[12].kind = 6;
+    return b;
+}
+
+// The window's call for a command, written out independently of Authority::apply.
+bool direct(Game& g, const Command& c) {
+    switch (c.kind) {
+    case CommandKind::Roll: return g.roll();
+    case CommandKind::CancelRoll: return g.cancelRoll(c.a != 0);
+    case CommandKind::Step: return g.step(Direction(c.a));
+    case CommandKind::PressReturn: return g.pressReturn(c.a != 0);
+    case CommandKind::EndTurn: return g.endTurn();
+    case CommandKind::AnswerObstacle: return g.answerObstacle(c.a != 0);
+    case CommandKind::DiscardForCard: return g.discardForCard(c.a);
+    case CommandKind::PlayCard: return g.playCard(c.a, c.b);
+    case CommandKind::OpenCardWindow: return g.openCardWindow();
+    case CommandKind::Invest: return g.invest(c.a);
+    case CommandKind::DeclineInvestment: g.declineInvestment(); return true;
+    case CommandKind::BuyProperty: return g.buyProperty(c.a);
+    case CommandKind::SellProperty: return g.sellProperty(c.a);
+    case CommandKind::ForcedSell: return g.forcedSell(c.a, c.b);
+    case CommandKind::BuyCard: return g.buyCard(c.a);
+    case CommandKind::SellCard: return g.sellCard(c.a);
+    case CommandKind::SwitchDriver: return g.switchDriver(c.a);
+    case CommandKind::RisikoPress: return g.risikoPress();
+    case CommandKind::RisikoStop: return g.risikoStop();
+    case CommandKind::CloseStatement: return g.statementFinish();
+    case CommandKind::RequestDemoEnd: return g.requestDemoEnd();
+    case CommandKind::TakeOverComputer: return g.takeOverComputer();
+    }
+    return false;
+}
+
+bool escapeKind(CommandKind k) { return k == CommandKind::TakeOverComputer || k == CommandKind::RequestDemoEnd; }
+
+uint64_t nextId = 1;
+std::array<int, kCommandKinds> kindCount{};
+Command make(const Authority& au, CommandKind kind, int a = 1, int b = 1) {
+    Command c;
+    c.session = kSession;
+    c.id = nextId++;
+    c.expectedRevision = au.revision();
+    c.slot = Authority::actingSlot(au.game());
+    c.client = au.control(c.slot).client;
+    c.kind = kind;
+    c.a = a;
+    c.b = b;
+    return c;
+}
+
+void drain(Game& g) { g.takeNotices(); g.takeSounds(); g.takeFilms(); g.takeMusic(); }
+
+// One step of the clock (stage A3), the same direct call on both games.
+void clockStep(Game& g) {
+    if (g.phase() == Game::Phase::Statement) g.statementFinish();
+    else if (g.phase() == Game::Phase::Risiko) g.risikoTick();
+    else if (g.spinPending()) g.finishSpin();
+    else if (g.computerControls() || g.computerTurnRunning()) {
+        if (!g.computerAdvance() && !g.computerTurnRunning()) g.runComputerTurn();
+    }
+}
+
+// The first accepted command of each kind with the state before it, and a state where
+// each kind is refused for its phase.
+struct Samples {
+    std::array<std::unique_ptr<Game>, kCommandKinds> valid, wrongPhase;
+    std::array<Command, kCommandKinds> command{};
+};
+
+// `hoard`: no voluntary cards and every shop visit buys, so that hands fill (seg3:1057).
+Command sensible(const Game& g, const Authority& au, std::minstd_rand& r, bool hoard) {
+    using K = CommandKind;
+    auto pick = [&](int n) { return int(r() % uint32_t(n)); };
+    if (g.phase() == Game::Phase::Statement) return make(au, K::CloseStatement);
+    if (g.phase() == Game::Phase::Risiko) return make(au, pick(2) ? K::RisikoPress : K::RisikoStop);
+    if (g.spinPending()) return make(au, K::CancelRoll, pick(2));
+    if (g.obstacleQuestion().card >= 0) return make(au, K::AnswerObstacle, pick(2));
+    if (g.investmentOffer() != EventKind::None)
+        return pick(2) ? make(au, K::Invest, 1000 * (1 + pick(40))) : make(au, K::DeclineInvestment);
+    if (g.yellowCardPending()) return make(au, K::DiscardForCard, pick(8));
+    if (g.forcedSale()) return pick(3) ? make(au, K::ForcedSell, pick(7), pick(4)) : make(au, K::EndTurn);
+    switch (g.phase()) {
+    case Game::Phase::Roll: {
+        const int me = g.currentPlayer();
+        for (int slot = 0; slot < 8; ++slot) // Risiko (type 26, seg7:674D) whenever it is in the hand
+            if (g.deck().typeOfSlot(g.hand(me)[size_t(slot)]) == 26 && pick(2)) return make(au, K::PlayCard, slot);
+        const int x = pick(20);
+        if (x < 3 && !hoard) return make(au, K::PlayCard, pick(8), pick(3) ? pick(8) : 1 + pick(4));
+        if (x == 3) return make(au, K::OpenCardWindow);
+        if (x == 4 && pick(4) == 0) return make(au, K::SwitchDriver, pick(3));
+        return make(au, K::Roll);
+    }
+    case Game::Phase::Move:
+        if (g.arrivalDue() || g.lastFieldPending()) return make(au, K::PressReturn, 1);
+        return make(au, K::Step, pick(5) ? (pick(3) ? 2 : 4) : 1 + pick(4));
+    case Game::Phase::Arrived: {
+        if (g.atCardField() && (hoard || pick(3) == 0)) {
+            const auto offers = g.cardOffers();
+            if (!offers.empty() && (hoard || pick(2)))
+                return make(au, K::BuyCard, offers[size_t(pick(int(offers.size())))].type);
+            return make(au, K::SellCard, pick(8));
+        }
+        const int town = g.townAt(g.playerField(g.currentPlayer()));
+        if (town >= 0)
+            for (int e = 0; e < 4; ++e) // an own entry here is sold now and then
+                if (g.economy().town(town).entries[size_t(e)].owner == uint8_t(g.currentPlayer()) && pick(3) == 0)
+                    return make(au, K::SellProperty, e);
+        if (pick(4) == 0) return make(au, pick(4) ? K::BuyProperty : K::SellProperty, pick(4));
+        if (pick(6) == 0) return make(au, K::PlayCard, pick(8), pick(8));
+        return make(au, K::EndTurn);
+    }
+    default: return make(au, K::EndTurn);
+    }
+}
+
+Command anyCommand(const Authority& au, std::minstd_rand& r) {
+    auto pick = [&](int n) { return int(r() % uint32_t(n)); };
+    // Arguments mostly in range; out of range ones are refused before Game sees them.
+    return make(au, CommandKind(pick(kCommandKinds)), pick(12) - 1, pick(12) - 1);
+}
+
+// Plays one scripted game through the Authority and directly; true at the game's end.
+void scriptedGame(const Board& board, const std::vector<Town>& towns, const std::array<uint8_t, kPlayerSlots>& slots,
+                  uint16_t seed, bool demo, Samples& samples, int& commands, int& accepted) {
+    Game ga(board, towns, slots, 50, seed), gd(board, towns, slots, 50, seed);
+    for (Game* g : {&ga, &gd}) {
+        g->setSpinPresentation(true);
+        g->setArrivalConfirm(true);
+        g->setStatementWindow(true);
+        g->setDemo(demo);
+    }
+    Authority au(ga, kSession);
+    std::minstd_rand r(seed * 7919u + 1u);
+    for (int i = 0; i < 2500 && ga.phase() != Game::Phase::GameOver; ++i) {
+        if (i % 97 == 50 && ga.phase() == Game::Phase::Roll && !ga.spinPending()) { // developer --event on both
+            ga.triggerEvent(EventKind::Professor);
+            gd.triggerEvent(EventKind::Professor);
+        }
+        const int acting = Authority::actingSlot(ga);
+        const bool computer = ga.isComputer(acting);
+        // States for the wrong-phase checks: the sender is right, the phase is not.
+        for (int k = 0; k < kCommandKinds; ++k) {
+            if (samples.wrongPhase[size_t(k)] || escapeKind(CommandKind(k)) != computer) continue;
+            Command c = make(au, CommandKind(k));
+            if (Authority::legality(ga, c) == Rejection::WrongPhase && au.control(acting).client == kHostClient
+                && (computer ? au.control(acting).controller == Controller::Computer : !ga.isComputer(acting)))
+                samples.wrongPhase[size_t(k)].reset(new Game(ga));
+        }
+        Command c;
+        bool command = true;
+        if (computer) {
+            command = r() % 12 == 0;
+            if (command) c = make(au, r() % 2 ? CommandKind::TakeOverComputer : CommandKind::RequestDemoEnd);
+        } else if ((ga.spinPending() || ga.phase() == Game::Phase::Risiko) && r() % 3) {
+            command = false;
+        } else {
+            c = r() % 5 ? sensible(ga, au, r, seed % 2 == 0) : anyCommand(au, r);
+        }
+        if (!command) {
+            clockStep(ga);
+            clockStep(gd);
+        } else {
+            ++commands;
+            const std::string before = SaveCodec::encode(ga);
+            std::unique_ptr<Game> copy(new Game(ga));
+            const uint64_t revision = au.revision();
+            const CommandResult res = au.submit(c);
+            CHECK(!res.duplicate && res.reason != Rejection::StaleRevision);
+            if (res.accepted) {
+                ++accepted;
+                ++kindCount[size_t(c.kind)];
+                CHECK(res.revision == revision + 1 && au.revision() == revision + 1);
+                CHECK(direct(gd, c) == res.ruleResult);
+                if (!samples.valid[size_t(c.kind)]) {
+                    samples.valid[size_t(c.kind)] = std::move(copy);
+                    samples.command[size_t(c.kind)] = c;
+                }
+            } else {
+                CHECK(au.revision() == revision && SaveCodec::encode(ga) == before);
+                // The window would have made the call where the Game refuses by itself;
+                // it would not have sent the others (seg1:00D2, the menus' gates).
+                const bool windowCalls = res.reason == Rejection::RefusedByRules
+                    || (res.reason == Rejection::WrongPhase && c.kind != CommandKind::OpenCardWindow
+                        && c.kind != CommandKind::RequestDemoEnd);
+                // Declining without an offer is a no-op of a void method (game_cards.cpp:398).
+                if (windowCalls && direct(gd, c) && c.kind != CommandKind::DeclineInvestment) {
+                    std::fprintf(stderr, "%s refused (%s) but the direct call applied (phase %d)\n",
+                                 commandKindName(c.kind), rejectionName(res.reason), int(gd.phase()));
+                    ++failures;
+                }
+            }
+        }
+        drain(ga);
+        drain(gd);
+        const std::string a = SaveCodec::encode(ga), d = SaveCodec::encode(gd);
+        CHECK(a == d);
+        if (a != d) {
+            std::fprintf(stderr, "seed %u step %d: %s diverged\n", unsigned(seed), i,
+                         command ? commandKindName(c.kind) : "clock");
+            return;
+        }
+    }
+}
+
+void checkKind(int k, const Samples& s) {
+    const CommandKind kind = CommandKind(k);
+    const char* name = commandKindName(kind);
+    if (!s.valid[size_t(k)]) { std::fprintf(stderr, "no accepted %s\n", name); ++failures; return; }
+    const Command recorded = s.command[size_t(k)];
+    // Valid: accepted, revision 1, the same state as the direct call.
+    Game g(*s.valid[size_t(k)]), d(*s.valid[size_t(k)]);
+    Authority au(g, kSession);
+    Command c = make(au, kind, recorded.a, recorded.b);
+    const CommandResult ok = au.submit(c);
+    CHECK(ok.accepted && ok.reason == Rejection::None && ok.revision == 1 && au.revision() == 1);
+    CHECK(direct(d, c) == ok.ruleResult);
+    CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
+    // Duplicate: the first answer again, nothing applied twice.
+    const std::string after = SaveCodec::encode(g);
+    const CommandResult again = au.submit(c);
+    CHECK(again.duplicate && again.accepted && again.revision == 1 && au.revision() == 1);
+    CHECK(SaveCodec::encode(g) == after);
+    // Stale revision: a new id that still expects revision 0.
+    Command stale = c;
+    stale.id = nextId++;
+    const CommandResult old = au.submit(stale);
+    CHECK(!old.accepted && old.reason == Rejection::StaleRevision && old.revision == 1);
+    CHECK(SaveCodec::encode(g) == after);
+    // Wrong sender: another client for the acting slot, another slot, an unknown slot.
+    {
+        Game w(*s.valid[size_t(k)]);
+        const std::string start = SaveCodec::encode(w);
+        Authority wa(w, kSession);
+        Command other = make(wa, kind, recorded.a, recorded.b);
+        other.client = 3;
+        CHECK(wa.submit(other).reason == Rejection::NotOwner);
+        Command slot = make(wa, kind, recorded.a, recorded.b);
+        slot.slot = (slot.slot + 1) % kPlayerSlots;
+        CHECK(wa.submit(slot).reason == Rejection::NotYourTurn);
+        Command none = make(wa, kind, recorded.a, recorded.b);
+        none.slot = 9;
+        CHECK(wa.submit(none).reason == Rejection::BadSlot);
+        Command session = make(wa, kind, recorded.a, recorded.b);
+        session.session = kSession + 1;
+        CHECK(wa.submit(session).reason == Rejection::WrongSession);
+        CHECK(wa.revision() == 0 && SaveCodec::encode(w) == start);
+    }
+    // Wrong phase.
+    if (!s.wrongPhase[size_t(k)]) { std::fprintf(stderr, "no wrong phase for %s\n", name); ++failures; return; }
+    Game p(*s.wrongPhase[size_t(k)]);
+    const std::string start = SaveCodec::encode(p);
+    Authority pa(p, kSession);
+    const CommandResult wrong = pa.submit(make(pa, kind));
+    CHECK(!wrong.accepted && wrong.reason == Rejection::WrongPhase && pa.revision() == 0);
+    CHECK(SaveCodec::encode(p) == start);
+}
+
+} // namespace
+
+int main() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    Samples samples;
+    int commands = 0, accepted = 0;
+    for (uint16_t seed = 1; seed <= 8; ++seed)
+        scriptedGame(board, towns, {1, 1, 2, 0, 0, 0, 0, 0}, seed, false, samples, commands, accepted);
+    for (uint16_t seed = 1; seed <= 3; ++seed) // a single human and his computer opponent
+        scriptedGame(board, towns, {1, 0, 0, 0, 0, 0, 0, 0}, seed, false, samples, commands, accepted);
+    for (uint16_t seed = 1; seed <= 3; ++seed) // the title's Demo (DS:14): Escape ends it
+        scriptedGame(board, towns, {2, 2, 0, 0, 0, 0, 0, 0}, seed, true, samples, commands, accepted);
+    std::printf("scripted: %d commands, %d accepted\n", commands, accepted);
+    for (int k = 0; k < kCommandKinds; ++k) std::printf("  %s %d\n", commandKindName(CommandKind(k)), kindCount[size_t(k)]);
+    CHECK(accepted > 500);
+    for (int k = 0; k < kCommandKinds; ++k) checkKind(k, samples);
+
+    // Slot ownership: a remote client's human slot takes only that client's commands.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer();
+        CHECK(au.control(me).controller == Controller::LocalHuman && au.control(2).controller == Controller::Open);
+        CHECK(!au.assignRemote(2, 4) && !au.assignRemote(me, kHostClient) && au.assignRemote(me, 4));
+        CHECK(au.control(me).controller == Controller::RemoteHuman && au.control(me).client == 4);
+        Command c = make(au, CommandKind::Roll);
+        CHECK(c.client == 4);
+        c.client = kHostClient;
+        CHECK(au.submit(c).reason == Rejection::NotOwner);
+        c.id = nextId++;
+        c.client = 4;
+        CHECK(au.submit(c).accepted && au.revision() == 1);
+        CHECK(au.assignLocal(me) && au.control(me).controller == Controller::LocalHuman);
+    }
+    // A human slot the computer drives (Steuerlos keeps the human's control in the table,
+    // seg2:0A2F): seg1:00D2 drops his input.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer();
+        g.setComputer(me, true); // the status byte 2 without a change of the table
+        Command roll = make(au, CommandKind::Roll);
+        roll.client = kHostClient;
+        const CommandResult r = au.submit(roll);
+        CHECK(!r.accepted && r.reason == Rejection::ComputerTurn);
+        au.resetControls();
+        CHECK(au.control(me).controller == Controller::Computer);
+        CHECK(au.submit(make(au, CommandKind::Roll)).reason == Rejection::NotOwner);
+    }
+    // Mitspieler (seg2:5E93) and the takeover (seg1:0253) change the table with the game.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer(), other = (me + 1) % 2;
+        CHECK(au.submit(make(au, CommandKind::SwitchDriver, other)).accepted);
+        CHECK(g.isComputer(other) && au.control(other).controller == Controller::Computer);
+        CHECK(au.submit(make(au, CommandKind::SwitchDriver, me)).accepted);
+        CHECK(g.isComputer(me) && au.control(me).controller == Controller::Computer);
+        const CommandResult t = au.submit(make(au, CommandKind::TakeOverComputer));
+        CHECK(t.accepted && !g.isComputer(me) && au.control(me).controller == Controller::LocalHuman);
+        CHECK(au.revision() == 3);
+    }
+    // Names for reports.
+    CHECK(std::string(commandKindName(CommandKind::TakeOverComputer)) == "TakeOverComputer");
+    CHECK(std::string(rejectionName(Rejection::RefusedByRules)) == "RefusedByRules");
+
+    if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}
