@@ -217,6 +217,14 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             screen_.applySettings(screen_.options().settings());
             syncColorcycle();
         }
+        // seg1:B2FC ff.: switching Wave on opens WaveMix (seg1:2B9A) and, when that works,
+        // seg2:BB48 laughs: random(1) of the game's generator (seg6:1343), sound 3 or 29 on
+        // channel 5 — also at the title, where the session's generator goes on.
+        if (r == OptionsView::Result::Toggled && screen_.options().toggled() == Settings::Wave)
+            if (const int laugh = waveSwitchLaugh(screen_.options().settings().value[Settings::Wave] != 0,
+                                                  sound_.available(), play_.game().sessionRandom());
+                laugh >= 0)
+                sound_.play(kDragoLaughChannel, laugh);
         if (r == OptionsView::Result::Close) {
             screen_.options().close();
             if (screen_.title()) openTitle();

@@ -155,6 +155,10 @@ struct Calendar {
 // with his picture calls it right before its modal window seg6:51EA opens.
 constexpr int kDragoLaughChannel = 5;
 int dragoLaugh(MsRandom& rng);
+// The options window's Wave switch (seg1:B2FC ff.): switched on, WaveMix opens (seg1:2B9A)
+// and, when it works, seg2:BB48 laughs from the game's generator. -1: no laugh (switched
+// off, or no sound device: rally.exe then returns at seg1:B31D without a draw).
+int waveSwitchLaugh(bool switchedOn, bool deviceOpen, MsRandom& rng);
 
 // A sit-out message on the way of nextPlayer: the language text, the player and the
 // channel-5 sound that starts before the message opens (-1: none from the rules).

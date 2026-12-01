@@ -4363,10 +4363,16 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   emitted before each notice (`Game::dragoAct`, `nextPlayer` → `SitOutText::sound`).
   seg2:BE2D: an empty chosen hand slot jumps to BE96, giving a property (seg2:BCAF);
   the rebuild did nothing there. Weihnachten's gift seg3:1257 plays Hebel05 on channel
-  2 before its message seg3:126F; the rebuild played it after. Not rebuilt: seg1:B326
-  also calls seg2:BB48 when Wave is switched on in a window procedure of seg1 (after
-  seg1:2B9A succeeds), a laugh and a draw outside the game rules (unverified which
-  window).
+  2 before its message seg3:126F; the rebuild played it after. *Round options-wave:*
+  seg1:B326 is the options window OPTION's command for the Wave switch (WM_COMMAND
+  0x1392, seg1:B2CA → B2E2): without WaveMix (DS:954E = 0) seg1:2C9B(0, 7, 0) refuses;
+  otherwise DS:B5D0 toggles; switched on, seg1:2B9A opens WaveMix and, when that works,
+  seg2:BB48 laughs — random(1) of the game's generator (seg6:1343) and sound 3 or 29 on
+  channel 5 — also at the title, where the session's generator goes on; switched off,
+  seg1:2E1A closes it. Rebuilt: `waveSwitchLaugh` (src/rules.cpp,
+  tests/drago_laugh_test.cpp), called by the game window after the options window's
+  Wave switch with the session generator. Not rebuilt: the refusal without a device (the
+  recomp keeps the switch usable).
 - **Pause** keys 1–4 (seg4:018B → seg6:0DA0(key − 1, 1)): DS:1642 = 0–3, saved as
   `[Setup] Pause` (seg6:0EBF; read at seg6:0D60, values > 3 become 0), and
   MEMO01–04 for 0–3 on channel 0. seg6:0EE0(ms) waits ms × DS:858E[DS:1642] =
