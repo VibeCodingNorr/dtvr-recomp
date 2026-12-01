@@ -4356,8 +4356,27 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   compass, so the compass keeps its first paint. Rebuilt in `GameScreen::captureCompass`
   (src/game_screen_map.cpp): the first frame with the window open draws the view and its
   sprites 1:1 into a 0x60 × 0x60 target, black outside the view; before, the world
-  bitmap alone was shown. **Approximations:** the film follows as before; the window
-  centred.
+  bitmap alone was shown. The modal loop pumps its queue empty (seg6:107A → 03F7, where
+  the first WM_PAINT is dispatched) before its first game pass (seg6:1086 → seg2:1C37),
+  so the compass shows the DIB of the last pass before the window; the rebuild captures
+  the first frame drawn with the window open (at most one pass later).
+  **The flow around it** (round nails-compass, replaces the approximation "the film
+  follows as before; the window centred"): seg3:1CB0 registers the class (seg6:1484),
+  CreateWindow at (0, 0) (seg3:1D3B) and WM_CREATE centres it in the canvas DS:40
+  (seg3:246A → seg6:0000: GetWindowRect of both, (outer − inner) / 2, negative → 0);
+  BringWindowToTop, SetFocus and the modal loop seg6:0FB4 (seg3:1D68). The confirm
+  (seg3:2096) places the nails two cells away (seg8:67F8, duration seg2:0368 · 4), stamps
+  tile 0x20E (seg6:273B) and sets tile flag 0x20 (seg2:3305), then DestroyWindow
+  (seg3:2192) and the map repaint (seg6:29FC / 2BD9). After the loop: `Naegel.wav` on
+  channel 7 (wsprintf DS:31E2, seg1:2D40 at seg3:1D98), the FLIC `karte1.flc` (DS:31F4)
+  at (10, 10) in DS:40 with one pass (seg7:62AA at 1DCE, centred by its WM_CREATE
+  seg7:6477), the modal wait on DS:A050 (1DDA), its close (seg7:63A3), channel 7 stopped
+  (seg1:317D at 1DF1), the class unregistered (seg6:1508 at 1E3D) and only then WM_COMMAND
+  0x2710 posted (1E50): the one-reel spin follows the film. No rule draw lies between the
+  confirm and the spin. The rebuild matches: `NailsView` centred, the obstacle at once
+  (`Game::playCard`), `FilmCue{1, 1, "Naegel.wav"}` started with the sound on channel 7
+  and stopped with it (game_window_frame.cpp), the slot window after the queued films
+  (`setFilmsQueued`); the spin's draw is taken at the card (no draw between, above).
 - **Water case** (round 75, rules revision 32): player record +0x2D is the
   vehicle state — 0 land, 1 turning into a boat (+0x2E counts up to 0x18,
   seg2:1793), 2 boat, 3 turning back (seg2:17EE, back to 0 at +0x2E = 0) —
