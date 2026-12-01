@@ -4641,9 +4641,20 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (`club_map.bmp`, hebel / red_foot / redet / sm_rlyy / licht), SIEG (`sieg.bmp`,
   `s_bann_d.bmp`, `butt/sbs/sieg/*.sbs`) and BILANZ (`bil_leer.bmp`, `bilanz.sbs` and
   the same intro / ziel files) hold none, so they look the same either way;
-  `bilanz.bmp`, `zielausl.bmp` and `zielclub.bmp` (33 land pixels each) have no string
-  in rally.exe, and `club.bmp` (DS:1388) belongs to the intro (seg7:21CC), before any
-  DAC write. **Rebuilt:** `RecordCanvas::texture` (finish and victory) lays the DAC's
+  `bilanz.bmp`, `zielausl.bmp` and `zielclub.bmp` (33 land pixels each, a 9 × 12 block
+  at (462, 324)) have no string in rally.exe (strings.txt: only `%s\ziel.bmp` DS:4CB6,
+  `%s\club_map.bmp` 4D19, `%s\bil_leer.bmp` 7CDA, `%s\club.bmp` 1388 and
+  `%s\clubfoto.bmp` 1366), so they are never shown; the announcement and BILANZ show
+  only the clean pictures above (and `ziel\smstep.sbs`, `misc.sbs`: none either), so
+  they need no DAC overlay. `club.bmp` (DS:1388) belongs to the intro (seg7:21CC; its 33
+  land pixels take the last map redraw's season colours only when the intro is replayed
+  from the title after a game — not rebuilt, the intro keeps its file's colours) and
+  `clubfoto.bmp` (seg7:1A98) holds none. *Two more callers of seg5:3C56* (round
+  scene-palette-2): PLAYER (CreateWindow class DS:1DD4 at seg1:03CB → DS:A7B4; 0 at
+  seg1:03E4, 1 at 0467) and TITEL (class DS:17EF at seg8:0413 → DS:17DC; 0 at seg8:0426,
+  1 at 047C) stop the cycle too. In the rebuild the map is not drawn behind the title or
+  the setup, so nothing cycles there, and their pictures (`butt/<n>/<lang>/t.bmp`,
+  `butt/<n>/pl_menu/*.bmp`, checked for 1, 6 and 8) hold no cycled index: the same. **Rebuilt:** `RecordCanvas::texture` (finish and victory) lays the DAC's
   last entries over the backdrop's palette (`shownPalette`), and the game screen stops
   the water cycle while ZIEL, the announcement, SIEG, BILANZ or OUTLINE exist (seg5:3C56
   pushes at seg7:267F / 37A3 / 73B4, seg8:893C, seg1:A849), so their pictures keep the
