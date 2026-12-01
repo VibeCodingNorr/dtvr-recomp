@@ -4756,10 +4756,23 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   `%s\club_map.bmp` 4D19, `%s\bil_leer.bmp` 7CDA, `%s\club.bmp` 1388 and
   `%s\clubfoto.bmp` 1366), so they are never shown; the announcement and BILANZ show
   only the clean pictures above (and `ziel\smstep.sbs`, `misc.sbs`: none either), so
-  they need no DAC overlay. `club.bmp` (DS:1388) belongs to the intro (seg7:21CC; its 33
-  land pixels take the last map redraw's season colours only when the intro is replayed
-  from the title after a game — not rebuilt, the intro keeps its file's colours) and
-  `clubfoto.bmp` (seg7:1A98) holds none. *Two more callers of seg5:3C56* (round
+  they need no DAC overlay. `club.bmp` (DS:1388) belongs to the intro (seg7:21CC; 33
+  land pixels) and `clubfoto.bmp` (seg7:1A98) holds none. *Round intro-palette:* the
+  intro cannot run after a game: its window class INTRO is created only at seg7:0047
+  and club.bmp loaded only at 21CC, both inside seg7:0000, whose one caller is the
+  set-up seg5:0188 (`[Setup] ShowIntro`, DS:9562), called once by WinMain seg1:0028
+  (itself called once by the start-up code seg10:035A). At that point no DAC entry has
+  been written: the colour cycle's timer starts at seg5:01EB and the map with its season
+  colours is loaded at seg5:01A0, both after the intro; seg5:2FB4 is the only DAC
+  writer. The intro's WM_PAINT selects and realizes the game palette DS:A130 (seg7:2366 /
+  2379; created from `PAL` at seg5:006E → 2C33, before the intro), so the DAC holds
+  `PAL`. `PAL` and club.bmp's colour table differ in the same 18 entries as bb.bmp's
+  (16, 17, 118, 145–148, 152, 153, 155–159, 161, 162, 208, 254), and neither club.bmp nor
+  clubfoto.bmp has a pixel of these (German installation, all 480 × 360 pixels). So
+  club.bmp always shows its file's colours, as the rebuild does (it also plays the
+  intro only before the first title, `GameWindow`); the earlier note that a replay from
+  the title would take the last season colours was wrong. *Not checked:* the intro's
+  SBS frames against those 18 entries (they are converted with club.bmp's table). *Two more callers of seg5:3C56* (round
   scene-palette-2): PLAYER (CreateWindow class DS:1DD4 at seg1:03CB → DS:A7B4; 0 at
   seg1:03E4, 1 at 0467) and TITEL (class DS:17EF at seg8:0413 → DS:17DC; 0 at seg8:0426,
   1 at 047C) stop the cycle too. In the rebuild the map is not drawn behind the title or
