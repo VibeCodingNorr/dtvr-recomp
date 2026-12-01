@@ -350,7 +350,9 @@ void GameWindow::updateFrame(int frame) {
              || !stopSequencesDone(stopSequences());
     const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),
                                     [](const SoundCue& c) { return c.pauseMs > 0; });
-    if (!modal_ && !moving_ && !paused && play_.update(SDL_GetTicks(), true)) report();
+    if (!modal_ && !moving_ && !paused && computerStepMayRun(play_.game().computerControls(), modalState())
+        && play_.update(SDL_GetTicks(), true))
+        report();
     // seg2:1618: after the field action (its message, town dialog, card dialog or card
     // shop run modally) the original checks the forced sale (seg1:4E39) and calls
     // nextPlayer (seg2:06FC) at once: a human does not press Enter again.
