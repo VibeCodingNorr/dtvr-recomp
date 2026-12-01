@@ -9,6 +9,7 @@
 #pragma once
 
 #include "busy_cursor.hpp"
+#include "computer_replay.hpp"
 #include "controller.hpp"
 #include "display_control.hpp"
 #include "game_screen.hpp"
@@ -80,6 +81,7 @@ private:
     bool turnMenuDue();
     bool computerTurnMenuDue(); // a computer's turn start before its first command
     int computerMenuTurn_ = -1, computerMenuFrame_ = 0; // ONFIELD shown at that computer turn
+    Uint32 computerMenuAt_ = 0;                         // and when (seg6:1532's wait)
     void openTitle();
     void startGame(bool fresh = false);
     void askQuit(bool reopenMain);
@@ -87,6 +89,7 @@ private:
     void command(int id);
     // game_window_frame.cpp
     void updateFrame(int frame);
+    ReplayTiming replayTiming() const; // computer_replay.hpp: pause factor, DS:16
     bool gameWindowOpen(); // a window of rally.exe other than its menus (part of modal_)
     // The INTRO window has gone (its own end or a skip): the title follows at once.
     void finishIntro();

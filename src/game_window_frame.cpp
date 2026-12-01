@@ -6,6 +6,7 @@
 // limit and the turn menu.
 #include "game_window.hpp"
 
+#include "computer_replay.hpp"
 #include "event_scenes.hpp"
 #include "panel.hpp"
 
@@ -326,11 +327,14 @@ void GameWindow::updateFrame(int frame) {
     updateInvest();    // the investment offer (seg8:6FBF): game_window_dialogs.cpp
     // A finish or stage announcement still to be shown holds the game too (rally.exe runs
     // them inside the field action, seg2:11A6 ff.): no computer turn runs ahead of them.
-    // seg4:0B76: every command closes ONFIELD first; a computer's first command (the card
-    // choice's 0x406 / 0x407, seg5:7102 state 1) comes with the next idle pass after the
-    // menu opened at its turn start, so the menu is seen for about one pass.
+    // seg4:0B76: every command closes ONFIELD first; a computer's first command comes from
+    // state 2 / 3 (seg5:6DA3 / 6F4F) one pass after the card choice (state 1), through
+    // seg6:1532, which waits seg6:0F60(1000) before it posts 0x406 / 0x407
+    // (computer_replay.hpp). The choice itself is drawn when the menu closes (no other draw
+    // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
-        && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer()))
+        && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
+        && SDL_GetTicks() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
         menu_.close();
     modal_ = recompMenu_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
@@ -374,6 +378,7 @@ void GameWindow::updateFrame(int frame) {
         openMenu("ONFIELD");
         computerMenuTurn_ = play_.game().turnSerial();
         computerMenuFrame_ = frame;
+        computerMenuAt_ = SDL_GetTicks();
     }
     // A held arrow drives on field by field once the car has reached its field.
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
@@ -427,6 +432,15 @@ bool GameWindow::gameWindowOpen() {
            || screen_.slotActive(screen_.presentationNow()) || screen_.eventSceneActive(screen_.sceneNow())
            || play_.game().spinPending() // seg2:6426 returns only when its window has closed
            || screen_.risiko().blinking(SDL_GetTicks());
+}
+
+// The timing of the computer's waits in the windows (computer_replay.hpp): the pause
+// factor of seg6:0EDE and DS:16. "Computerzüge" stays out (tempo 1) until the user decides.
+ReplayTiming GameWindow::replayTiming() const {
+    ReplayTiming t;
+    t.pauseFactor = screen_.settings().pauseFactor();
+    t.demoEnding = play_.game().demoEnding();
+    return t;
 }
 
 } // namespace dtvr

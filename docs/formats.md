@@ -2659,10 +2659,36 @@ own: the property cards, status cards, Walzen, Risiko, Tschüss, Punch.
   computer's turn start (seg2:0864 → 068F has no seg2:5C02 test; 068F itself only
   waits for the message queue, seg2:06A3, opens the menu, seg2:06C9, greys "Karte
   einsetzen" without cards, seg2:06E5, and sets DS:96A0 = 1); the computer's first
-  command (seg5:7102 state 1 posts 0x406 / 0x407 from the next idle pass) closes it
-  through seg4:0B76. *Round onfield-computer:* the window opens ONFIELD once at a
-  computer's turn start and closes it one frame later, before the computer's first
-  action. A player is not quick enough to pick an item in that frame.
+  command closes it through seg4:0B76. *Round onfield-computer:* the window opens ONFIELD
+  once at a computer's turn start. *Corrected (round computer-waits):* state 1
+  (seg5:6D71) only chooses the card (seg5:7386) and sets state 2 or 3; the next pass,
+  state 2 (seg5:6DA3) / 3 (6F4F) calls seg6:1532(0x406 / 0x407), which waits
+  seg6:0F60(1000) (seg6:1546, 31 passes) before it posts WM_COMMAND to the main window
+  DS:42 (seg6:155F). ONFIELD therefore stays open for about 2 + 31 game passes, 660 ms
+  (40 ms once a demo ends, DS:16), not one frame; no item highlight moves. Rebuilt:
+  `computerFirstCommandMs` (src/computer_replay.cpp) and the close in
+  game_window_frame.cpp; the card choice is still drawn when the menu closes (no other
+  draw of the game lies between, so the order is unchanged). seg1:00D2 keeps a human's
+  keys and clicks from the menu meanwhile (round input-filter).
+
+### Computers in the windows: waits (round computer-waits)
+
+- rally.exe's computer drives the windows a human sees (plan:
+  notes/computer-windows-plan.md in the analysis directory): ONFIELD, the card window
+  (seg3:4161), SELPLAYER (seg2:5555), ESTATES (seg1:49D4), the card shop (seg3:4266) and
+  the forced sale (seg1:50D1), with two kinds of wait between its keys.
+  seg6:0F60(n) runs `n >> 5` game passes (seg6:0F80–0FA8), seg6:0EDE(n) first
+  multiplies n by the pause factor DS:858E[DS:1642] (seg6:0EF2 → 0E3A, the keys 1–4)
+  and truncates it to 16 bits (seg6:0F18 _ftol, 0F1D), then the same; a pass is paced to
+  20 ms (seg6:0CDF(20) in seg2:1C37). Both return at once while DS:16 is set (seg6:0F20 /
+  0F74). Rebuilt as `replayPasses` / `replayMs` and `ReplayCursor` (a step list, each step
+  after its wait) in `src/computer_replay.{hpp,cpp}` (no SDL,
+  `tests/computer_replay_test.cpp`); `GameWindow::replayTiming` supplies
+  `Settings::pauseFactor()` and DS:16. **Pending user decision:** whether the recomp's
+  "Computerzüge" (`Settings::computerTempo`) also divides these waits as it divides the
+  message waits; `ReplayTiming::tempo` is the hook, kept at 1 (rally.exe's timing). The
+  windows themselves follow in later rounds (card window, SELPLAYER, ESTATES, card shop,
+  forced sale).
 
 Rebuilt in `src/ne_strings.cpp` (readNeMenu) and `src/menu_view.cpp`; flow in
 `src/game_screen.cpp`. Simplifications: ONFIELD opens whenever a human player is
