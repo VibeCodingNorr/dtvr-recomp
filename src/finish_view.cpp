@@ -74,7 +74,7 @@ bool FinishView::update(Uint32 now) {
 
 void FinishView::draw(Uint32) {
     if (!active_ || !shown_) return; // created without WS_VISIBLE (style 0x44000000, seg7:264F)
-    SDL_Texture* texture = canvas_.texture(renderer_);
+    SDL_Texture* texture = canvas_.texture(renderer_, dac_);
     if (!texture) return;
     // Window centred on the canvas (seg6:0000, round 111); the scene inside the
     // 8-pixel frame.

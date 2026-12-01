@@ -6,6 +6,7 @@
 // with the backdrop bitmap's palette.
 #pragma once
 
+#include "dac_colours.hpp"
 #include "record_paint.hpp"
 #include "sdl_assets.hpp"
 
@@ -44,8 +45,13 @@ public:
     void paint(const std::vector<PaintRecord>& records);
     RecordPainter& painter() { return painter_; }
     const PaintImage& screen() const { return screen_; }
-    // The window image as a texture (rebuilt by the calls above).
-    SDL_Texture* texture(SDL_Renderer* renderer);
+    // The window image as a texture (rebuilt by the calls above). With `dac` the entries
+    // rally.exe's DAC writes last held (water 0x90..0x99, season land 0x33..0x38) replace
+    // the bitmap's: ZIEL and SIEG stop the colour cycle (seg5:3C56(0) at seg7:267F / 37A3
+    // / 73B4) and the DAC keeps its last phase while they show (round scene-palette).
+    SDL_Texture* texture(SDL_Renderer* renderer, const DacColours* dac = nullptr);
+    // The palette the texture uses: the bitmap's, with the DAC entries over it.
+    std::vector<SDL_Color> shownPalette(const DacColours* dac) const;
 
 private:
     int width_, height_;
@@ -56,6 +62,8 @@ private:
     std::vector<SDL_Color> palette_;
     Texture texture_{nullptr, SDL_DestroyTexture};
     bool dirty_ = true;
+    uint32_t dacSerial_ = 0;
+    bool dacUsed_ = false;
 };
 
 } // namespace dtvr

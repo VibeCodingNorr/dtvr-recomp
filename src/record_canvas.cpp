@@ -76,12 +76,26 @@ void RecordCanvas::paint(const std::vector<PaintRecord>& records) {
     dirty_ = true;
 }
 
-SDL_Texture* RecordCanvas::texture(SDL_Renderer* renderer) {
+std::vector<SDL_Color> RecordCanvas::shownPalette(const DacColours* dac) const {
+    std::vector<SDL_Color> colours = palette_;
+    if (!dac) return colours;
+    for (size_t i = 0; i < colours.size(); ++i) {
+        DacColours::Rgb rgb;
+        if (dac->colour(int(i), rgb)) colours[i] = SDL_Color{rgb.r, rgb.g, rgb.b, 255};
+    }
+    return colours;
+}
+
+SDL_Texture* RecordCanvas::texture(SDL_Renderer* renderer, const DacColours* dac) {
+    if ((dac != nullptr) != dacUsed_ || (dac && dac->serial() != dacSerial_)) dirty_ = true;
     if (!dirty_ && texture_) return texture_.get();
     if (screen_.pixels.empty() || palette_.empty()) return nullptr;
     Surface s(SDL_CreateRGBSurfaceWithFormat(0, width_, height_, 8, SDL_PIXELFORMAT_INDEX8), SDL_FreeSurface);
     if (!s) return nullptr;
-    SDL_SetPaletteColors(s->format->palette, palette_.data(), 0, int(std::min<size_t>(palette_.size(), 256)));
+    const std::vector<SDL_Color> colours = shownPalette(dac);
+    dacUsed_ = dac != nullptr;
+    dacSerial_ = dac ? dac->serial() : 0;
+    SDL_SetPaletteColors(s->format->palette, colours.data(), 0, int(std::min<size_t>(colours.size(), 256)));
     for (int y = 0; y < height_; ++y)
         std::copy_n(&screen_.pixels[size_t(y) * size_t(width_)], width_, static_cast<uint8_t*>(s->pixels) + y * s->pitch);
     texture_.reset(SDL_CreateTextureFromSurface(renderer, s.get()));

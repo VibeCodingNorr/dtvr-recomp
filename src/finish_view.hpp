@@ -26,6 +26,8 @@ class FinishView {
 public:
     // B1-B8 of assorted.sbs for the 8-pixel border of seg6:1A68 (round 112).
     void setSprites(SpriteLookup sprites) { borderSprites_ = std::move(sprites); }
+    // The DAC entries the scene's pixels show (record_canvas.hpp: the cycle stands still).
+    void setDac(const DacColours* dac) { dac_ = dac; }
     FinishView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const int& canvasWidth, const int& canvasHeight);
     // Builds the scene for the driver letter and the town (OEM name); false when the
     // pictures are missing (the original then skips the sequence, seg7:26E8).
@@ -47,6 +49,7 @@ private:
     char language_; // the lan.inf letter DS:A0F0 (seg5:028C)
     const int& canvasWidth_; // the shared layout's size (live widescreen switch)
     const int& canvasHeight_;
+    const DacColours* dac_ = nullptr;
     RecordCanvas canvas_{0x1E0, 0x168, FinishScene::kRecords};
     FinishScene scene_;
     Uint32 lastPass_ = 0;

@@ -91,6 +91,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
     subtitles_.setSprites([this](const std::string& name) { return sprite(name); });
     balance_.setSubtitles(&subtitles_);
     sight_.setDac(&dac_), options_.setDac(&dac_), slot_.setDac(&dac_); // windows shown over the cycling map
+    finish_.setDac(&dac_), victory_.setDac(&dac_); // ZIEL / SIEG: the DAC's last phase
     seenSpin_ = game.spinSerial();
     shownField_.fill(-1);
     std::cout << "Schrift: " << text_.fontDescription() << "\n";
@@ -743,7 +744,11 @@ void GameScreen::drawMap() {
     if (!world_) return;
     syncObstacleTiles(settings_.value[Settings::Views] != 0);
     syncEastTiles(settings_.value[Settings::Views] != 0);
-    cyclePalette(colorcycle);
+    // seg5:3C56(0) clears DS:13A4 while OUTLINE (seg1:A849), the ZIEL windows (seg7:267F,
+    // 37A3), SIEG (seg7:73B4) and BILANZ (seg8:893C) exist: the cycle stands still and the
+    // DAC keeps its last phase, which their pictures then show (record_canvas.hpp).
+    if (!(finish_.active() || stage_.active() || victory_.active() || balance_.active() || overview_.isOpen()))
+        cyclePalette(colorcycle);
     tickAmbient(settings_.value[Settings::Views] != 0);
     const SDL_Point origin = viewOrigin();
     applySeasonGround(origin);

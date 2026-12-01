@@ -4577,9 +4577,23 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   the map; `DacTexture` (`src/dac_texture.cpp`) keeps the pixels of a picture
   holding such an index and converts it again when they change. The game's sprite
   sets, its BMPs (`GameScreen::art`), the sight picture, the options window and the
-  slot machine follow them; tests/dac_colours_test.cpp. **Not rebuilt:** the scenes
-  ZIEL, Sieg and BILANZ (the DAC keeps the last water phase and land colours there;
-  they still show their files' colours), and the options window opened from the title
+  slot machine follow them; tests/dac_colours_test.cpp. *Round scene-palette:* the
+  scenes' pictures checked pixel by pixel in the German installation (indices
+  0x33–0x38 and 0x90–0x99, 0xFF as the sprites' transparency left out): ZIEL's finish
+  holds them in `butt/sbs/ziel/` duo (114 water), floete (1230), happy (5514), jazz
+  (1184), tuba (723), frau (420 land), pauke (16 land) and the cars ezielcar (72 water,
+  3 land), jzielcar (684), uzielcar (72), vzielcar (6 land); its backdrop `ziel.bmp`,
+  the banner and the 46 town photos `butt/d/ziel/*.bmp` hold none. The announcement
+  (`club_map.bmp`, hebel / red_foot / redet / sm_rlyy / licht), SIEG (`sieg.bmp`,
+  `s_bann_d.bmp`, `butt/sbs/sieg/*.sbs`) and BILANZ (`bil_leer.bmp`, `bilanz.sbs` and
+  the same intro / ziel files) hold none, so they look the same either way;
+  `bilanz.bmp`, `zielausl.bmp` and `zielclub.bmp` (33 land pixels each) have no string
+  in rally.exe, and `club.bmp` (DS:1388) belongs to the intro (seg7:21CC), before any
+  DAC write. **Rebuilt:** `RecordCanvas::texture` (finish and victory) lays the DAC's
+  last entries over the backdrop's palette (`shownPalette`), and the game screen stops
+  the water cycle while ZIEL, the announcement, SIEG, BILANZ or OUTLINE exist (seg5:3C56
+  pushes at seg7:267F / 37A3 / 73B4, seg8:893C, seg1:A849), so their pictures keep the
+  last phase. **Not rebuilt:** the options window opened from the title
   before a game (the DAC then still holds the palette's own entries, as here). Not
   modelled by decision: seg5:2FB4 is the only DAC writer (from seg5:3C43 and 3DF2)
   and the scenes realize the same DS:A130, so nothing restores the entries; the water
