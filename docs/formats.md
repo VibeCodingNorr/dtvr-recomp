@@ -2242,8 +2242,10 @@ Round 20 (player setup and the end of computer games):
   difference beyond that pass, so no code change.
   Approximations: the rebuild's computer arrives at once, so its arrival phase
   counts as after the Return (DS:10 restored, `Game::steerlessTakesWheel` /
-  `returnEffects`); a takeover after the computer has arrived ends the turn as a human's
-  arrival does (the computer's town purchases do not run); the takeover itself acts on
+  `returnEffects`); a takeover after the computer has arrived but before its town dialog
+  opens ends the turn as a human's arrival does (the human uses the dialog himself); once
+  the dialog runs, seg1:49D4 plays the computer's plan on (no seg2:5C02 test, round
+  computer-town-dialog); the takeover itself acts on
   `escapePlayer`, not on a change message's candidate; the rebuild's phase `Balance` counts
   as without DS:94C4 for the takeover (`computerEscapeAction`) also while BILANZ does not
   exist yet (the filter then drops the input, Escape does nothing); `GameOver` counts as
