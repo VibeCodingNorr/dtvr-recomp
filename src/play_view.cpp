@@ -155,7 +155,8 @@ bool PlayView::update(Uint32 now, bool stepwise) {
     // Computer slots start their turn in the spin phase (seg5:6BF2: state 1).
     const bool computerDue = g.computerControls() && g.phase() == Game::Phase::Roll;
     if (stepwise && (g.computerTurnRunning() || computerDue)) return g.computerAdvance();
-    if (computerDue) return g.runComputerTurn();
+    // A Steuerlos drive (seg2:0A2F) starts after the human's own spin, in the Move phase.
+    if (computerDue || g.computerTurnRunning()) return g.runComputerTurn();
     if (g.phase() != Game::Phase::Risiko) { nextTick_ = 0; return false; }
     if (int(now - risikoHold_) < 0) { nextTick_ = 0; return false; }
     if (!nextTick_) nextTick_ = now + Uint32(g.risikoTickMs());

@@ -8,7 +8,11 @@ a checked item such as ONFIELD, where rally.exe's Escape does nothing. Backspace
 the entry "Originales Spielmenü" keep RIGHTBTN. On a computer's turn Escape (and a right
 click) never reach the menu: seg1:00D2 hands them to seg1:01D7, which takes the computer
 over as a human, or in the demo without humans ends it (seg1:021D, back to the title);
-during a Steuerlos turn they do nothing (docs/formats.md "Taking over a computer").
+during a Steuerlos drive (from the start of the move, seg2:0A2F, to the Return of the
+arrival, seg2:0CF9, while DS:10 holds the driver's status) they do nothing; before the
+spin a computer under Steuerlos is taken over like any other (docs/formats.md "Taking
+over a computer"). Windows that clear DS:94C4 (OUTLINE, OPTION, ZIEL, SIEG, BILANZ) take
+Escape themselves; no takeover there.
 An open recomp menu still takes Escape first (it closes).
 Deliberate deviation: in the title menu MAIN, rally.exe's Escape posts the checked item (seg5:543D:
 GETMENUSTATE & MF_CHECKED → WM_COMMAND), which is "Neues Spiel"; the recomp opens its

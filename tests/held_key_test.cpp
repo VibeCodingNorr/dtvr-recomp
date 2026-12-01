@@ -110,7 +110,8 @@ int main() {
         CHECK(g.step(Direction::Left) && g.players()[0].field == 0 && g.stepsTaken() == 0);
         CHECK(!g.arrivalDue()); // back on the field with no step taken: nothing to arrive at
     }
-    // A computer turns back at once (its route avoids such links; approximation).
+    // A computer never stands at a closed barrier: its route (seg5:72C2) loses masked links
+    // (seg5:8B1B) and obstacles without their card (seg5:8453); Game::stopAtBarrier's guard.
     {
         Game g = prepared(board, towns, 2);
         if (g.currentPlayer() == 0 && g.roll() && g.phase() == Game::Phase::Move) {

@@ -288,7 +288,8 @@ public:
     int risikoTickMs() const;
     // Computer players (game_ai.cpp). Slots 0..humans-1 start as humans (status 1);
     // setComputer switches a slot to status 2. runComputerTurn plays the current
-    // turn when it belongs to a computer or the player is under Steuerlos.
+    // turn when it belongs to a computer, and the drive of a player under Steuerlos
+    // (from the spin on, steerlessTakesWheel).
     bool setComputer(int player, bool computer);
     // Mitspieler (menu 1066, seg4:0804 -> seg2:5E93): toggles the slot between human
     // and computer. Only possible from MAIN1, which opens from the turn menu ONFIELD
@@ -298,6 +299,11 @@ public:
     bool switchDriver(int player);
     bool isComputer(int player) const;
     bool computerControls() const;
+    // DS:10: the status byte a Steuerlos driver had before seg2:0A2F made it 2 (0: none).
+    int steerlessSavedStatus() const { return steerSaved_; }
+    // The P<status> directory of the portrait (seg2:2F50): 1 while DS:10 = 1, a human
+    // under Steuerlos keeps his own portrait while the computer drives.
+    int portraitStatus(int player) const;
     bool runComputerTurn();
     // One stage of a computer turn (round 32): card / spin and route, then one field
     // step per call, then the stop's actions and the end of the turn. The same draws
@@ -547,6 +553,10 @@ private:
     // seg2:61B7: the move starts with `allowance` fields unless the player is shut
     // in (seg5:99B3); false when the turn ended instead.
     bool startMove(int allowance);
+    // seg2:0A2F, after a spin (seg2:66D1) or an "n Felder" card (seg3:3ABA ff.) started
+    // the move: under Steuerlos (bit 0x20) the status goes to DS:10 and becomes 2, the
+    // bit is cleared and the computer drives from its route plan (state 5, DS:8D2A = 1).
+    bool steerlessTakesWheel();
     void startRisikoLevel(int level);
     void finishRisiko();
     // game_events.cpp
@@ -581,7 +591,10 @@ private:
     int turnSerial_ = 0;
     bool aiTurn_ = false;                   // a computer turn is between stages (not saved)
     int aiPlayer_ = -1;
-    bool aiSteerless_ = false;
+    bool aiSteerless_ = false;              // DS:8D2A: random(1000) route scores
+    // DS:10: the status saved by seg2:0A2F until the Return restores it (seg2:0CF9). Not
+    // saved: rally.exe and the rebuild save only at a turn start or between turns.
+    uint8_t steerSaved_ = 0;
     std::vector<int> aiRoute_;              // fields still to drive
     bool aiRoutePlanned_ = false;           // state 5 (seg5:72C2) has run for this move
     bool yellowPending_ = false;            // yellow field waits for a discard

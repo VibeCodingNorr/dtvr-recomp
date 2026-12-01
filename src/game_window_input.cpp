@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Input of the game window (game_window.hpp) in the order of rally.exe's modal
-// windows: display keys, films, intro, sights, the steering cross, the recomp menu,
+// windows: display keys, the quit question, the filter of a computer's turn (seg1:00D2,
+// computerTurnFilter), films, intro, sights, the steering cross, the recomp menu,
 // messages, menus, the scenes, the full-canvas windows, the slot machine, overview
 // and surroundings, then the game's dialogs (game_window_dialogs.cpp), the map and
 // the main window's keys.
 #include "game_window.hpp"
 
+#include "input_filter.hpp"
 #include "music_menu.hpp"
 
 #include <ctime>
@@ -30,6 +32,36 @@ bool isArrow(SDL_Keycode k) { return k == SDLK_UP || k == SDLK_DOWN || k == SDLK
 bool mainWindowKey(SDL_Keycode key) {
     return key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE || key == SDLK_BACKSPACE
            || key == SDLK_ESCAPE || isArrow(key);
+}
+
+// The Windows 3.1 message of an SDL input event, for seg1:00D2 (input_filter.hpp). F8 is a
+// recomp key (the recomp menu's Audio page) and stays out of the filter; a key with Alt
+// held, and F10, are WM_SYSKEYDOWN / UP.
+PumpMessage pumpMessage(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_KEYDOWN:
+    case SDL_KEYUP: {
+        const SDL_Keycode k = event.key.keysym.sym;
+        if (k == SDLK_F8) return PumpMessage::Other;
+        if ((event.key.keysym.mod & KMOD_ALT) || k == SDLK_F10) return PumpMessage::SysKey;
+        return event.type == SDL_KEYDOWN ? PumpMessage::KeyDown : PumpMessage::KeyUp;
+    }
+    case SDL_TEXTINPUT: return PumpMessage::Char;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP: {
+        const bool down = event.type == SDL_MOUSEBUTTONDOWN;
+        const bool second = event.button.clicks > 0 && event.button.clicks % 2 == 0;
+        if (event.button.button == SDL_BUTTON_LEFT)
+            return !down ? PumpMessage::LeftUp : second ? PumpMessage::LeftDouble : PumpMessage::LeftDown;
+        if (event.button.button == SDL_BUTTON_RIGHT)
+            return !down ? PumpMessage::RightUp : second ? PumpMessage::RightDouble : PumpMessage::RightDown;
+        if (event.button.button == SDL_BUTTON_MIDDLE) return PumpMessage::MiddleButton;
+        return PumpMessage::Other; // X1 / X2: no Windows 3.1 message, no window uses them
+    }
+    case SDL_MOUSEMOTION: return PumpMessage::MouseMove;
+    case SDL_MOUSEWHEEL: return PumpMessage::Wheel;
+    default: return PumpMessage::Other;
+    }
 }
 
 } // namespace
@@ -65,7 +97,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         handleQuestion(event);
         return;
     }
-    if (computerEscape(event)) return; // seg1:00D2 -> 01D7 in every message pump
+    if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump
     if (screen_.film().active() && (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN))
         return; // the FLIC window runs modally (seg6:0FB4)
     if (screen_.intro().active()) { // seg7:2118, modal
@@ -291,24 +323,40 @@ void GameWindow::handleEvent(const SDL_Event& event) {
     handleKey(event);
 }
 
-// seg1:01D7: every message pump of rally.exe (the main loop seg1:0071 / 0085 and the modal
-// loop seg6:03F7, seg6:0432 / 0470 and 04A4 / 04E2) gives seg1:00D2 each message first.
-// While the current player is a computer (seg2:5C02) it drops WM_KEYDOWN / KEYUP / CHAR
-// and the mouse buttons 0x201-0x204 / 0x206, and seg1:01D7 receives the dropped one: a
-// WM_KEYDOWN VK_ESCAPE (0x100, wParam 0x1B) or a WM_RBUTTONDOWN (0x204) whichever window
-// is in front (the message window, STAT, the offer, the slot machine, the town dialog of
-// a computer). Without humans in a demo (seg2:5C5A, DS:14) it ends the demo (seg2:5CAD:
-// sound 0x10 on channel 0, DS:16 = 1); otherwise, outside a demo and without a Steuerlos
-// status in DS:10, the computer becomes a human (seg1:0253-027C: the same sound, status 1,
-// DS:A77A = 0, seg5:6CE8, seg2:2D8D). Any other dropped input does nothing.
-// Precedence here: the display keys and the desktop quit question, and the recomp menu
-// while it is open, come first (recomp); then this, before every game window. On a human's
-// turn nothing is dropped and Escape keeps its roles (the recomp menu on the map). The
-// pad's B posts VK_ESCAPE like the original button 2 (seg2:8BC6), so it takes over too.
-bool GameWindow::computerEscape(const SDL_Event& event) {
-    const bool escape = event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE;
-    const bool right = event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT;
-    if ((!escape && !right) || screen_.title() || recompMenu_.isOpen()) return false;
+// seg1:00D2 / 01D7 (input_filter.hpp): every message pump of rally.exe (the main loop
+// seg1:0055 / 0071 / 0085 and the modal loop seg6:03F7, seg6:0421 / 0432 / 0470 and 0493 /
+// 04A4 / 04E2) gives seg1:00D2 each message first. While the asked player DS:94E2 is a
+// computer (seg2:5C02: status 2, also during a Steuerlos drive) and DS:94C4 is set, it
+// drops WM_KEYDOWN / KEYUP / CHAR and the mouse buttons 0x201-0x204 / 0x206 whichever
+// window is in front (the message window, the offer, the slot machine, ONFIELD, the card
+// window, the town dialog, the map and the main window's keys): Return, Space, Backspace,
+// 1-4, Insert / Delete, Q, C, the arrows and every click do nothing then. seg1:01D7 gets
+// the dropped message and acts only on WM_KEYDOWN VK_ESCAPE or WM_RBUTTONDOWN: without
+// humans in a demo (seg2:5C5A, DS:14) it ends the demo (seg2:5CAD: sound 0x10 on channel 0,
+// DS:16 = 1); otherwise, outside a demo and without a Steuerlos status in DS:10, the
+// computer becomes a human (seg1:0253-027C: the same sound, status 1, DS:A77A = 0,
+// seg5:6CE8, seg2:2D8D). Not dropped: WM_SYSKEY* (Alt+F4, seg4:0048), mouse moves, the
+// right button's release and the middle button. OUTLINE, OPTION, both ZIEL windows, SIEG
+// and BILANZ clear DS:94C4 while they exist: then nothing is dropped and nothing taken over.
+// Precedence here: the display keys (F11, Alt+Return, F12) and the desktop quit question
+// come first, and an open recomp menu keeps all input (recomp); F8 stays a recomp key. Then
+// this, before every game window. The pad's original keys arrive as key events (A Return,
+// B Escape as the joystick's button 2, seg2:8BC6, View Backspace, the stick the arrows) and
+// are filtered like the keys; its recomp-only actions on original windows are gated in
+// padContext, and Start (the recomp menu) stays. STAT filters itself (handleStatementEvent).
+bool GameWindow::computerTurnFilter(const SDL_Event& event) {
+    if (recompMenu_.isOpen()) return false;
+    const PumpMessage message = pumpMessage(event);
+    if (!filterDrops(message) && message != PumpMessage::SysKey) return false;
+    if (!computerInputFiltered()) return false;
+    if (message == PumpMessage::SysKey) {
+        // WM_SYSKEY* passes seg1:00D2. Only Alt+F4 has a handler (the main window's quit
+        // question, seg4:0048 -> 0EDF) and goes on as on a human's turn; for the others
+        // DefWindowProc does nothing in these windows without a system menu. The rebuild's
+        // windows read keys without looking at Alt, so those are swallowed to that effect.
+        return event.key.keysym.sym != SDLK_F4;
+    }
+    if (!reachesTakeOver(message, event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) return true;
     Game& g = play_.game();
     switch (g.computerEscapeAction()) {
     case Game::EscapeAction::DemoEnd: // seg1:021D -> seg2:5CAD
@@ -329,9 +377,26 @@ bool GameWindow::computerEscape(const SDL_Event& event) {
         return true;
     case Game::EscapeAction::None: break;
     }
-    // seg1:00D2 dropped it all the same while a computer is the current player.
-    const int p = g.escapePlayer();
-    return p >= 0 && g.isComputer(p) && g.phase() != Game::Phase::GameOver && g.phase() != Game::Phase::Balance;
+    return true; // dropped all the same
+}
+
+// seg2:5C02(DS:94E2) with DS:94C4 as seg1:00D2 asks it. DS:94E2 is the player of STAT
+// during the statement and, while a message of the player change is shown, that message's
+// candidate (seg2:074E, as the message window's own timeout asks it).
+bool GameWindow::computerInputFiltered() {
+    const Game& g = play_.game();
+    FilterWindows w;
+    w.noGame = screen_.title();
+    w.gameOver = g.phase() == Game::Phase::GameOver;
+    w.overview = screen_.overview().isOpen();
+    w.options = screen_.options().isOpen();
+    w.finish = screen_.finish().active();
+    w.announcement = screen_.announcement().active();
+    w.victory = screen_.victory().active();
+    w.balance = screen_.balance().active();
+    const Notice* shown = screen_.messages().open() ? screen_.messages().front() : nullptr;
+    const int p = shown && shown->candidate >= 0 ? shown->candidate : g.escapePlayer();
+    return filterApplies(w, p >= 0 && g.isComputer(p));
 }
 
 // The Yes / No message window: obstacle question (seg2:2404, text 600) or the quit
@@ -409,6 +474,9 @@ void GameWindow::handleRecompMenu(const SDL_Event& event) {
 void GameWindow::mainWindowReturn() {
     Game& g = play_.game();
     if (screen_.title() || g.phase() == Game::Phase::Risiko) return;
+    // seg1:00D2 drops WM_KEYDOWN while seg2:5C02 holds (a computer, or a Steuerlos driver
+    // between seg2:0A2F and the Return): the user's Return never reaches seg2:0BC3 then.
+    if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) return;
     const bool arrived = g.pressReturn(!moving_);
     if (!arrived && screen_.viewStopped()) { // stopped on the (aligned) view point cell
         const SDL_Point c = screen_.viewStopCell();

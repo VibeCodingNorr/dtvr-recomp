@@ -13,6 +13,11 @@ PadContext GameWindow::padContext() {
     const bool recomp = recompMenu_.isOpen();
     const bool message = screen_.messages().open();
     const bool risiko = g.phase() == Game::Phase::Risiko;
+    // seg1:00D2: on a computer's turn the pad's recomp actions on rally.exe's windows (Y in
+    // ONFIELD and the town dialog, the right stick in Umfeld) are dropped like the keys and
+    // clicks they stand for; Start (the recomp menu) and the original keys' own filtering in
+    // GameWindow::computerTurnFilter stay.
+    const bool filtered = !recomp && computerInputFiltered();
     PadContext c;
     c.keyboard = !recomp && keyboard_.isOpen();
     // OPTION (returnActivates = false) and PLAYER (Return = Start): A toggles like Space.
@@ -24,18 +29,18 @@ PadContext GameWindow::padContext() {
     const bool map = !modal_ && !screen_.estates().isOpen() && !risiko;
     const bool rightMenu = !recomp && !message && menu_.isOpen() && menu_.name() == "RIGHTBTN";
     c.backOpensMenu = map || rightMenu;
-    c.surroundings = !recomp && !message && screen_.surroundings();
+    c.surroundings = !recomp && !message && !filtered && screen_.surroundings();
     // ONFIELD's item 1031 has no MF_GRAYED / MF_DISABLED in the language file (flags 0).
     // Never while PLAYER (and its name fields or the on-screen keyboard) has the input.
     const bool setup = screen_.setup().isOpen() || keyboard_.isOpen();
-    c.turnMenu = !recomp && !message && !setup && menu_.isOpen() && menu_.name() == "ONFIELD";
+    c.turnMenu = !recomp && !message && !setup && !filtered && menu_.isOpen() && menu_.name() == "ONFIELD";
     // PLAYER: F9 toggles the extra cards; OPTION: F9 opens the recomp menu (Grafik).
     c.yIsF9 = !recomp && !c.keyboard && (screen_.options().isOpen() || screen_.setup().isOpen());
     // The town dialog takes keys and clicks (seg1:4D79) when no window in front of it does
     // (modal_ covers messages, menus, the card window, the slot machine, scenes and the
     // other dialogs; the statistics variant is excluded by cardsShortcut); Y is its header
     // item Karte while no tab is open.
-    c.townCards = !modal_ && !risiko && !screen_.mouseControl().isOpen() && !screen_.stages().isOpen()
+    c.townCards = !modal_ && !risiko && !filtered && !screen_.mouseControl().isOpen() && !screen_.stages().isOpen()
                   && !setup && screen_.estates().cardsShortcut();
     return c;
 }

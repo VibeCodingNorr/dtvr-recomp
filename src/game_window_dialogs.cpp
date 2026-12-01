@@ -77,8 +77,8 @@ bool GameWindow::handleGameDialog(const SDL_Event& event) {
     if (screen_.invest().isOpen() && !screen_.messages().open()) { // seg8:7098
         const Game& g = play_.game();
         if (g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())) {
-            // seg1:00D2 drops keys and buttons while a computer is the current player; its
-            // Escape / right button went to seg1:01D7 before (GameWindow::computerEscape).
+            // seg1:00D2 drops keys and buttons while a computer is the current player
+            // (GameWindow::computerTurnFilter took them already); kept as a guard.
             return true;
         }
         finishInvest(screen_.invest().handle(event));

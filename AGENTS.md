@@ -125,7 +125,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   (Dr. Drago's vehicle), `src/game_screen_obstacles.cpp` (obstacle tiles on the map), `src/game_screen_map.cpp` (the map DIB's sprites and the Nägel compass) and
   `src/map_foreground.{hpp,cpp}` (foreground tiles over sprites)
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
-  `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order) and
+  `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order, with
+  `src/input_filter.{hpp,cpp}` (no SDL) the message filter seg1:00D2 of a computer's turn) and
   `src/game_window_dialogs.cpp` (game dialogs);
   `src/slot_view.{hpp,cpp}`: the slot machine over the map with `src/slot_records.{hpp,cpp}` (no SDL) its animation records; `src/message_view.{hpp,cpp}`: the
   message window (texts from `Game::takeNotices`); `src/menu_view.{hpp,cpp}`: the menu window
@@ -309,8 +310,7 @@ sprites, investment and Flugzeug windows, Drago placement after the announcement
 waits for Dr. Drago's travels) is merged; still open in docs/formats.md: the pause
 unit of seg6:0F60 (about 0.625 · n ms, not n ms; the computer's Return pause
 seg2:0D2D is not rebuilt), the season wipe timing, the destination announcement's
-mode-3 order, a computer's drive at a barrier, Dr. Drago's trail approximations and
-the Steuerlos DS:10 swap. Keep `kSaveFormat` /
+mode-3 order, a computer's drive at a barrier and Dr. Drago's trail approximations. Keep `kSaveFormat` /
 `kRulesRevision` in src/save.hpp current when the state changes. The viewer is a
 debugging aid only; put effort into the simulation and the game window. The port
 remains a manual reconstruction; a static translator is not in use.

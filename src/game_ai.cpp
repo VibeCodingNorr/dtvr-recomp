@@ -65,21 +65,20 @@ int Game::escapePlayer() const {
 
 Game::EscapeAction Game::computerEscapeAction() const {
     // seg1:00D2 passes the input to seg1:01D7 only while seg2:5C02(DS:94E2) holds: the
-    // status byte is 2 and a game runs (DS:94C4). Not traced for the year balance's own
-    // loop (BILANZ takes Escape itself, seg8:99AC), so that phase is left out.
+    // status byte is 2 and a game runs (DS:94C4). BILANZ clears DS:94C4 while it exists
+    // (WM_CREATE seg8:9A5E, WM_DESTROY 9AA3; its pump seg6:03F7 at seg8:895F / 9247 / 9842
+    // filters nothing then) and takes Escape itself (seg8:99AC), so the phase is left out;
+    // SIEG clears it the same way (seg7:805C) and seg4:075B at the game's end.
     const int p = escapePlayer();
     if (p < 0 || p >= kPlayerSlots || phase_ == Phase::GameOver || phase_ == Phase::Balance || !isComputer(p))
         return EscapeAction::None;
     if (!humansLeft() && demo_) return EscapeAction::DemoEnd; // seg1:0211-021D -> seg2:5CAD
     if (demo_) return EscapeAction::None;                    // seg1:0241: DS:14
-    // seg1:024A: DS:10 holds the saved status of a Steuerlos driver from his turn start
-    // (seg2:0A7F / 0AC8) until the Return of the arrival restores it (seg2:0CF9-0D15).
-    // The rebuild's computer arrives at once, so the arrival phase counts as restored;
-    // STAT comes before the turn start of its player (seg2:07E1), with DS:10 = 0.
-    if (phase_ != Phase::Statement) {
-        if (players_[size_t(p)].flags & kFlagSteerless) return EscapeAction::None;
-        if (aiTurn_ && aiSteerless_ && phase_ != Phase::Arrived) return EscapeAction::None;
-    }
+    // seg1:024A: DS:10 holds the saved status of a Steuerlos driver from the start of his
+    // move (seg2:0A7F / 0AC8, after the spin or an "n Felder" card) until the Return of
+    // the arrival restores it (seg2:0CF9-0D15). Before the spin DS:10 is 0, so a
+    // computer under Steuerlos can be taken over then like any other.
+    if (steerSaved_) return EscapeAction::None;
     return EscapeAction::TakeOver;
 }
 
@@ -98,8 +97,39 @@ bool Game::takeOverComputer() {
 }
 
 bool Game::computerControls() const {
-    // seg2:5C02, plus card Steuerlos (bit 0x20, seg2:0A6F) for one turn.
-    return isComputer(current_) || (players_[size_t(current_)].flags & kFlagSteerless);
+    // seg2:5C02: the status byte. Under Steuerlos it is 2 from seg2:0A2F to the Return.
+    return isComputer(current_);
+}
+
+int Game::portraitStatus(int player) const {
+    // seg2:2F50: the portrait of DS:94E2 is P1 while DS:10 = 1, else P<status byte>.
+    if (player < 0 || player >= kPlayerSlots) return 0;
+    if (player == current_ && steerSaved_ == 1) return 1;
+    return players_[size_t(player)].status;
+}
+
+bool Game::steerlessTakesWheel() {
+    // seg2:0A2F(DS:94E2), called once the move has started: after a spin (seg2:66D1, not
+    // while Risiko runs, seg2:6681 -> seg7:672A, and not when seg2:61B7 ended the turn)
+    // and after the "n Felder" cards (seg3:3ABA, 3B8D, 3C60, 3D33, 3E06, 3ED9). The move
+    // of Risiko (seg7:6BCE) does not call it: the bit then waits for the next spin.
+    if (current_ < 0 || current_ >= kPlayerSlots) return false;
+    PlayerSlot& p = players_[size_t(current_)];
+    if (!(p.flags & kFlagSteerless)) return false;            // seg2:0A50-0A58
+    steerSaved_ = p.status;                                     // seg2:0A7F / 0AC8
+    p.status = 2;                                               // seg2:0A8F / 0AD8
+    p.flags &= uint16_t(~kFlagSteerless);                       // seg2:0AA0 / 0AE9
+    // A human (seg2:0A60, before the status change): seg5:6BF2 restarts the state machine
+    // (6CE8, state 1; +0x3C is set while driving, so nothing else). Both: seg5:A1CD sets
+    // state 5 and DS:8D2A = 1, the route over the spun fields with random(1000) scores.
+    // seg2:0A2F returns 1: no seg5:71B3(5) / seg2:3ABD after a spin (seg2:66DC).
+    aiTurn_ = true;
+    aiPlayer_ = current_;
+    aiSteerless_ = true;
+    aiRoute_.clear();
+    aiRoutePlanned_ = false;
+    messages_.push_back(playerName(current_) + " ist steuerlos: der Computer faehrt");
+    return true;
 }
 
 AiState Game::aiState(bool steerless) const {
@@ -129,7 +159,8 @@ AiState Game::aiState(bool steerless) const {
 }
 
 bool Game::runComputerTurn() {
-    if (phase_ != Phase::Roll || !computerControls()) return false;
+    // A computer's turn from its card choice, or a Steuerlos drive already started.
+    if (!aiTurn_ && (phase_ != Phase::Roll || !computerControls())) return false;
     std::vector<std::string> log;
     bool changed = false;
     for (int guard = 0; guard < 10000; ++guard) {
@@ -164,15 +195,15 @@ bool Game::computerAdvance() {
     if (offer_ != EventKind::None && investmentWindow_) return false; // the window declines (seg6:0FB4)
     if (!aiTurn_) {
         if (phase_ != Phase::Roll || !computerControls()) return false;
-        // Steuerlos: seg2:0A6F clears the bit and seg5:A1CD sets DS:8D2A = 1.
-        aiSteerless_ = players_[size_t(current_)].flags & kFlagSteerless;
+        // seg5:6BF2 -> 6CE8: DS:8D2A = 0. The card choice reads the Steuerlos bit itself
+        // (seg5:7509); seg2:0A2F sets DS:8D2A only once the move has started.
+        aiSteerless_ = false;
         aiPlayer_ = current_;
         declineInvestment(); // no window: the decline of its timeout at once (see setInvestmentWindow)
         // State 1: card choice (seg5:7386); without a card the computer spins (state 2).
         const AiCardChoice card = aiChooseCard(aiState(aiSteerless_), aiPlayer_, obstacles_, rng_);
         if (card.slot < 0 || !playCard(card.slot, card.target)) roll();
         for (int guard = 0; phase_ == Phase::Risiko && guard < 1000; ++guard) risikoTick(); // presses inside
-        players_[size_t(aiPlayer_)].flags &= uint16_t(~kFlagSteerless); // after roll: computerControls() still held
         collect();
         if (phase_ == Phase::Roll && current_ != aiPlayer_) return finish(true); // the card ended the turn
         aiTurn_ = true;
@@ -206,6 +237,9 @@ bool Game::computerAdvance() {
         return finish(true);
     }
     aiTurn_ = false;
+    // seg2:0CF9: the Return gave a Steuerlos human his status back; seg5:6D20 does nothing
+    // more for him (seg2:5C02 fails), he handles his field himself.
+    if (!isComputer(aiPlayer_)) return finish(true);
     if (phase_ == Phase::Arrived && yellowPending_) { // seg3:1128: seg5:7CD2 picks the card to drop
         const int slot = aiLeastValuableCard(aiState(aiSteerless_), aiPlayer_);
         if (slot >= 0) discardForCard(slot);
