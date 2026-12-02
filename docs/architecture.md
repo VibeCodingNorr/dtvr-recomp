@@ -836,6 +836,23 @@ seg1:50D1, the card press seg3:4161 with the target choice, the closing of its O
 made by the host's window on its clock; it counts them (`ShowState::computerOps`) and a
 client makes each of its own only once the host has made it (`computerOpAllowed`).
 
+Decisions that depend on the owner's presentation timing (round mp-net-hotseat; this
+replaces A3b's "sender-side values": the host's view no longer judges a network player's
+commands). They are made by the input owner's window and reach the others as events or as
+his command's value; for the host's own players the host is the owner, so local play is
+unchanged:
+
+| Rule (rally.exe) | Depends on | Made by / transport |
+|---|---|---|
+| Lever, stop key pass, slide-out of the slot window (seg2:6A09, 6AA2, 6B08) | when his key came in the reels' passes | owner: `SlotShow` (protocol 10) |
+| CancelRoll's one reel draw (seg2:69AD -> 776A, reels set turning by seg2:7671) | whether his reels already turned | owner: `CancelRoll.a` kept by the authority |
+| Return's arrival (seg2:0BC3 -> 0D38: the vehicle stopped on the cell grid, seg2:2C0F) | where his drawn vehicle stood | owner: `PressReturn.a` kept by the authority |
+| Drive-on from a view point (seg2:1DE2 / 1E35 with the held key DS:A77A) | whether his key was held when his vehicle waited there | owner: `ViewPassMessage` (protocol 11); a followed vehicle waits there until it comes |
+| The last field's pass or stop (seg2:1CB0 -> 3620 MoveCounter / 207C) | his held key when his vehicle aligns | owner: his `Step`, else his answer to `SettleLastField` (HostClock waits for him) |
+| The held arrow's drive (seg4:01F2) | his key's hold | owner: his `Step` commands |
+| Risiko's CHANCE / STOP (seg7:6C0D, scored at the tick seg7:68C5) | when his key came in the light loop | open: the host scores at its tick when the press arrives (network latency); to be made the owner's |
+| A computer's message closing after 2500 ms (seg6:0FB4) | the window's clock | open: each window's own timer; to follow the host's like `computerOps` |
+
 A client closes a computer's ONFIELD as soon as the host's window has (its count is ahead);
 its other replays (town, shop, sale, card press) are only held back to the host's count, not
 yet pulled forward to it: a client whose replay lags still makes those steps later (open).

@@ -97,6 +97,11 @@ public:
     // seg2:1DE2: with [Setup] Views the human's vehicle stops at a view point cell
     // while no direction key is held (DS:A77A = 0); a held key drives on.
     void setArrowHeld(bool held) { arrowHeld_ = held; }
+    // RECOMP (network game): the view points this window's player drove on from (its key's
+    // timing), for the other machines, and the ones a followed player's window did.
+    struct ViewPass { int turn = 0, x = 0, y = 0; };
+    std::vector<ViewPass> takeViewPasses() { std::vector<ViewPass> v; v.swap(viewPasses_); return v; }
+    void followViewPass(const ViewPass& pass) { followedPasses_.push_back(pass); }
     bool viewStopped() const { return viewStop_; }
     SDL_Point viewStopCell() const { return viewCell_; }
     const std::filesystem::path& root() const { return root_; }
@@ -373,6 +378,12 @@ private:
     FilmView film_;
     SightView sight_;
     bool arrowHeld_ = false, viewStop_ = false;
+    std::vector<ViewPass> viewPasses_, followedPasses_;
+    bool ownerPassed(SDL_Point cell) const {
+        for (const ViewPass& v : followedPasses_)
+            if (v.turn == game_.turnSerial() && v.x == cell.x && v.y == cell.y) return true;
+        return false;
+    }
     SDL_Point viewCell_{-1, -1}, viewPassed_{-1, -1};
     CardView cards_;
     CardShopView cardShop_;

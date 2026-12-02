@@ -39,6 +39,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     netHost_->setEnglish(lobbyEnglish());
     computerOps_ = hostComputerOps_ = 0;
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
+    netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
     ownerBusy_ = false;
@@ -54,6 +55,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     netClient_ = std::make_unique<NetClientSession>(client.transport(), client.peer(), slot, play_.board(), towns_);
     netClient_->setMirror(&play_.game());
     computerOps_ = hostComputerOps_ = 0;
+    netClient_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
     netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     ownerBusy_ = false;
@@ -166,6 +168,11 @@ void GameWindow::traceNet() {
 
 void GameWindow::updateNet() {
     traceNet();
+    for (const GameScreen::ViewPass& v : screen_.takeViewPasses()) { // this window's player drove on
+        const ViewPassMessage m{v.turn, v.x, v.y};
+        if (netHost_) netHost_->shareViewPass(m);
+        else if (netClient_) netClient_->sendViewPass(m);
+    }
     if (netHost_) {
         netHost_->setShow(hostShow());
         netHost_->update();

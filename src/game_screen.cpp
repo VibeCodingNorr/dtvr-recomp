@@ -335,9 +335,15 @@ void GameScreen::advanceVehicles(Uint32 now) {
         noteDragoPass(p, 0, at);
         auto sign = [](int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; };
         const bool viewsOn = settings_.value[Settings::Views] != 0;
-        if (viewStop_ && p == game_.currentPlayer() && arrowHeld_) { // a direction key drives on
+        // A direction key drives on (DS:A77A when the vehicle waits). Recomp, a network game:
+        // when that key came is the owner's presentation timing, so a followed player's
+        // vehicle drives on when his window did (ViewPassMessage), not by the key here.
+        const bool followed = followSlots_[size_t(p & 7)] && !game_.isComputer(p);
+        if (viewStop_ && p == game_.currentPlayer()
+            && (followed ? ownerPassed(viewCell_) : arrowHeld_)) {
             viewStop_ = false;
             viewPassed_ = viewCell_;
+            if (!followed) viewPasses_.push_back(ViewPass{game_.turnSerial(), viewCell_.x, viewCell_.y});
         }
         for (int t = 0; t < ticks; ++t) {
             if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point

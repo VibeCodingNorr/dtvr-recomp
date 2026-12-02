@@ -74,6 +74,12 @@ void NetHostSession::update() {
                 publish(true); // the state of its point first
                 relay(e.peer, *in);
             }
+        } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
+            const SlotControl& c = authority_.control(slot);
+            if (Authority::actingSlot(game_) == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (viewPassHook_) viewPassHook_(*v);
+                relay(e.peer, *v);
+            }
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
             const SlotControl& c = authority_.control(slot);
             if (d->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
@@ -240,6 +246,8 @@ void NetClientSession::handle(Message& m) {
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
             // The window holds the stream until its presentation reached the owner's point.
             if (inputHook_ && in->slot != slot_ && !inputHook_(*in)) held_ = true;
+        } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
+            if (viewPassHook_) viewPassHook_(*v);
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
             if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
@@ -325,6 +333,10 @@ void NetClientSession::sendSlotShow(const SlotShow& slot) {
 
 void NetClientSession::sendInput(const InputMessage& input) {
     net_.send(0, ProtocolCodec::encode(input));
+}
+
+void NetClientSession::sendViewPass(const ViewPassMessage& pass) {
+    net_.send(0, ProtocolCodec::encode(pass));
 }
 
 void NetClientSession::sendInputDone() {

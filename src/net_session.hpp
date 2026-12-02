@@ -66,6 +66,10 @@ public:
         relay(-1, input);
     }
     void shareInputDone(int slot) { relay(-1, InputDoneMessage{slot, authority_.revision()}); }
+    // RECOMP: view-point drive-ons of the owner (the host's own, or relayed from the acting
+    // network player's machine to the other clients and the hook).
+    void shareViewPass(const ViewPassMessage& pass) { relay(-1, pass); }
+    void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
 
 private:
     void relay(int except, const Message& m); // to every playing peer but `except`
@@ -96,6 +100,7 @@ private:
     std::function<void(const SlotShow&)> slotHook_;
     std::function<void(const InputMessage&)> inputHook_;
     std::function<void(int, uint64_t)> doneHook_;
+    std::function<void(const ViewPassMessage&)> viewPassHook_;
 };
 
 class NetClientSession {
@@ -140,6 +145,8 @@ public:
     // order with the mirrors.
     void sendInput(const InputMessage& input);
     void sendInputDone();
+    void sendViewPass(const ViewPassMessage& pass);
+    void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
     // The input hook returns false when the window keeps the input until its presentation
     // has reached the owner's point: the host's later messages wait (in order) until release().
     void setInputHooks(std::function<bool(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
@@ -171,6 +178,7 @@ private:
     std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)
     bool held_ = false;
     std::function<bool(const InputMessage&)> inputHook_;
+    std::function<void(const ViewPassMessage&)> viewPassHook_;
     std::function<void(int, uint64_t)> doneHook_;
     bool lost_ = false;
     std::string reason_;

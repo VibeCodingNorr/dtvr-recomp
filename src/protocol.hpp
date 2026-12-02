@@ -29,7 +29,8 @@ constexpr uint16_t kProtocolVersion = 11; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 9: PublicState with every hand (hands public),
                                          //    Notice.actor,
                                          // 10: Show.slot, SlotShow (a human's slot window),
-                                         // 11: Input, InputDone (the input owner's window input)
+                                         // 11: Input, InputDone (the input owner's window input),
+                                         //     ViewPass (the owner's drive-on at a view point)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -53,6 +54,7 @@ enum class MessageType : uint8_t {
     SlotShow = 16,
     Input = 17,
     InputDone = 18,
+    ViewPass = 19,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -228,6 +230,11 @@ inline bool inputPointReached(const InputMessage& input, const InputMessage& her
 }
 // The owner's window has handled the input before it (and sent its commands): the other
 // windows wait until their game has `revision` (the host's, filled in when it relays).
+// RECOMP: the owner's vehicle drove on from the view point (x, y) in turn `turn`: the key
+// that does it (DS:A77A, seg2:1DE2) came at his window's timing; the others follow.
+struct ViewPassMessage {
+    int32_t turn = 0, x = 0, y = 0;
+};
 struct InputDoneMessage {
     int slot = 0;
     uint64_t revision = 0;
@@ -236,7 +243,8 @@ struct InputDoneMessage {
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
-                             SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage>;
+                             SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
+                             ViewPassMessage>;
 
 class ProtocolCodec {
 public:
