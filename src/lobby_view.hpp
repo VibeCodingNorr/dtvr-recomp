@@ -28,7 +28,8 @@ public:
     const LobbyScreen& screen() const { return screen_; }
     bool openHost(uint16_t port, const HelloMessage& mine, const Board& board, const std::vector<Town>& towns,
                   const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error,
-                  bool window = true); // window false: PLAYER is the lobby (recomp), no lobby window
+                  bool window = true, // window false: PLAYER is the lobby (recomp), no lobby window
+                  uint16_t discoveryPort = kDiscoveryPort);
     void openJoin(bool english); // the name row starts with the last name (or the driver's)
     bool connect(const std::string& address, uint16_t port, const HelloMessage& mine, const Board& board,
                  const std::vector<Town>& towns, std::string& error,

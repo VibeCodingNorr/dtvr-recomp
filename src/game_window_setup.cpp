@@ -128,8 +128,8 @@ void GameWindow::openSetupHost() {
     openPlayerSetup();
     std::string error;
     SetupView& setup = screen_.setup();
-    if (!lobby_.openHost(kDefaultPort, lobbyHello(), play_.board(), towns_, setup.names(), lobbyEnglish(), error,
-                         false)) {
+    if (!lobby_.openHost(options_.netPort, lobbyHello(), play_.board(), towns_, setup.names(), lobbyEnglish(), error,
+                         false, options_.netPort)) {
         setup.close();
         std::cerr << "Netzwerkspiel: " << error << "\n";
         NoticeArg text;
@@ -219,9 +219,10 @@ void GameWindow::closeSetupHost() {
 void GameWindow::openSetupClient() {
     lobby_.close();
     const std::string& name = lobby_.screen().name();
-    screen_.joinDialog().open(lobby_.lastAddress(), lastPort_, name.empty() ? driverNames()[0] : name, lobbyEnglish());
+    screen_.joinDialog().open(lobby_.lastAddress(), lastPort_ ? lastPort_ : options_.netPort,
+                              name.empty() ? driverNames()[0] : name, lobbyEnglish());
     std::string error; // the LAN game browser (src/lan_discovery.hpp), while the dialog is open
-    lanBrowser_ = LanBrowser::open(lobbyHello(), lobbyEnglish(), error);
+    lanBrowser_ = LanBrowser::open(lobbyHello(), lobbyEnglish(), error, options_.netPort);
     lanError_ = lanBrowser_ ? std::string() : error;
     updateJoinDialog();
 }
@@ -243,8 +244,8 @@ void GameWindow::updateJoinDialog() {
             rows.push_back({g.address + ":" + std::to_string(g.answer.tcpPort), g.label(english), g.address,
                             g.answer.tcpPort, g.selectable()});
         note = !lanBrowser_->searched() ? (english ? "Searching the network for games ..." : "Suche Spiele im Netzwerk ...")
-               : english ? "No game found on the network (UDP port " + std::to_string(kDiscoveryPort) + ")."
-                         : "Kein Spiel im Netzwerk gefunden (UDP-Port " + std::to_string(kDiscoveryPort) + ").";
+               : english ? "No game found on the network (UDP port " + std::to_string(options_.netPort) + ")."
+                         : "Kein Spiel im Netzwerk gefunden (UDP-Port " + std::to_string(options_.netPort) + ").";
     } else {
         note = (english ? "No network search: " : "Keine Suche im Netzwerk: ") + lanError_;
     }

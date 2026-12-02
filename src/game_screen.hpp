@@ -479,6 +479,9 @@ struct GameWindowOptions {
     bool openSave = false;
     bool openStatistics = false;  // tests: open Statistik at the start
     bool openSetup = false;       // tests: open the player setup at the start
+    // Developer option (--net-port, recomp): the game's TCP port and the LAN discovery's UDP
+    // port, for smoke runs beside another network game on one machine.
+    uint16_t netPort = 41997;
     bool openStages = false;      // tests: open the stage count window at the start
     bool openOverview = false;    // tests: open Übersicht at the start
     bool openSurroundings = false; // tests: start Umfeld

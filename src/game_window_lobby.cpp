@@ -35,7 +35,8 @@ void GameWindow::openLobby(bool hostGame) {
         return;
     }
     std::string error;
-    if (!lobby_.openHost(kDefaultPort, lobbyHello(), play_.board(), towns_, driverNames(), lobbyEnglish(), error))
+    if (!lobby_.openHost(options_.netPort, lobbyHello(), play_.board(), towns_, driverNames(), lobbyEnglish(), error, true,
+                         options_.netPort))
         std::cerr << "Netzwerkspiel: " << error << "\n";
 }
 

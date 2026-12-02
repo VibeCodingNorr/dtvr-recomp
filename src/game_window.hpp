@@ -291,7 +291,7 @@ private:
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
     bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
     bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
-    uint16_t lastPort_ = kDefaultPort; // the join dialog's last port
+    uint16_t lastPort_ = 0; // the join dialog's last port (0: the game port, --net-port)
     std::unique_ptr<LanBrowser> lanBrowser_; // the join dialog's LAN game browser (recomp)
     std::string lanError_;
     static constexpr size_t kJoinGamesShown = 4;

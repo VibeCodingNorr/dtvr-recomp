@@ -172,6 +172,7 @@ static int run(int argc, char** argv) {
     bool logo = false;                   // --game: hold the loading logo until a key or left click
     bool computerCards = false;          // --game: computers also play the cards rally.exe never picks
     bool openSetup = false;      // --game: open the player setup (screenshots)
+    int netPort = 41997;         // --net-port: TCP game and UDP discovery port (developer)
     bool openStages = false;     // --game: open the stage count window (screenshots)
     bool openOverview = false;   // --game: open Übersicht (screenshots)
     bool openSurroundings = false; // --game: start Umfeld (tests)
@@ -212,7 +213,7 @@ static int run(int argc, char** argv) {
             return 0;
         } else if (arg == "--help") {
             std::cout << "dtvr-recomp --data PFAD [--tiles|--sprites|--world [--month 0-11] [--no-views] [--graph] [--roll] [--seed N]]\n"
-                         "            [--play|--game [--resolution 640|800|1024] [--widescreen|--no-widescreen] [--aspect 16:9] [--recomp-menu 0-5] [--window-size 2560x1440] [--press Escape,Down,Return] [--event Erdbeben] [--fullscreen] [--no-title] [--intro|--no-intro] [--logo] [--computer-cards] [--load 0-8] [--menu NAME] [--cards] [--select-player] [--setup] [--estates STADT] [--players 0-8] [--computers 0-8] [--rounds N] [--seed N]]\n"
+                         "            [--play|--game [--resolution 640|800|1024] [--widescreen|--no-widescreen] [--aspect 16:9] [--recomp-menu 0-5] [--window-size 2560x1440] [--press Escape,Down,Return] [--event Erdbeben] [--fullscreen] [--no-title] [--intro|--no-intro] [--logo] [--computer-cards] [--load 0-8] [--menu NAME] [--cards] [--select-player] [--setup] [--net-port N] [--estates STADT] [--players 0-8] [--computers 0-8] [--rounds N] [--seed N]]\n"
                          "            [--smoke-test] [--screenshot DATEI.bmp] [--dev-unfinished-edition]\n"
                          "PFAD: CD-Wurzel oder program-Verzeichnis; die Ausgabe ergibt sich aus dem SHA-256 von rally.exe\n"
                          "      oder aus manifest.json einer Installation (src/edition.hpp).\n"
@@ -249,6 +250,10 @@ static int run(int argc, char** argv) {
         else if (arg == "--logo") logo = true;
         else if (arg == "--computer-cards") computerCards = true;
         else if (arg == "--setup") openSetup = true;
+        else if (arg == "--net-port" && i + 1 < argc) {
+            netPort = std::stoi(argv[++i]);
+            if (netPort < 1 || netPort > 65535) throw std::invalid_argument("--net-port: 1-65535");
+        }
         else if (arg == "--stages") openStages = true;
         else if (arg == "--overview") openOverview = true;
         else if (arg == "--surroundings") openSurroundings = true;
@@ -351,6 +356,7 @@ static int run(int argc, char** argv) {
         options.openStatistics = openStatistics;
         options.loadSlot = loadSlot;
         options.openSetup = openSetup;
+        options.netPort = uint16_t(netPort);
         options.openStages = openStages;
         options.openOverview = openOverview;
         options.openSurroundings = openSurroundings;
