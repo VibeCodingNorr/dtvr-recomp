@@ -3,6 +3,7 @@
 // host's session and pause question, the client's mirror window.
 #include "game_window.hpp"
 
+#include <functional>
 #include <iostream>
 
 namespace dtvr {
@@ -81,30 +82,39 @@ ShowState GameWindow::hostShow() {
 void GameWindow::followHostShow(const ShowState& host) {
     const Game& g = play_.game();
     using S = ShowState;
-    if (screen_.announcement().active()) {
-        if (S::passed(host.announceSerial, host.announceActive, shows_.announceSerial)) {
+    // One presentation kind: end the running one the host passed; for one about to start,
+    // follow the host's count (ShowState::follow): start it (the start site adds 1) or skip it.
+    const auto one = [](bool active, bool pending, int32_t hostCount, bool hostActive, int32_t& own,
+                        const std::function<void()>& stop, const std::function<void()>& markSeen) {
+        if (active) {
+            if (S::passed(hostCount, hostActive, own)) stop();
+            return;
+        }
+        if (!pending) return;
+        const S::Follow f = S::follow(hostCount, hostActive, own);
+        if (f.start) {
+            own = f.count - 1; // the start site counts it
+        } else {
+            own = f.count;
+            markSeen();
+        }
+    };
+    one(screen_.announcement().active(), g.announceSerial() != announceSeen_, host.announceSerial, host.announceActive,
+        shows_.announceSerial,
+        [this] {
             screen_.announcement().skip(SDL_GetTicks()); // the voice stops at once
             screen_.announcement().stop();
-        }
-    } else if (g.announceSerial() != announceSeen_ && S::passed(host.announceSerial, host.announceActive, shows_.announceSerial + 1)) {
-        announceSeen_ = g.announceSerial(); // never started here
-        ++shows_.announceSerial;
-    }
-    if (screen_.finish().active()) {
-        if (S::passed(host.finishSerial, host.finishActive, shows_.finishSerial)) {
+        },
+        [this, &g] { announceSeen_ = g.announceSerial(); }); // never started here
+    one(screen_.finish().active(), g.finishSerial() != finishSeen_, host.finishSerial, host.finishActive,
+        shows_.finishSerial,
+        [this] {
             screen_.finish().stop();
             sound_.stop(0); // as the host's skip (ZIEL's WM_DESTROY, seg7:4E28 -> seg1:3C3B)
-        }
-    } else if (g.finishSerial() != finishSeen_ && S::passed(host.finishSerial, host.finishActive, shows_.finishSerial + 1)) {
-        finishSeen_ = g.finishSerial();
-        ++shows_.finishSerial;
-    }
-    if (screen_.balance().active()) {
-        if (S::passed(host.balanceSerial, host.balanceActive, shows_.balanceSerial)) screen_.balance().stop();
-    } else if (g.balanceSerial() != balanceSeen_ && S::passed(host.balanceSerial, host.balanceActive, shows_.balanceSerial + 1)) {
-        balanceSeen_ = g.balanceSerial();
-        ++shows_.balanceSerial;
-    }
+        },
+        [this, &g] { finishSeen_ = g.finishSerial(); });
+    one(screen_.balance().active(), g.balanceSerial() != balanceSeen_, host.balanceSerial, host.balanceActive,
+        shows_.balanceSerial, [this] { screen_.balance().stop(); }, [this, &g] { balanceSeen_ = g.balanceSerial(); });
 }
 
 void GameWindow::updateNet() {

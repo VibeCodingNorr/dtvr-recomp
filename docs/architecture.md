@@ -636,7 +636,7 @@ start, and the decisions.
   in London the fan sites also list is ordinary play and stays.
 - *No key cheats in rally.exe.* No cheat or secret key sequence was found. Method: the key
   dispatchers of the window procedures (`sub ax,0x100` / `cmp ax,0x100` at seg1:0CE7,
-  1231, 2333, 5D4A, AB3F, B696, seg2:6BB1, 9100, seg3:4CAF, seg5:4432, seg6:0CAD, 1A2F,
+  1231, 2333, 5D4A, AB3F, B696, seg2:6BB1, 9100, seg3:4CAF, seg6:0CAD, 1A2F,
   seg7:25EF, 50D6, 6278, 66F0, 718A, 83EE, seg8:0715, 66F6, A834, B658, the main window's
   switch seg4:0259-02C3) handle only the keys documented in docs/formats.md (arrows,
   Return, Space, Escape, Backspace, Tab, Insert / Delete, 1-4, C, Q, F1-F10); the only
@@ -644,6 +644,9 @@ start, and the decisions.
   (seg1:0F4B); the WM_CHAR handler seg1:234F is SBINPUT's name input; the data segment holds
   no cheat words. A hidden sequence through a jump table cannot be excluded completely
   without reading every table entry; none of the traced handlers keeps a key history.
+  (seg5:4432 is no key dispatcher: a GETPALETTEENTRIES copy loop.) Of all callers of the
+  string comparisons (_fstricmp seg10:22CA, LSTRCMP, LSTRCMPI) only seg2:6361 / 6397 compare
+  text the user typed with constants: the name codes above.
 - *Refused by the host's authority from the network game's start*
   (`Authority::setNetworkGame`, `Rejection::NetworkRule`, protocol version 6): Mitspieler
   (SwitchDriver: a remote driver would become the host's, a computer a second host

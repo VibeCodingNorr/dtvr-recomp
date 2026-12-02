@@ -253,6 +253,21 @@ int main() {
         // same one no longer runs; not before it started it.
         CHECK(ShowState::passed(2, false, 2) && ShowState::passed(3, true, 2) && !ShowState::passed(2, true, 2));
         CHECK(!ShowState::passed(1, false, 2) && !ShowState::passed(0, false, 1));
+        // follow(): the client cannot drift when several fall into one state.
+        auto f = ShowState::follow(1, true, 0); // the host runs the first: start it as 1
+        CHECK(f.start && f.count == 1);
+        f = ShowState::follow(3, true, 1); // two at once at the host: show its running 3rd
+        CHECK(f.start && f.count == 3);
+        f = ShowState::follow(3, false, 1); // the host is done with all: skip, count 3
+        CHECK(!f.start && f.count == 3);
+        f = ShowState::follow(2, false, 2); // the host has not started the next: start it
+        CHECK(f.start && f.count == 3);
+        int32_t own = 0; // a client that sees one change for each of five host starts in pairs
+        for (int32_t host = 2; host <= 10; host += 2) {
+            const auto g2 = ShowState::follow(host, false, own);
+            own = g2.start ? g2.count : g2.count;
+        }
+        CHECK(own == 10);
     }
     // PublicState of every viewer during a game, and the filtered notices.
     {

@@ -133,6 +133,16 @@ struct ShowState {
     static bool passed(int32_t hostSerial, bool hostActive, int32_t serial) {
         return hostSerial > serial || (hostSerial == serial && !hostActive);
     }
+    // A client's window has the next presentation to start (its game's serial changed) and
+    // has counted `own`. Several may fall into one state the host sent, so the client follows
+    // the host's count: when the host is ahead it shows the host's running one (start, the
+    // count becomes the host's) or none (the host is done: skip, the host's count); otherwise
+    // it starts the next (own + 1). Returns {start, the count after it}; it cannot drift.
+    struct Follow { bool start; int32_t count; };
+    static Follow follow(int32_t hostSerial, bool hostActive, int32_t own) {
+        if (hostSerial > own) return {hostActive, hostSerial};
+        return {true, own + 1};
+    }
 };
 struct ShowMessage { ShowState show; };
 // RECOMP: a confirmed joiner asks the host for a driver in the lobby (user decision

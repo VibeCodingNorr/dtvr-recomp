@@ -87,12 +87,26 @@ Game::Game(const Board& board, const std::vector<Town>& towns, const std::array<
     messages_.push_back("Start in " + townName(origin_) + ", Ziel " + townName(destination_));
 }
 
+namespace {
+
+// seg10:22CA: equal bytes go on until both end; unequal ones are compared after folding
+// A-Z (0x41-0x5A) to a-z (22E5-2301); every other byte is compared as it is.
+bool sameIgnoringAsciiCase(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    const auto fold = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? char(c + 0x20) : char(c); };
+    for (size_t i = 0; i < a.size(); ++i)
+        if (fold(static_cast<unsigned char>(a[i])) != fold(static_cast<unsigned char>(b[i]))) return false;
+    return true;
+}
+
+} // namespace
+
 void Game::applyNameCodes(bool networkGame) {
     if (networkGame) return; // recomp: no cheat codes in a network game
     constexpr int kSlot = 7; // seg2:634C: DS:94E2 = 7 for the duration
     auto setCash = [&](double value) { economy_.setCash(kSlot, value); }; // direct writes: +0x4A stays
-    if (names_[kSlot] == "Armin Gessert") setCash(500000.0); // seg2:6361: _fstrcmp, then DS:861E
-    if (names_[kSlot] != "130663") return;                    // seg2:6397
+    if (sameIgnoringAsciiCase(names_[kSlot], "Armin Gessert")) setCash(500000.0); // seg2:6361 -> seg10:22CA, DS:861E
+    if (!sameIgnoringAsciiCase(names_[kSlot], "130663")) return;                     // seg2:6397
     setCash(1000000.0);                                       // DS:8626
     Hand& hand = hands_[kSlot];
     for (int i = 0; i < 8; ++i) {                             // seg2:63C7: every occupied slot ...
