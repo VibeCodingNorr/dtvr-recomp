@@ -44,6 +44,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     computerCloses_ = hostComputerCloses_ = 0;
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
     netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
+    netHost_->setInputOwner([this] { return sharedOwner(); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
     ownerBusy_ = false;

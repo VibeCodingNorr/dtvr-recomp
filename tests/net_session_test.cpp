@@ -345,10 +345,20 @@ void pendingOrder(bool windowFirst) {
     bool holdNext = false; // the window waits for its presentation point (protocol 11)
     client.setInputHooks([&](const InputMessage& m) { atClient.push_back(m); return !holdNext; },
                          [&](int, uint64_t r) { doneAtClient.push_back(r); });
+    int owner = 1; // the host's window takes the computer's input now (its turn)
+    host.setInputOwner([&] { return owner; });
     InputMessage key;
     key.slot = me;
     key.key = 13;
+    client.sendInput(key); // his own slot, but not the owner: dropped (a client rolling for the host)
+    client.sendInputDone();
+    CHECK(pump([&] { return !doneAtHost.empty(); }));
+    CHECK(atHost.empty());
+    doneAtHost.clear();
+    owner = me;
+    key.revision = ~0ull >> 1; // a point far ahead of the host: never beyond its revision
     client.sendInput(key);
+    key.revision = au.revision();
     InputMessage forged = key;
     forged.slot = 1; // the computer's slot: not his
     client.sendInput(forged);

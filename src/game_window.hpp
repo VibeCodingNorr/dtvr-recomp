@@ -196,6 +196,7 @@ private:
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
     int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)
+    int sharedOwner();         // STAT's player while it is open, else inputOwner()
     int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
     bool replaying_ = false;
     bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet

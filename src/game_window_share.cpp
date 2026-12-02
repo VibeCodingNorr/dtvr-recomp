@@ -128,8 +128,7 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
         return std::nullopt;
     }
     const Game& g = play_.game();
-    const bool statement = statementShown_ && screen_.statement().isOpen();
-    const int p = statement ? g.statementPlayer() : inputOwner();
+    const int p = sharedOwner();
     if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
     m.slot = p;
     pointOf(m);
@@ -158,6 +157,12 @@ InputMessage GameWindow::placed(InputMessage m) {
     m.x = x;
     m.y = y;
     return m;
+}
+
+// The player whose input the window takes now: STAT's, else seg1:00D2's (inputOwner).
+int GameWindow::sharedOwner() {
+    const bool statement = statementShown_ && screen_.statement().isOpen();
+    return statement ? play_.game().statementPlayer() : inputOwner();
 }
 
 void GameWindow::pointOf(InputMessage& m) {
@@ -221,6 +226,7 @@ void GameWindow::updateHeldReplay() {
 }
 
 void GameWindow::replayInput(const InputMessage& m) {
+    if (netHost_ && m.slot != sharedOwner()) return; // not the owner's now: dropped (seg1:00D2)
     const SDL_Event e = eventOf(placed(m), replayMouse_);
     const bool menuWasOpen = recompMenu_.isOpen();
     replaySlot_ = m.slot;

@@ -67,9 +67,14 @@ void NetHostSession::update() {
             published_ = ~0ull; // sent again below
             sentShow_.reset();
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
-            // Only his own seat's input (the owner's rule is his window's: seg1:00D2 there).
+            // Only his own seat's input, and only while his player is the one whose input the
+            // host's window takes (seg1:00D2: everyone else's is dropped). The presentation
+            // point never lies ahead of the host's state (a later revision would hold every
+            // other client's stream for good).
             const SlotControl& c = authority_.control(slot);
-            if (in->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+            const bool owner = !inputOwner_ || inputOwner_() == slot;
+            in->revision = std::min(in->revision, authority_.revision());
+            if (in->slot == slot && owner && c.controller == Controller::RemoteHuman && c.client == e.peer) {
                 if (inputHook_) inputHook_(*in);
                 publish(true); // the state of its point first
                 relay(-1, *in); // also back to him: his window handles it in this frame (protocol 12)

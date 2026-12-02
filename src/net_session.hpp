@@ -61,6 +61,10 @@ public:
         inputHook_ = std::move(input);
         doneHook_ = std::move(done);
     }
+    // The slot whose input the host's window takes now (GameWindow::sharedOwner): a network
+    // player's input is taken only while he is that owner (tester, round mp-net-hotseat3: a
+    // modified client rolled for the host by sending his own slot's keys on the host's turn).
+    void setInputOwner(std::function<int()> owner) { inputOwner_ = std::move(owner); }
     void shareInput(const InputMessage& input) {
         publish(true); // the state the input's point names goes out before it
         relay(-1, input);
@@ -107,6 +111,7 @@ private:
     std::function<void(const InputMessage&)> inputHook_;
     std::function<void(int, uint64_t)> doneHook_;
     std::function<void(const ViewPassMessage&)> viewPassHook_;
+    std::function<int()> inputOwner_;
 };
 
 class NetClientSession {
