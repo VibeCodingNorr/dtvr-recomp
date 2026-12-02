@@ -162,7 +162,7 @@ void ProtocolCodec::writeNotice(std::vector<uint8_t>& o, const Notice& n) {
     }
     for (int v : {n.buttons, n.cardPicture, n.focusX, n.focusY, n.variant}) i32(o, v);
     u8(o, uint8_t(n.picture));
-    for (int v : {n.seq, n.candidate, n.started}) i32(o, v);
+    for (int v : {n.seq, n.candidate, n.started, n.actor}) i32(o, v); // actor: protocol 9
 }
 
 bool ProtocolCodec::readNotice(const uint8_t*& p, const uint8_t* end, Notice& n) {
@@ -180,7 +180,7 @@ bool ProtocolCodec::readNotice(const uint8_t*& p, const uint8_t* end, Notice& n)
     ok = ok && r.i32(n.buttons, 0, 4) && r.i32(n.cardPicture, -1, kCardTypes - 1) && r.i32(n.focusX, -1, kCellMax)
          && r.i32(n.focusY, -1, kCellMax) && r.i32(n.variant, 0, 63) && r.u8(picture)
          && picture <= uint8_t(Notice::Picture::Football) && r.i32(n.seq, -kInt, kInt) && r.i32(n.candidate, -1, P)
-         && r.i32(n.started, -1, P);
+         && r.i32(n.started, -1, P) && r.i32(n.actor, -1, P);
     n.picture = Notice::Picture(picture);
     return ok;
 }

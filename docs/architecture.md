@@ -694,7 +694,23 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
   reports a set that cannot be loaded); smoke: host with computers on drivers 1 and 2, the
   joiner on driver 3, his set is loaded after the snapshot.
 
-`tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror.
+- *Messages of other turns at the client* (tester): a message of the host's computer turn
+  still shown when the mirror's current player had become the client's own waited for a
+  key, because seg6:0FB4's rule asks the current player (DS:94E2). A message now carries its
+  maker over the wire (`Notice::actor`, protocol version 9), and at a client the asked
+  player is the maker (`client_view::askedPlayer`): such a message closes by itself like the
+  host's; the client's own messages still wait for him. Local play is unchanged.
+- *A computer's investment offer at the client* (tester): the offer text (5321 / 5401 +
+  random(2), seg8:6FBF) opened the offer window at every client, once late over the
+  client's own slot machine. Who answers a computer's offer: as in rally.exe, nobody at the
+  keyboard — seg1:00D2 drops a human's keys and clicks while a computer is the current
+  player, and seg6:0FB4 posts 0x7EF after 2500 ms (VK_BACK, seg8:73B9 -> 714C declines);
+  the host's window does exactly that. A client now opens the offer window only for an
+  offer made for its own player (`client_view::offerShown`), never another's, so no stale
+  offer reaches its own turn.
+
+`tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror;
+`tests/protocol_test.cpp` the actor on the wire and `client_view`.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

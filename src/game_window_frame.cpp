@@ -6,6 +6,8 @@
 // limit and the turn menu.
 #include "game_window.hpp"
 
+#include "client_view.hpp"
+
 #include "computer_replay.hpp"
 #include "event_scenes.hpp"
 #include "panel.hpp"
@@ -108,6 +110,10 @@ void GameWindow::updateFrame(int frame) {
             // seg8:6FBF: the offer text (5321 + random(2) / 5401 + random(2)) belongs
             // to the investment window, not to the message window.
             const bool offerText = n.text == 5321 || n.text == 5322 || n.text == 5401 || n.text == 5402;
+            // Recomp, a network client: the offer belongs to the player it was made for (its
+            // actor). Another player's offer (a computer's declines by the timeout at the
+            // host, seg6:0FB4 -> seg8:73B9 / 714C) is neither a window nor a question here.
+            if (offerText && !client_view::offerShown(n.actor, play_.game().currentPlayer(), remoteSlot_)) continue;
             if (offerText && play_.game().investmentOffer() != EventKind::None) {
                 const auto t = screen_.texts().find(n.text);
                 const std::string offer = t == screen_.texts().end() ? std::string() : formatNotice(t->second, n, play_.game());
@@ -247,7 +253,10 @@ void GameWindow::updateFrame(int frame) {
     // a human closes it.
     const Game& cur = play_.game();
     const Notice* shown = screen_.messages().front(); // DS:94E2 then: a sleeper's own (Notice::candidate)
-    const int asked = shown && shown->candidate >= 0 ? shown->candidate : cur.currentPlayer();
+    // Recomp, a network client: a message of another player's turn closes by itself also when
+    // it is still shown in the client's own turn (client_view::askedPlayer).
+    const int asked = shown ? client_view::askedPlayer(shown->candidate, shown->actor, cur.currentPlayer(), remoteSlot_)
+                            : cur.currentPlayer();
     const bool computerWaits = asked >= 0 && elsewhere(asked);
     if (!screen_.title() && (computerWaits || !cur.humansLeft()) && screen_.messages().open()
         && !screen_.film().active()) {

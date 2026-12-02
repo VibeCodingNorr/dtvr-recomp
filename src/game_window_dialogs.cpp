@@ -4,6 +4,8 @@
 // town dialog ESTATES. Each returns true when it took the event.
 #include "game_window.hpp"
 
+#include "client_view.hpp"
+
 #include "board.hpp"
 #include "card_window_choice.hpp"
 #include "panel.hpp"
@@ -26,7 +28,8 @@ void GameWindow::updateInvest() {
     // inside nextPlayer before its autosave, seg2:07EF -> 0837) gets its window again;
     // the text's random(2) variant is not saved, so the first text of the pair is shown.
     if (!screen_.title() && !invest.isOpen() && g.investmentOffer() != EventKind::None && !g.hasNotices()
-        && !moving_ && !screen_.carrying() && !screen_.messages().open() && p >= 0) {
+        && !moving_ && !screen_.carrying() && !screen_.messages().open() && p >= 0
+        && client_view::offerShown(-1, p, remoteSlot_)) { // recomp: a client opens only its own offer
         const bool professor = g.investmentOffer() == EventKind::Professor;
         Notice n;
         n.text = professor ? 5321 : 5401;
