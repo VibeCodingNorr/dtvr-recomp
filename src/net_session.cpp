@@ -196,6 +196,7 @@ void NetClientSession::update() {
             net_.disconnect(0);
             continue;
         }
+        if (const auto* sh = std::get_if<ShowMessage>(&m); sh && clock_) hostOffset_ = sh->show.clockMs - clock_();
         inbox_.push_back(std::move(m));
     }
     drain();

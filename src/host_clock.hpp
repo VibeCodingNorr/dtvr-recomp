@@ -54,7 +54,10 @@ public:
     uint64_t now() const { return now_; }
 
     // The client whose view a step waits for: the acting human's owner for FinishSpin,
-    // SettleLastField, FlightReturn and AutoEndTurn; kHostClient for every other step.
+    // SettleLastField, FlightReturn, AutoEndTurn and RisikoTick (user decision 2026-12-02:
+    // a Risiko press counts on the player's own screen, so the light loop's ticks follow his
+    // window and his presses reach the host before the tick they belong to); kHostClient
+    // for every other step.
     static int waitsFor(const Authority& authority, ClockKind kind);
 
     struct Proposal {

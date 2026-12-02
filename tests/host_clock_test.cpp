@@ -152,6 +152,8 @@ int main() {
         CHECK(au.submit(make(au, CommandKind::Roll, 4)).accepted);
         CHECK(!clock.propose(ClockKind::FinishSpin).made);
         CHECK(clock.advance(5000).empty() && g.spinPending() && clock.pending().size() == 1);
+        // User decision 2026-12-02: Risiko's ticks follow his window (the press counts on his screen).
+        CHECK(HostClock::waitsFor(au, ClockKind::RisikoTick) == 4);
         clock.release(3); // another client: nothing
         CHECK(clock.advance(0).empty() && g.spinPending());
         clock.release(4);

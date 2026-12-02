@@ -258,9 +258,12 @@ void GameWindow::updateFrame(int frame) {
         // The wait starts with the window: an event's animation plays before it (seg8).
         if (screen_.eventSceneActive(screen_.sceneNow())) messageShown_ = 0;
         else if (messageShown_ == 0) messageShown_ = SDL_GetTicks();
-        else if (SDL_GetTicks() - messageShown_ > wait) {
+        // Recomp, a network client: the message closes when the host's has (its count,
+        // ShowState::computerCloses), not on this window's clock.
+        else if (netClient_ ? computerCloses_ < hostComputerCloses_ : SDL_GetTicks() - messageShown_ > wait) {
             screen_.messages().dismiss();
             messageShown_ = 0;
+            ++computerCloses_;
         }
     } else {
         messageShown_ = 0;

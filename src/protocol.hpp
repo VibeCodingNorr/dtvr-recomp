@@ -157,12 +157,15 @@ struct ShowState {
     // a client with Views off drove past the view point the host's vehicle stopped at, and
     // the host's Return was refused there for ever).
     bool views = false, animations = false;
+    // The messages the host's window closed by seg6:0FB4's timeout (a computer's, 2500 ms):
+    // a client closes its own when the host has, not on its own clock.
+    uint32_t computerCloses = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
-               && animations == o.animations;
+               && animations == o.animations && computerCloses == o.computerCloses;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

@@ -138,6 +138,9 @@ public:
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
     uint32_t showCount() const { return showCount_; } // ShowMessages taken so far
+    // The window's clock (ms); the host's clock minus it, taken when a ShowMessage arrives.
+    void setClock(std::function<uint32_t()> clock) { clock_ = std::move(clock); }
+    std::optional<uint32_t> hostClockOffset() const { return hostOffset_; }
     // RECOMP: this client's slot window of its own spin, sent when it changed.
     void sendSlotShow(const SlotShow& slot);
     // RECOMP (protocol 11): this client's player's window input (before it is handled) and
@@ -173,6 +176,8 @@ private:
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;
     uint32_t showCount_ = 0;
+    std::function<uint32_t()> clock_;
+    std::optional<uint32_t> hostOffset_;
     void drain();
     void handle(Message& m);
     std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)

@@ -850,8 +850,11 @@ unchanged:
 | Drive-on from a view point (seg2:1DE2 / 1E35 with the held key DS:A77A) | whether his key was held when his vehicle waited there | owner: `ViewPassMessage` (protocol 11); a followed vehicle waits there until it comes |
 | The last field's pass or stop (seg2:1CB0 -> 3620 MoveCounter / 207C) | his held key when his vehicle aligns | owner: his `Step`, else his answer to `SettleLastField` (HostClock waits for him) |
 | The held arrow's drive (seg4:01F2) | his key's hold | owner: his `Step` commands |
-| Risiko's CHANCE / STOP (seg7:6C0D, scored at the tick seg7:68C5) | when his key came in the light loop | open: the host scores at its tick when the press arrives (network latency); to be made the owner's |
-| A computer's message closing after 2500 ms (seg6:0FB4) | the window's clock | open: each window's own timer; to follow the host's like `computerOps` |
+| Risiko's CHANCE / STOP (seg7:6C0D, scored at the tick seg7:68C5) | when his key came in the light loop | owner (user decision 2026-12-02, replacing the host-arrival rule of 2026-12-01): each `RisikoTick` waits for his window, which sends his presses before it answers the tick they belong to |
+| A computer's message closing after 2500 ms (seg6:0FB4) | the window's clock | host: it counts its closes (`ShowState::computerCloses`), a client closes its own when the host has |
+
+The water cycle runs on the host's clock taken when its message arrives
+(`NetClientSession::hostClockOffset`), not when a held stream lets it through.
 
 A client closes a computer's ONFIELD as soon as the host's window has (its count is ahead);
 its other replays (town, shop, sale, card press) are only held back to the host's count, not
@@ -1050,7 +1053,9 @@ a deck of the offer's size and another generator, and that messages and sounds a
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at
-its arrival at the host; played cards and card films are public as in hotseat. Changed
+its arrival at the host (replaced 2026-12-02 by the user: the press counts on the player's
+own screen — his window's light loop decides, the host's RisikoTick waits for his window,
+`HostClock::waitsFor`); played cards and card films are public as in hotseat. Changed
 2026-12-02 (user decision): hand cards are public too — a network game shows what the
 hotseat screen shows; the remaining redactions have other reasons (the generator and the
 deck order tell coming draws, the countdowns and computer plans tell coming events,
