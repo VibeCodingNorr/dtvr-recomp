@@ -2398,8 +2398,9 @@ pass of every turn takes on the start field (seg2:048A sets DS:9AD0 = 0xFF, see
 
 - seg2:6332, called for every new game after the deal (seg4:0E71), sets the
   current player DS:94E2 to 7 for its duration and compares slot 7's name (record
-  +1; the driver Armino Gesserti) with the C runtime's case-sensitive _fstrcmp
-  (seg10:22CA): "Armin Gessert" (DS:1BB1) sets its cash +0x42 to 500,000.0
+  +1; the driver Armino Gesserti) with the C runtime's _fstricmp (seg10:22CA: equal
+  bytes go on; unequal ones are compared after folding A-Z to a-z, 22E5-2301, every other
+  byte as it is, so "armin gessert" counts too): "Armin Gessert" (DS:1BB1) sets its cash +0x42 to 500,000.0
   (DS:861E; fan sites say 50,000); "130663" (DS:1BBF) sets 1,000,000.0 (DS:8626),
   then walks the eight hand slots and calls seg2:4327 for every *occupied* one,
   which takes a card (seg3:032D(1)) into the first free slot, so one starting

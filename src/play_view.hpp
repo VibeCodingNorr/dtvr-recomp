@@ -39,8 +39,9 @@ public:
     // over into the existing Game object (save codec), so references stay valid.
     // `rounds` > 0 replaces the stage count (window TEMP, DS:A104 / A106).
     // A new game continues the running game's generator (seg1:02A9 seeds only once).
+    // `networkGame`: the host starts a network game; rally.exe's name codes of slot 7 do nothing.
     bool newGame(const std::array<uint8_t, kPlayerSlots>& slots, const std::array<std::string, kPlayerSlots>& names,
-                 std::string& error, int rounds = 0);
+                 std::string& error, int rounds = 0, bool networkGame = false);
     std::string title() const;
     // Messages of the last command, the town's properties after arriving and the hand.
     void printLog(std::ostream& out) const;

@@ -35,7 +35,8 @@ void GameWindow::openLobby(bool hostGame) {
         return;
     }
     std::string error;
-    if (!lobby_.openHost(kDefaultPort, lobbyHello(), play_.board(), towns_, driverNames(), lobbyEnglish(), error))
+    if (!lobby_.openHost(options_.netPort, lobbyHello(), play_.board(), towns_, driverNames(), lobbyEnglish(), error, true,
+                         options_.netPort))
         std::cerr << "Netzwerkspiel: " << error << "\n";
 }
 
@@ -99,7 +100,7 @@ void GameWindow::startNetworkGame() {
         screen_.applySettings(s);
     }
     std::string error;
-    if (!play_.newGame(host->statuses(), names, error)) {
+    if (!play_.newGame(host->statuses(), names, error, 0, true)) { // true: no name codes (recomp)
         lobby_.screen().note(error);
         return;
     }
@@ -111,7 +112,9 @@ void GameWindow::startNetworkGame() {
     // No question or message of the lobby outlives the start (not only by the modal window).
     screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText; });
     lobbyDialogs_.answered();
+    lobbyDialogs_.removeAnswered();
     host->takeEvents();
+    shows_ = ShowState{}; // the presentations are counted from here (recomp)
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);

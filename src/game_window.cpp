@@ -355,6 +355,7 @@ bool GameWindow::turnMenuDue() {
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
+    endNetworkGame(); // recomp: the title ends a network game (no load into it)
     screen_.setTitle(true);
     gameRunning_ = false; // the game behind the title is no game of the user's (no autosave)
     stopMusic_ = StopMusic{}; // seg4:075B: no seg1:275E of the game follows (the music goes on)
@@ -386,6 +387,7 @@ void GameWindow::startGame(bool fresh) {
     autosaved_ = play_.game().turnSerial();
     if (fresh) {
         screen_.startAnnouncement(2, 3, SDL_GetTicks());
+        ++shows_.announceSerial; // recomp: counted for a network game's clients
         music_.interrupt("a1"); // seg4:0E8A, starting a game
         stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
     } else {

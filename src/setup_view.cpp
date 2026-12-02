@@ -140,7 +140,14 @@ SetupView::Result SetupView::press(int id) {
     if (id == kStar) return Result::Start;
     if (id == kStop) return Result::Cancel;
     if (id >= 0 && id < kPlayerSlots) {
-        if (client_.active) return Result::None; // recomp: the host assigns the drivers
+        if (client_.active) { // recomp: the joiner asks for a driver that is off or a computer's
+            if (!client_.selectable[size_t(id)]) {
+                sound_ = 7; // as a disabled SBBUTTON's press (seg1:1357)
+                return Result::None;
+            }
+            resultSlot_ = id;
+            return Result::SeatRequest;
+        }
         if (host_.active) { // recomp: the host's slots, cycled by the game window
             resultSlot_ = id;
             return Result::HostDriver;

@@ -150,10 +150,15 @@ private:
     HelloMessage lobbyHello() const;
     // game_window_net.cpp: the running network game (recomp, stage B4b)
     bool elsewhere(int slot) const;
+    bool networkPlayer(int slot) const; // recomp: the host's view of a network player's slot
     void startHostSession(LobbyHost& host);
     void startClientSession(LobbyClient& client);
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
+    void endNetworkGame(); // recomp: the session ends (title, lost connection)
+    ShowState hostShow();                       // recomp: the host's presentations for the clients
+    ShowState shows_; // recomp: presentations this window started in a network game (counts)
+    void followHostShow(const ShowState& host); // recomp: a client follows them
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);
@@ -291,7 +296,7 @@ private:
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
     bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
     bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
-    uint16_t lastPort_ = kDefaultPort; // the join dialog's last port
+    uint16_t lastPort_ = 0; // the join dialog's last port (0: the game port, --net-port)
     std::unique_ptr<LanBrowser> lanBrowser_; // the join dialog's LAN game browser (recomp)
     std::string lanError_;
     static constexpr size_t kJoinGamesShown = 4;

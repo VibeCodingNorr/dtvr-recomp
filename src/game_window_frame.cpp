@@ -307,6 +307,7 @@ void GameWindow::updateFrame(int frame) {
         music_.interrupt("a1"); // seg2:1449 / 147C: A1 (DS:1A52 / 1A55) before seg7:372F
         stopMusic_.afterAnnouncement = true;
         screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks());
+        ++shows_.announceSerial; // recomp: counted for a network game's clients
     }
     if (!screen_.title() && play_.game().balanceSerial() != balanceSeen_ && !moving_ && !screen_.messages().open()
         && stopSequencesDone(stopSequences())) {
@@ -324,6 +325,7 @@ void GameWindow::updateFrame(int frame) {
         };
         music_.interrupt("a1"); // seg2:0788: A1 (DS:1A23) before seg8:88C6, no volume change
         screen_.startBalance(SDL_GetTicks(), std::move(commands)); // without its bitmap no show (seg8:89C0)
+        ++shows_.balanceSerial; // recomp: counted for a network game's clients
         balanceShown_ = true;
     }
     // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice after seg6:0F60(0x2EE).
@@ -359,6 +361,7 @@ void GameWindow::updateFrame(int frame) {
         // seg2:13E2 follows the reward's message (seg2:13D0); not after the Master-Rallye.
         stopMusic_.afterNotice = play_.game().phase() == Game::Phase::GameOver ? -1 : play_.game().finishNotice();
         screen_.startFinish(play_.game().finishField(), play_.game().finishPlayer(), SDL_GetTicks());
+        ++shows_.finishSerial; // recomp: counted for a network game's clients
     }
     updateStatement(); // STAT (seg2:07E1 / 12A3): game_window_statement.cpp
     updateInvest();    // the investment offer (seg8:6FBF): game_window_dialogs.cpp

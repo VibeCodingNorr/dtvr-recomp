@@ -195,8 +195,26 @@ std::string lanMismatch(const HelloMessage& mine, const LanAnswer& t, bool engli
     return {};
 }
 
+// A host's text without control characters (C0, DEL and the C1 range U+0080-U+009F, which
+// UTF-8 writes as C2 80 .. C2 9F): nothing of another machine moves the dialog's text.
+std::string lanPrintable(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < 0x20 || c == 0x7F) continue;
+        if (c == 0xC2 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) >= 0x80
+            && static_cast<unsigned char>(text[i + 1]) <= 0x9F) {
+            ++i;
+            continue;
+        }
+        out += char(c);
+    }
+    return out;
+}
+
 std::string LanGame::label(bool english) const {
-    const std::string who = answer.name.empty() ? (english ? "(no name)" : "(ohne Name)") : answer.name;
+    const std::string name = lanPrintable(answer.name);
+    const std::string who = name.empty() ? (english ? "(no name)" : "(ohne Name)") : name;
     std::string where = address;
     if (answer.tcpPort != kDefaultPort) where += ":" + std::to_string(answer.tcpPort);
     std::string state;

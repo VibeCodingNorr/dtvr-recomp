@@ -20,7 +20,7 @@ PlayView::PlayView(const Board& board, const std::vector<Town>& towns, std::uniq
 
 bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
                        const std::array<std::string, kPlayerSlots>& names, std::string& error,
-                       int rounds) {
+                       int rounds, bool networkGame) {
     if (rounds > 0) rounds_ = rounds;
     // The set-up draws on from the session's generator; the save codec then copies the
     // fresh game with its generator state into the running Game object.
@@ -28,7 +28,7 @@ bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
     fresh.setEdition(game_->edition()); // the save codec checks it
     fresh.setColorcycle(game_->colorcycle()); // seg4:0E5F: seg5:186A(.., 1) with DS:B5DC
     fresh.setPlayerNames(names);
-    fresh.applyNameCodes(); // seg4:0E71 -> seg2:6332, after the deal
+    fresh.applyNameCodes(networkGame); // seg4:0E71 -> seg2:6332, after the deal (none in a network game)
     if (!SaveCodec::decode(*game_, SaveCodec::encode(fresh), error)) return false;
     game_->setPlayerNames(fresh.playerNames()); // with the renamed code of seg2:640F
     game_->setDemo(false); // seg4:0DA9(0) stores DS:14 = 0; the Demo entry sets it afterwards

@@ -95,6 +95,7 @@ bool Authority::applyRule(Game& g, RuleKind kind, int value) {
 }
 
 bool Authority::setRule(RuleKind kind, int value) {
+    if (network_) return false; // a network game keeps the rules of its start (recomp)
     int old = 0;
     switch (kind) {
     case RuleKind::MapCanvas: old = rules_.mapCanvas; break;

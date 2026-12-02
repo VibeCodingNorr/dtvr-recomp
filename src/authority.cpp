@@ -74,6 +74,7 @@ const char* rejectionName(Rejection r) {
     case Rejection::ComputerTurn: return "ComputerTurn";
     case Rejection::WrongPhase: return "WrongPhase";
     case Rejection::BadArgument: return "BadArgument";
+    case Rejection::NetworkRule: return "NetworkRule";
     case Rejection::RefusedByRules: return "RefusedByRules";
     }
     return "?";
@@ -119,6 +120,7 @@ Rejection Authority::senderCheck(const Command& command) const {
     if (command.slot < 0 || command.slot >= kPlayerSlots) return Rejection::BadSlot;
     if (command.slot != actingSlot(game_)) return Rejection::NotYourTurn;
     if (hostOnly(command.kind) && command.client != kHostClient) return Rejection::HostOnly;
+    if (network_ && hostOnly(command.kind)) return Rejection::NetworkRule; // no takeover, no Mitspieler
     const SlotControl& c = controls_[size_t(command.slot)];
     if (command.kind == CommandKind::TakeOverComputer || command.kind == CommandKind::RequestDemoEnd) {
         // seg1:01D7: Escape / the right button of the machine the computer plays on.

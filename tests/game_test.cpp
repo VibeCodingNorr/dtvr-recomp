@@ -424,13 +424,24 @@ int main() {
         auto plain = make("Armino Gesserti");
         const double start = plain->cash(7);
         const int cards = plain->handCount(7);
-        CHECK(make("armin gessert")->cash(7) == start);
+        CHECK(make("armin gessert")->cash(7) == 500000.0); // seg10:22CA folds A-Z
+        CHECK(make("ARMIN GESSERT")->cash(7) == 500000.0 && make("Armin  Gessert")->cash(7) == start);
+        CHECK(make("Armin Gessert\xC3\xA4")->cash(7) == start); // other bytes compared as they are
         auto armin = make("Armin Gessert");
         CHECK(armin->cash(7) == 500000.0 && armin->handCount(7) == cards);
         auto birthday = make("130663");
         CHECK(birthday->cash(7) == 1000000.0 && birthday->playerNames()[7] == "Armin Gessert");
         CHECK(cards == 0 ? birthday->handCount(7) == 0 : birthday->handCount(7) == 8); // the walk cascades
         CHECK(birthday->cash(0) == start && birthday->handCount(0) == cards);
+        // A network game's start (recomp): neither code works, the name stays.
+        for (const char* code : {"Armin Gessert", "130663", "armin gessert"}) {
+            auto g = std::make_unique<Game>(board, towns, slots, 99, 5, 1, nullptr, nullptr);
+            std::array<std::string, kPlayerSlots> names;
+            names[7] = code;
+            g->setPlayerNames(names);
+            g->applyNameCodes(true);
+            CHECK(g->cash(7) == start && g->handCount(7) == cards && g->playerNames()[7] == code);
+        }
     }
 
     return failures != 0;

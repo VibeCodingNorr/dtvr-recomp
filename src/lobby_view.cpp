@@ -30,14 +30,14 @@ int LobbyView::px(double v) const { return int(std::lround(v * layout_.height / 
 
 bool LobbyView::openHost(uint16_t port, const HelloMessage& mine, const Board& board, const std::vector<Town>& towns,
                          const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error,
-                         bool window) {
+                         bool window, uint16_t discoveryPort) {
     close();
     host_ = LobbyHost::open(port, mine, board, towns, names, error);
     if (!host_) return false;
     host_->setEnglish(english);
     screen_.setEnglish(english);
     // Recomp: LAN discovery (src/lan_discovery.hpp); without it the address is typed.
-    if (std::string udp; !host_->startDiscovery(kDiscoveryPort, DTVR_VERSION, udp))
+    if (std::string udp; !host_->startDiscovery(discoveryPort, DTVR_VERSION, udp))
         std::cerr << "Netzwerkspiel: keine LAN-Suche: " << udp << "\n";
     if (!window) { // PLAYER shows the lobby; the notes of an earlier lobby are gone
         screen_.clearNotes();

@@ -135,6 +135,13 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         }
         wire::u32(o, uint32_t(m->music.size()));
         for (const std::string& s : m->music) wire::str(o, s, 8);
+    } else if (const auto* m = std::get_if<ShowMessage>(&message)) {
+        const ShowState& s = m->show;
+        for (int32_t v : {s.announceSerial, s.finishSerial, s.balanceSerial}) wire::i32(o, v);
+        for (bool b : {s.announceActive, s.finishActive, s.balanceActive}) wire::u8(o, b);
+    } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
+        if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
+        wire::u8(o, uint8_t(m->slot));
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -276,6 +283,22 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
             ok = ok && r.str(s, 8) && !s.empty();
             for (char c : s) ok = ok && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
         }
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Show: {
+        ShowMessage m;
+        ShowState& s = m.show;
+        ok = r.i32(s.announceSerial, 0, kInt) && r.i32(s.finishSerial, 0, kInt) && r.i32(s.balanceSerial, 0, kInt)
+             && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::SeatRequest: {
+        SeatRequestMessage m;
+        uint8_t slot = 0;
+        ok = r.u8(slot) && slot < kPlayerSlots;
+        m.slot = slot;
         put(std::move(m));
         break;
     }

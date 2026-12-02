@@ -45,6 +45,7 @@ enum class Rejection : uint8_t {
     ComputerTurn,  // the acting slot is driven by the computer (seg1:00D2 drops the input)
     WrongPhase,    // the command does not apply in the game's current state
     BadArgument,   // an argument is out of range
+    NetworkRule,   // a network game refuses it (recomp: no takeover, no Mitspieler, fixed rules)
     RefusedByRules // the Game method refused it and changed nothing (keep it last)
 };
 constexpr int kRejectionCount = int(Rejection::RefusedByRules) + 1;
@@ -155,6 +156,14 @@ public:
 
     CommandResult submit(const Command& command);
 
+    // RECOMP, a network game (user decision 2026-12-02, docs/architecture.md "Network game:
+    // no cheats"): from its start the host's authority refuses what would change the game's
+    // outcome without being a session rule agreed at the start: Mitspieler (SwitchDriver),
+    // the takeover of a computer (seg1:01D7) and the demo end (NetworkRule), and every rule
+    // change (setRule returns false; the rules are those of the start).
+    void setNetworkGame(bool on) { network_ = on; }
+    bool networkGame() const { return network_; }
+
     // The host's own presentation (stage A3b). CancelRoll.a (the reels drawn: the lever's
     // callback seg2:7671 had set them turning, one draw of the generator) and
     // PressReturn.a (the vehicle on the cell grid, seg2:2C0F) are views of the slot window
@@ -198,6 +207,7 @@ private:
     SessionRules rules_;
     std::function<bool()> reelsDrawn_, aligned_;
     bool logging_ = false;
+    bool network_ = false;
     std::vector<LogEntry> log_;
     std::array<SlotControl, kPlayerSlots> controls_{};
     std::map<int, ClientLog> clients_;

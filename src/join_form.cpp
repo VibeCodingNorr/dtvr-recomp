@@ -36,6 +36,7 @@ void JoinForm::open(const std::string& address, uint16_t port, const std::string
 
 void JoinForm::setGames(std::vector<JoinGameRow> games, const std::string& note) {
     games_ = std::move(games);
+    if (games_.size() > size_t(kGameRows)) games_.resize(size_t(kGameRows));
     note_ = note;
     if (focus_ != RowKind::Game) return;
     for (const JoinGameRow& g : games_)
@@ -49,13 +50,14 @@ std::vector<JoinForm::Row> JoinForm::rows() const {
     std::vector<Row> out;
     if (games_.empty()) out.push_back({RowKind::Note, 0});
     for (size_t i = 0; i < games_.size(); ++i) out.push_back({RowKind::Game, int(i)});
+    while (out.size() < size_t(kGameRows)) out.push_back({RowKind::Empty, 0});
     for (int f = kAddress; f <= kName; ++f) out.push_back({RowKind::Field, f});
     out.push_back({RowKind::Footer, 0});
     return out;
 }
 
 bool JoinForm::focusable(const Row& row) const {
-    if (row.kind == RowKind::Note) return false;
+    if (row.kind == RowKind::Note || row.kind == RowKind::Empty) return false;
     if (row.kind == RowKind::Game) return games_[size_t(row.index)].selectable;
     return true;
 }

@@ -121,6 +121,11 @@ void codecTests() {
     CHECK(g.label(true) == "Helmut Pöhl – 1 driver free – 192.168.0.7:5000");
     g.answer.freeDrivers = 0;
     CHECK(!g.selectable() && g.label(false).find("kein Fahrer frei") != std::string::npos);
+    CHECK(lanPrintable(std::string("A\x01\nB\x7F\xC2\x85" "C\xC3\xB6") + "\t") == "ABC\xC3\xB6");
+    g.answer.name = "Bo\rb\x1B[2J";
+    CHECK(g.label(false).rfind("Bob[2J \u2013", 0) == 0); // no control character reaches the row
+    g.answer.name = std::string("\x01\x02", 2);
+    CHECK(g.label(true).rfind("(no name)", 0) == 0);
     g.mismatch = "andere Ausgabe";
     g.answer.freeDrivers = 2;
     CHECK(!g.selectable() && g.label(false).find("andere Ausgabe, nicht wählbar") != std::string::npos);

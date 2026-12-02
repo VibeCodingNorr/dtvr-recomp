@@ -40,8 +40,11 @@ bool pump(LobbyHost& host, const std::vector<LobbyClient*>& clients, const std::
 void choiceTests() {
     namespace c = new_game_choice;
     const auto first = c::items(false, false);
-    CHECK(first.size() == 2 && first[0].id == c::kSingle && first[0].text == "Einzelspieler"); // focused first
+    CHECK(first.size() == 3 && first[0].id == c::kSingle && first[0].text == "Einzelspieler"); // focused first
     CHECK(first[1].id == c::kMulti && first[1].text == "Mehrspieler");
+    CHECK(first[2].id == c::kBackToTitle && first[2].text == "Zur\xFC" "ck" && (first[2].flags & 0x08)); // Escape's
+    CHECK(!(first[0].flags & 0x08) && !(first[1].flags & 0x08) && c::items(false, true)[2].text == "Back");
+    CHECK(c::choose(c::kBackToTitle) == c::Action::Title);
     const auto multi = c::items(true, false);
     CHECK(multi.size() == 3 && multi[0].text == "Spiel er\xF6" "ffnen" && multi[1].text == "Spiel beitreten");
     CHECK(multi[2].id == c::kBack && (multi[2].flags & 0x08) && !(multi[0].flags & 0x08)); // Escape's checked item
@@ -127,23 +130,27 @@ int main() {
     v = player_lobby::view(*host, false);
     CHECK(v.info.find("Ohne Fahrer: Bert, Carla") == 0);
 
-    // The fourth state takes the earliest unseated joiner, then cycles through the others.
+    // The fourth state takes the earliest unseated joiner; a network player's driver no
+    // longer cycles (the game window asks whether he is to be removed).
     player_lobby::cycle(*host, 3); // human
     player_lobby::cycle(*host, 3); // computer
     CHECK(player_lobby::cycle(*host, 3) == LobbySlotKind::Remote && host->slots()[3].peer == bertPeer);
-    CHECK(player_lobby::cycle(*host, 3) == LobbySlotKind::Remote && host->slots()[3].peer == carlaPeer);
-    CHECK(player_lobby::cycle(*host, 3) == LobbySlotKind::Open); // after the last: off
-    for (int k = 0; k < 3; ++k) player_lobby::cycle(*host, 3);
-    CHECK(host->slots()[3].peer == bertPeer);
-    // Another driver: Bert is seated, so Carla is the only choice; after her, off.
+    CHECK(player_lobby::cycle(*host, 3) == LobbySlotKind::Remote && host->slots()[3].peer == bertPeer); // unchanged
+    // Another driver: Bert is seated, so Carla is the only choice.
     player_lobby::cycle(*host, 4);
     player_lobby::cycle(*host, 4);
     CHECK(player_lobby::cycle(*host, 4) == LobbySlotKind::Remote && host->slots()[4].peer == carlaPeer);
-    CHECK(player_lobby::cycle(*host, 4) == LobbySlotKind::Open);
-    player_lobby::cycle(*host, 4);
-    player_lobby::cycle(*host, 4);
-    player_lobby::cycle(*host, 4);
     CHECK(host->canStart() && player_lobby::unseated(*host).empty());
+    // The removal question names the network player, with Dr. Drago; one at a time.
+    player_lobby::LobbyDialogs removal;
+    const auto rq = removal.removeQuestion(*host, 3, false);
+    CHECK(rq && rq->question && rq->drago && rq->peer == bertPeer && rq->text == "Soll Mitspieler Bert entfernt werden?");
+    CHECK(!removal.removeQuestion(*host, 4, false) && removal.removing() == bertPeer && !removal.removeGone(*host));
+    removal.removeAnswered(); // Nein: nothing changes
+    CHECK(host->slots()[3].kind == LobbySlotKind::Remote && host->slots()[3].peer == bertPeer);
+    CHECK(!removal.removeQuestion(*host, 1, true)); // a computer's driver: no question
+    CHECK(removal.removeQuestion(*host, 4, true)->text == "Remove player Carla?");
+    removal.removeAnswered();
     // A third driver finds no free joiner: computer -> off.
     player_lobby::cycle(*host, 5);
     player_lobby::cycle(*host, 5);
@@ -171,10 +178,10 @@ int main() {
     CHECK(cv.names[1] == "Helmut" && cv.info.find("Beigetreten") == 0);
     CHECK(player_lobby::clientView(c.get(), true).names[4] == "Carla (you)");
 
-    // Carla leaves: her driver goes off and the start waits for nothing of hers.
+    // Carla leaves: her driver is a computer again (as before her); the start waits for nothing of hers.
     host->takeEvents();
     c.reset();
-    CHECK(pump(*host, {b.get()}, [&] { return host->slots()[4].kind == LobbySlotKind::Open; }));
+    CHECK(pump(*host, {b.get()}, [&] { return host->slots()[4].kind == LobbySlotKind::Computer; }));
     CHECK(host->canStart());
     const auto left = player_lobby::LobbyDialogs::hostEvents(host->takeEvents()); // a message for the host
     CHECK(left.size() == 1 && !left[0].question && !left[0].drago && left[0].peer == carlaPeer
@@ -241,6 +248,62 @@ int main() {
     address.assign(63, '1');
     LobbyScreen::appendAddress(address, "234");
     CHECK(address.size() == 64);
+
+    // A joiner's own choice of a driver (SeatRequest) and the host's removal (recomp).
+    {
+        auto h = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");
+        CHECK(h != nullptr);
+        if (h) {
+            player_lobby::seat(*h, {1, 2, 0, 0, 0, 0, 0, 0});
+            HelloMessage hanna = mine, ida = mine;
+            hanna.name = "Hanna";
+            ida.name = "Ida";
+            auto a = LobbyClient::join("127.0.0.1", h->port(), hanna, board, towns, error);
+            CHECK(pump(*h, {a.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int ap = player_lobby::waiting(*h)->peer;
+            CHECK(!h->requestSeat(ap, 2)); // not confirmed yet
+            CHECK(h->approve(ap, true, now()) && player_lobby::seatAccepted(*h, ap) == 2);
+            CHECK(pump(*h, {a.get()}, [&] { return a->state() == LobbyClient::State::Joined && a->lobby().slots[2].peer == ap; }));
+            // The client's view: off and computer drivers can be asked for, the host's human not.
+            PlayerClientView cv = player_lobby::clientView(a.get(), false);
+            CHECK(cv.selectable[1] && cv.selectable[3] && !cv.selectable[0] && !cv.selectable[2]);
+            // Over the network: Hanna asks for the computer's driver 1; her driver 2 is off again.
+            CHECK(a->requestSeat(1));
+            CHECK(pump(*h, {a.get()}, [&] { return h->slots()[1].kind == LobbySlotKind::Remote; }));
+            CHECK(h->slots()[1].peer == ap && h->slots()[2].kind == LobbySlotKind::Open && h->origin(1) == LobbySlotKind::Computer);
+            // On to the open driver 4: driver 1 is a computer again (it was one before her).
+            CHECK(h->requestSeat(ap, 4) && h->slots()[1].kind == LobbySlotKind::Computer && h->slots()[1].name == "Fahrer1");
+            CHECK(h->slots()[4].kind == LobbySlotKind::Remote && h->origin(4) == LobbySlotKind::Open);
+            // Refused: the host's human, another network player's driver, a bad slot, an unknown peer.
+            CHECK(!h->requestSeat(ap, 0) && !h->requestSeat(ap, 8) && !h->requestSeat(ap, -1) && !h->requestSeat(999, 3));
+            auto b = LobbyClient::join("127.0.0.1", h->port(), ida, board, towns, error);
+            CHECK(pump(*h, {a.get(), b.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int bp = player_lobby::waiting(*h)->peer;
+            CHECK(h->approve(bp, true, now()) && player_lobby::seatAccepted(*h, bp) == 2);
+            CHECK(!h->requestSeat(bp, 4) && h->slots()[4].peer == ap); // Hanna's driver
+            // The host removes Ida (Ja): she hears why, her driver is off; Hanna stays.
+            player_lobby::LobbyDialogs dialogs;
+            CHECK(dialogs.removeQuestion(*h, 2, false) && dialogs.removing() == bp);
+            CHECK(h->removePeer(bp, player_lobby::LobbyDialogs::removedReason(false), now()));
+            dialogs.removeAnswered();
+            CHECK(h->slots()[2].kind == LobbySlotKind::Open && h->slots()[4].peer == ap);
+            CHECK(pump(*h, {a.get(), b.get()}, [&] { return b->state() == LobbyClient::State::Refused; }));
+            CHECK(b->wasJoined() && b->reason() == "Der Gastgeber hat dich entfernt.");
+            player_lobby::LobbyDialogs ends;
+            const auto told = ends.clientEnd(b.get(), 1, false);
+            CHECK(told && told->text == "Der Gastgeber hat dich entfernt." && told->drago);
+            // A question open while the player leaves by himself is withdrawn (removeGone).
+            CHECK(dialogs.removeQuestion(*h, 4, false) && !dialogs.removeGone(*h));
+            a.reset();
+            CHECK(pump(*h, {}, [&] { return dialogs.removeGone(*h); }));
+            // After the start nobody moves or is removed.
+            auto c = LobbyClient::join("127.0.0.1", h->port(), ida, board, towns, error);
+            CHECK(pump(*h, {c.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int cp = player_lobby::waiting(*h)->peer;
+            CHECK(h->approve(cp, true, now()) && player_lobby::seatAccepted(*h, cp) >= 0);
+            CHECK(h->start() && !h->requestSeat(cp, 6) && !h->removePeer(cp, "x", now()));
+        }
+    }
 
     // Accepted (Ja): the first driver that is off becomes the joiner's; without one he waits.
     {

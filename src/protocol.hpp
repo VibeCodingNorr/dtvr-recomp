@@ -21,7 +21,8 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 5; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b)
+constexpr uint16_t kProtocolVersion = 7; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+                                         // 6: Rejection::NetworkRule, 7: Show, SeatRequest
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -40,6 +41,8 @@ enum class MessageType : uint8_t {
     Pending = 11,
     Mirror = 12,
     Cues = 13,
+    Show = 14,
+    SeatRequest = 15,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -110,10 +113,46 @@ struct CuesMessage {
     std::vector<std::string> music;
 };
 constexpr size_t kMaxCues = 256;
+// RECOMP: the host's skippable presentations (the stage announcement ZIEL, the finish ZIEL,
+// the year balance BILANZ): how many of each the host's window started since the network
+// game began (the "serials", counted the same way by every window) and whether the last one
+// still runs. The host's window is the timing source: a client ends its own
+// one the host has passed (skipped or ended), and does not start it then (skipping is the
+// host's and applies to all, user decision 2026-12-01).
+struct ShowState {
+    int32_t announceSerial = 0, finishSerial = 0, balanceSerial = 0;
+    bool announceActive = false, finishActive = false, balanceActive = false;
+    bool operator==(const ShowState& o) const {
+        return announceSerial == o.announceSerial && finishSerial == o.finishSerial
+               && balanceSerial == o.balanceSerial && announceActive == o.announceActive
+               && finishActive == o.finishActive && balanceActive == o.balanceActive;
+    }
+    bool operator!=(const ShowState& o) const { return !(*this == o); }
+    // The host's window is done with the presentation of `serial` (or has not shown it and
+    // will not: a later one started).
+    static bool passed(int32_t hostSerial, bool hostActive, int32_t serial) {
+        return hostSerial > serial || (hostSerial == serial && !hostActive);
+    }
+    // A client's window has the next presentation to start (its game's serial changed) and
+    // has counted `own`. Several may fall into one state the host sent, so the client follows
+    // the host's count: when the host is ahead it shows the host's running one (start, the
+    // count becomes the host's) or none (the host is done: skip, the host's count); otherwise
+    // it starts the next (own + 1). Returns {start, the count after it}; it cannot drift.
+    struct Follow { bool start; int32_t count; };
+    static Follow follow(int32_t hostSerial, bool hostActive, int32_t own) {
+        if (hostSerial > own) return {hostActive, hostSerial};
+        return {true, own + 1};
+    }
+};
+struct ShowMessage { ShowState show; };
+// RECOMP: a confirmed joiner asks the host for a driver in the lobby (user decision
+// 2026-12-02); the host's LobbyHost decides (an open or computer slot, before the start).
+struct SeatRequestMessage { int slot = 0; };
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
-                             LobbyMessage, PendingMessage, MirrorMessage, CuesMessage>;
+                             LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
+                             SeatRequestMessage>;
 
 class ProtocolCodec {
 public:

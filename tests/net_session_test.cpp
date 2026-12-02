@@ -317,6 +317,18 @@ void pendingOrder(bool windowFirst) {
     }));
     const auto took = std::chrono::steady_clock::now() - start;
     CHECK(took < std::chrono::seconds(2)); // no timeout
+    // The host window's presentations reach the client (recomp: a skip at the host ends
+    // the client's presentation).
+    CHECK(client.show() == nullptr || client.show()->announceSerial == 0);
+    ShowState show;
+    show.announceSerial = 1;
+    show.announceActive = true;
+    host.setShow(show);
+    CHECK(pump([&] { return client.show() && *client.show() == show; }));
+    show.announceActive = false; // skipped at the host
+    host.setShow(show);
+    CHECK(pump([&] { return client.show() && !client.show()->announceActive; }));
+    CHECK(ShowState::passed(client.show()->announceSerial, client.show()->announceActive, 1));
 }
 
 } // namespace

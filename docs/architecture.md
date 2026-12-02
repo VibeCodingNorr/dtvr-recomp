@@ -447,11 +447,13 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   1020; in rally.exe seg4:0DA9(0) → PLAYER) first opens a window drawn by MenuView exactly
   like MAIN (same frames MENUN / MENUG, font, keys, mouse, pad) with our own items, not
   items of the language file's menu resources: "Einzelspieler" / "Mehrspieler" (English
-  "Single player" / "Multiplayer"). Einzelspieler has the focus, so Return, Return keeps
+  "Single player" / "Multiplayer") and "Zurück" ("Back", back to the title like Escape; user
+  decision 2026-12-02). Einzelspieler has the focus, so Return, Return keeps
   rally.exe's flow with one press more, and opens PLAYER unchanged. Mehrspieler shows
   "Spiel eröffnen" / "Spiel beitreten" / "Zurück" ("Host a game" / "Join a game" / "Back").
   Escape / Backspace: on the first level back to the title as cancelling PLAYER, on the
-  second the first level ("Zurück" is the checked item MENU's Escape chooses, seg5:543D).
+  second the first level ("Zurück" is on both levels the checked item MENU's Escape chooses,
+  seg5:543D).
   The in-game "Neues Spiel" (1060, seg4:075B) leads to the title, so it reaches the choice
   through 1020 too. `--setup` and the Demo (1024) bypass the choice.
 - *PLAYER as the host's lobby* (`src/player_lobby.hpp`, `src/game_window_setup.cpp`):
@@ -459,8 +461,12 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   slots start from [Player] P0-P7. A driver button cycles off → human → computer → network
   player → off (rally.exe's cycle 0 → 1 → 2 → 0, seg1:0A79, is unchanged outside host
   mode). The network state takes the earliest confirmed joiner (join order) without a
-  driver; pressed again on a network driver it takes the next such joiner after the seated
-  one, after the last it goes off; without a free confirmed joiner the state is skipped. A
+  driver; without a free confirmed joiner the state is skipped. A network player's driver
+  does not cycle (user decision 2026-12-02): the message window asks with Dr. Drago's
+  portrait "Soll Mitspieler <Name> entfernt werden?" ("Remove player <name>?"); Ja removes
+  him (`LobbyHost::removePeer`: he hears "Der Gastgeber hat dich entfernt." as a refused
+  JoinResult, the connection ends, his driver is off), Nein changes nothing; the question
+  is withdrawn when he leaves meanwhile. A
   network driver shows the human picture with our own small network symbol (three nodes,
   SDL primitives, no original art) and his name in the name field, read-only (no text, no
   on-screen keyboard). The strip between stop and star shows only static information:
@@ -510,8 +516,15 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   connection are messages; Nein / Escape returns to the choice's second level. The last
   address, port and name come back.
 - *PLAYER as the joiner's window* (client mode, the mirror of host mode): once connected,
-  PLAYER shows the host's Lobby message read-only (network drivers with the marker, the own
-  one "(du)"), the star disabled (the host starts), the strip only the state
+  PLAYER shows the host's Lobby message (network drivers with the marker, the own one
+  "(du)"), the star disabled (the host starts), the strip only the state. A driver that is
+  off or a computer's can be chosen (user decision 2026-12-02: a click, Space on the
+  SBBUTTON focus or the pad's A): the client sends `SeatRequestMessage` (protocol version
+  7) and the host's `LobbyHost::requestSeat` moves him there only when he is a confirmed
+  joiner, the game has not started and the slot is off or a computer's; his earlier driver
+  goes back to what it was before him (`LobbyHost::origin`: off or computer, also when he
+  leaves). The host's humans and other network players' drivers answer with sound 7 like a
+  disabled SBBUTTON (seg1:1357); the host's own buttons still decide
   (connecting, waiting for the host, joined); Stop / Escape ends the connection and returns
   to the choice's second level. A refusal or a lost connection is a message (see above)
   and the join dialog opens again. When the host starts, the client's game window starts as
@@ -551,7 +564,9 @@ message window is modal); the join dialog empty, filled and with a port error.
   type, port 0, more than 8 free drivers, invalid UTF-8 and answers to another query
   (nonce) are ignored. Both sockets are non-blocking and polled from the frame loop, at
   most 64 datagrams per frame.
-- *Rows*: up to four games as the dialog's first rows in the save slots' look ("Helmut Pohl
+- *Rows*: up to four games as the dialog's first rows in the save slots' look (always four
+  rows, the note and empty strips filling them, so the dialog keeps its height; control
+  characters of a host's name are dropped, `lanPrintable`) ("Helmut Pohl
   – 3 Fahrer frei – 192.168.0.7", the port when it is not 41997), joinable ones first; a
   game of another edition, version or game data, or without a free driver, is shown in the
   grayed colour with the reason and takes no focus. While none is found the first row is a
@@ -567,6 +582,95 @@ message window is modal); the join dialog empty, filled and with a port error.
 version / type, port 0, too many drivers, invalid UTF-8, oversized and foreign datagrams;
 mismatch and labels; a loopback query and answer between a LanBrowser and a LobbyHost,
 another edition's browser (not joinable), a started game dropping out, the rate limit.
+
+### Network game: synchronous presentations, view-only windows (2026-12-02; recomp)
+
+Divergences found between host and client (two processes on loopback, `--net-port`,
+scripted `--press`, the network player on driver 1 acting first) and their fixes:
+
+- *A skip at the host did not reach the clients.* The host's Return skipped the stage
+  announcement (ZIEL, seg7:4D0A / 4D35) and the game went on; the client kept showing it
+  and later the next phase (ONFIELD, the slot machine) appeared behind it. Now every
+  window counts the skippable presentations it starts in a network game (stage
+  announcement, finish ZIEL, year balance BILANZ; `GameWindow::shows_`) and the host sends
+  its counts and whether the last one runs (`ShowMessage`, protocol version 7) whenever
+  they change, after the state of that update. A client ends its presentation the host has
+  passed (skipped or ended) and does not start one the host is done with
+  (`ShowState::passed`, `GameWindow::followHostShow`). Not skippable in rally.exe and
+  therefore not sent: the card films (FLIC, keys dropped while it runs) and the event
+  scenes (the message waits for the animation). The victory ends at the host with the
+  title, which ends the network game for everyone.
+- *The host answered a network player's windows by the computer's timeouts.* The
+  investment offer (seg6:0FB4: 2500 ms, then VK_BACK) closed at the host after the
+  computer's wait while the command was refused (NotOwner), and reopened, every 2.5 s;
+  STAT (twice that time) closed at the host while the client still read it. For a network
+  player's slot (`GameWindow::networkPlayer`) the host now shows these windows until the
+  game moves on by the player's own command.
+- *The host's local input and a network player's driver.* With scripted keys, clicks and
+  the pad's keys during the network player's turn (Return, Space, arrows, Backspace,
+  Escape, 1-4, map clicks, right clicks) no command reached the authority at the host:
+  seg1:00D2's filter (src/input_filter.hpp) treats the network player like a computer,
+  and the authority refuses the host's commands for his slot (NotOwner). The way the
+  host could take his driver was Mitspieler (SwitchDriver twice: computer, then the
+  host's human) and the takeover of computers; both are refused in a network game now
+  (see "no cheats").
+- *Leaving to the title kept the session,* so a game loaded or started afterwards was
+  published to the clients; the title now ends the network game.
+
+`tests/protocol_test.cpp` covers ShowMessage and SeatRequestMessage (round trip, bad
+flags, negative counts, slot range) and `ShowState::passed`; `tests/net_session_test.cpp`
+the delivery of the host's ShowState to a client and its skip.
+
+### Network game: no cheats (2026-12-02, user decision; recomp)
+
+Audit of what could change a network game's outcome beyond the session rules agreed at its
+start, and the decisions.
+
+- *rally.exe's cheats are name codes* (seg2:6332, called for a new game at seg4:0E71;
+  rebuilt in `Game::applyNameCodes`): slot 7 (Armino Gesserti) named "Armin Gessert"
+  (DS:1BB1) starts with 500,000 (DS:861E); "130663" (DS:1BBF) with 1,000,000 (DS:8626), a
+  card drawn for every occupied hand slot and the name "Armin Gessert". The fan sites list
+  exactly these. A network game's start (host, `PlayView::newGame(..., networkGame)`; the
+  client never creates the game) applies neither, whoever sits on slot 7 and whatever his
+  name; hotseat and single player keep them as rally.exe. The Verdoppeln + Flugzeug sale
+  in London the fan sites also list is ordinary play and stays.
+- *No key cheats in rally.exe.* No cheat or secret key sequence was found. Method: the key
+  dispatchers of the window procedures (`sub ax,0x100` / `cmp ax,0x100` at seg1:0CE7,
+  1231, 2333, 5D4A, AB3F, B696, seg2:6BB1, 9100, seg3:4CAF, seg6:0CAD, 1A2F,
+  seg7:25EF, 50D6, 6278, 66F0, 718A, 83EE, seg8:0715, 66F6, A834, B658, the main window's
+  switch seg4:0259-02C3) handle only the keys documented in docs/formats.md (arrows,
+  Return, Space, Escape, Backspace, Tab, Insert / Delete, 1-4, C, Q, F1-F10); the only
+  comparisons of wParam with letter or function key codes are VK_F4 (seg4:0048) and VK_F10
+  (seg1:0F4B); the WM_CHAR handler seg1:234F is SBINPUT's name input; the data segment holds
+  no cheat words. A hidden sequence through a jump table cannot be excluded completely
+  without reading every table entry; none of the traced handlers keeps a key history.
+  (seg5:4432 is no key dispatcher: a GETPALETTEENTRIES copy loop.) Of all callers of the
+  string comparisons (_fstricmp seg10:22CA, LSTRCMP, LSTRCMPI) only seg2:6361 / 6397 compare
+  text the user typed with constants: the name codes above.
+- *Refused by the host's authority from the network game's start*
+  (`Authority::setNetworkGame`, `Rejection::NetworkRule`, protocol version 6): Mitspieler
+  (SwitchDriver: a remote driver would become the host's, a computer a second host
+  driver), the takeover of a computer (Escape / right button, seg1:01D7; the window no
+  longer plays its Elefant sound then) and the demo end. Every session rule change
+  (`setRule`: [Setup] TimeOut, ComputerExtraCards, random events, Colorcycle, the map
+  canvas of Tschüss / Flugzeug) is refused: the rules are those of the start. A client
+  cannot send any of these (HostOnly before NetworkRule); the host's local commands for a
+  network player's slot were already refused (NotOwner, stage A2), as are a client's
+  commands for other slots.
+- *Leaving to the title* (MAIN1's Neues Spiel 1060, a lost connection) ends the network
+  game (`GameWindow::endNetworkGame`): a save loaded or a game started afterwards is
+  local and never reaches the other machines.
+- *Allowed (presentation or the original rules of the acting player):* the Würfeln taken
+  back before the reels stop (seg2:69AD, the acting human's own roll; the result is not
+  known then), the pause length keys 1-4, the animation tempo and Computerzüge (the host
+  is the timing source; they change waits, not draws), zoom, overview, sound, music,
+  display and controller options, the recomp menu's pages, saving at the host (the save
+  is a local game when loaded). Startup options of the developer (`--press`, `--frames`,
+  `--seed`, `--computer-cards`, `--net-port` ...) act before a network game exists or as
+  local input, which passes the authority like any key.
+- *Open for the user's confirmation:* whether saving at the host during a network game
+  shall stay allowed, and whether the take-back of the Würfeln shall stay for network
+  players.
 
 ### Stand B4a (2026-12-01): the network session (no window yet)
 
