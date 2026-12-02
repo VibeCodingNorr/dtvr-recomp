@@ -459,6 +459,7 @@ void GameWindow::scriptedDrive(bool hold) {
     scriptedDriveKey_ = SDLK_UNKNOWN;
     const Game& g = play_.game();
     if (!hold || g.phase() != Game::Phase::Move || g.currentPlayer() < 0) return;
+    if (g.lastFieldPending() || g.stepsTaken() >= g.allowance()) return; // the last field: let it settle
     static const SDL_Keycode kKeys[5] = {SDLK_UNKNOWN, SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT};
     const Direction facing = Direction(g.facing(g.currentPlayer()) & 7);
     // The field visited least often in this turn first (a dead end is not taken twice),
