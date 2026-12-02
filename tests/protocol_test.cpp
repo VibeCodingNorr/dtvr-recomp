@@ -3,6 +3,7 @@
 // codec and a byte-wise frame reader, a viewer's PublicState over the wire, Hello
 // matching, bounds, and fuzzed frames (mutated, cut, extended, random) that must be
 // refused or decode to valid fields, never crash.
+#include "client_view.hpp"
 #include "protocol.hpp"
 #include "save.hpp"
 #include "snapshot.hpp"
@@ -242,6 +243,23 @@ int main() {
         badShow[8] = 0xFF;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         CHECK(roundTrip(SeatRequestMessage{7}, towns, out) && std::get<SeatRequestMessage>(out).slot == 7);
+        // A notice keeps its maker (protocol 9): the client's window needs it (client_view).
+        Notice made;
+        made.text = 5321;
+        made.actor = 2;
+        made.candidate = -1;
+        CHECK(roundTrip(NoticesMessage{{made}}, towns, out) && std::get<NoticesMessage>(out).notices[0].actor == 2);
+        made.actor = 9; // no such player
+        bool refused = false;
+        try { refused = !roundTrip(NoticesMessage{{made}}, towns, out); } catch (const std::exception&) { refused = true; }
+        CHECK(refused);
+        // The client's view of other players' messages and offers (recomp).
+        CHECK(client_view::askedPlayer(3, 1, 0, 2) == 3);  // a sleeper's own (candidate)
+        CHECK(client_view::askedPlayer(-1, 1, 2, 2) == 1); // another player's message in my turn
+        CHECK(client_view::askedPlayer(-1, 1, 2, -1) == 2); // local play: the current player (rally.exe)
+        CHECK(client_view::askedPlayer(-1, -1, 2, 2) == 2);
+        CHECK(client_view::offerShown(1, 1, -1) && client_view::offerShown(2, 0, 2) && !client_view::offerShown(1, 2, 2));
+        CHECK(!client_view::offerShown(-1, 1, 2) && client_view::offerShown(-1, 2, 2));
         // The lobby (protocol 8: a reopened game's waiting slots and the resumed flag).
         LobbyMessage lobby;
         lobby.you = 3;

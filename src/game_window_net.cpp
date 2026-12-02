@@ -51,7 +51,6 @@ void GameWindow::startClientSession(LobbyClient& client) {
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
     play_.hostClock().setMirrorHook([this](const ClockStep& step) { if (netClient_) netClient_->proposed(step.kind); });
-    screen_.setHiddenHands(slot);
     std::array<bool, kPlayerSlots> automatic{};
     automatic.fill(true);
     automatic[size_t(slot)] = false; // only the own slot machine waits for this window's keys
@@ -149,7 +148,6 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
     remoteSlot_ = -1;
-    screen_.setHiddenHands(-1);
     screen_.setAutomaticSlots({});
     lobby_.close();
 }

@@ -78,6 +78,7 @@ public:
     bool title() const { return title_; }
     // The vehicle sets of the drivers in play (after loading a game).
     void loadDriverSprites();
+    void ensureDriverSprites(); // the vehicle sets of the slots in play, loaded once each
     // A new or loaded game starts from a freshly read map/europe.map (user decision
     // 2026-11-26, both editions): the US retail rally.exe reloads it there (R seg5:182F
     // from seg5:186A(.., 1) and the loader R seg8:AF67), the German one reads it once per
@@ -161,10 +162,6 @@ public:
     // redraws them at 16CB-16D7 before an event's message).
     int turnPlayer() const;
     int shownPlayer() const;
-    // A network client's window (recomp, stage B4b): another player's hand stack is
-    // drawn as card backs with their count (hands are hidden, user decision 2026-12-01);
-    // -1: every hand as in hotseat play.
-    void setHiddenHands(int ownSlot) { hiddenHands_ = ownSlot; }
     // Slots whose player sits at another machine (recomp, stage B4b): their slot machine
     // runs by itself here like a computer's (seg2:664E); the keys are pressed there.
     void setAutomaticSlots(const std::array<bool, kPlayerSlots>& slots) { automaticSlots_ = slots; }
@@ -304,6 +301,7 @@ private:
     PlayerInfo panelShown_;
     PanelDistance panelDistance_; // the field of slot 3 (+0x3E, repainted as rally.exe does)
     bool estatesSeen_ = false;    // the town dialog was open in the last panel paint
+    std::array<bool, kPlayerSlots> driverSetTried_{}; // ensureDriverSprites: loaded or reported
     bool panelPainted_ = false; // panelShown_ belongs to this game (reset by loadDriverSprites)
     void drawBackground(SDL_Texture* background); // butt/<n>/bk.bmp, stretched between its edges when wide
 
@@ -316,7 +314,6 @@ private:
     const Game& game_;
     std::map<int, std::string> texts_;   // language file, UTF-8
     TextRenderer text_;
-    int hiddenHands_ = -1;
     std::array<bool, kPlayerSlots> automaticSlots_{};
     SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)

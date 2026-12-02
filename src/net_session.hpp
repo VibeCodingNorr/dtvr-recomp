@@ -95,6 +95,10 @@ public:
     // Tests: a forged command that claims another slot and client (the host must refuse it).
     uint64_t submitClaiming(int slot, int client, CommandKind kind, int a = 0, int b = -1);
     std::optional<CommandResult> result(uint64_t id) const;
+    // RECOMP: this client's last command has no answer yet, or the state it produced has not
+    // reached the mirror: the window must not act on the older mirror (e.g. open ONFIELD
+    // again right after Würfeln was chosen).
+    bool awaitingHost() const;
     std::vector<Notice> takeNotices();
     std::vector<PendingMessage> takePending();
     void presentationDone(uint64_t pending);
@@ -119,6 +123,7 @@ private:
     std::map<ClockKind, uint64_t> reached_; // steps the window reached before their Pending
     Game* mirror_ = nullptr;
     uint64_t mirrorRevision_ = 0;
+    uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
     bool lost_ = false;
     std::string reason_;

@@ -219,7 +219,14 @@ uint64_t NetClientSession::submitClaiming(int slot, int client, CommandKind kind
     c.a = a;
     c.b = b;
     net_.send(0, ProtocolCodec::encode(CommandMessage{c}));
+    lastSent_ = c.id;
     return c.id;
+}
+
+bool NetClientSession::awaitingHost() const {
+    if (lastSent_ == 0) return false;
+    const auto r = result(lastSent_);
+    return !r || mirrorRevision_ < r->revision; // no answer yet, or its state not yet mirrored
 }
 
 std::optional<CommandResult> NetClientSession::result(uint64_t id) const {

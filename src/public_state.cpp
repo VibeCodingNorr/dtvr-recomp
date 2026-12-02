@@ -15,13 +15,10 @@ PublicState::PublicState(const Game& g, int viewer)
       nailsInWater_(g.nailsInWater()), eastOpen_(g.eastOpen()), shopOffers_(g.shopOffers()),
       offer_(g.investmentOffer()), obstacles_(g.obstacles()) {
     drago_.countdown = 0; // DS:3DB4: when his form changes next is not shown
-    hidden_.fill(Deck::kTaken);
-    ownHand_.fill(Deck::kTaken);
-    ownTypes_.fill(-1);
-    for (int p = 0; p < kPlayerSlots; ++p) handCounts_[size_t(p)] = g.players()[size_t(p)].status ? g.handCount(p) : 0;
-    if (viewer_ >= 0) {
-        ownHand_ = g.hand(viewer_);
-        for (size_t s = 0; s < ownHand_.size(); ++s) ownTypes_[s] = g.cardTypeOfSlot(ownHand_[s]);
+    for (int p = 0; p < kPlayerSlots; ++p) {
+        handCounts_[size_t(p)] = g.players()[size_t(p)].status ? g.handCount(p) : 0;
+        hands_[size_t(p)] = g.hand(p); // every hand (user decision 2026-12-02)
+        for (size_t s = 0; s < hands_[size_t(p)].size(); ++s) types_[size_t(p)][s] = g.cardTypeOfSlot(hands_[size_t(p)][s]);
     }
     if (viewer_ >= 0 && viewer_ == Authority::actingSlot(g)) question_ = g.obstacleQuestion();
     // Investments (Professor / football club, seg8:6FBF) are not shown in rally.exe: only
@@ -34,9 +31,8 @@ PublicState::PublicState(const Game& g, int viewer)
 
 PublicState::PublicState(const std::vector<Town>& towns)
     : players_(size_t(kPlayerSlots)), economy_(towns, kPlayerSlots), towns_(&towns) {
-    hidden_.fill(Deck::kTaken);
-    ownHand_.fill(Deck::kTaken);
-    ownTypes_.fill(-1);
+    for (Hand& h : hands_) h.fill(Deck::kTaken);
+    for (auto& t : types_) t.fill(-1);
 }
 
 std::string PublicState::playerName(int player) const {
@@ -44,12 +40,13 @@ std::string PublicState::playerName(int player) const {
     return "Spieler " + std::to_string(player + 1); // as Game::playerName
 }
 
-const Hand& PublicState::hand(int player) const { return player == viewer_ && viewer_ >= 0 ? ownHand_ : hidden_; }
+const Hand& PublicState::hand(int player) const { return hands_[size_t(player & 7)]; }
 
 int PublicState::cardTypeOfSlot(int deckSlot) const {
     if (deckSlot == Deck::kTaken) return -1;
-    for (size_t s = 0; s < ownHand_.size(); ++s)
-        if (ownHand_[s] == deckSlot) return ownTypes_[s];
+    for (int p = 0; p < kPlayerSlots; ++p)
+        for (size_t s = 0; s < hands_[size_t(p)].size(); ++s)
+            if (hands_[size_t(p)][s] == deckSlot) return types_[size_t(p)][s];
     return -1;
 }
 
@@ -58,12 +55,8 @@ std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, i
     for (const Notice& n : notices) {
         const int owner = n.actor >= 0 ? n.actor : actingSlot; // the actor when it was made
         if (viewer == owner) out.push_back(n);
-        else if (n.buttons != 4) { // the question stays the acting player's
-            out.push_back(n);
-            // A card picture shows a card of the acting player's hand: the Weihnachten gift
-            // (seg3:126F, game_drago.cpp) and the question's clearing card (game.cpp step).
-            out.back().cardPicture = -1;
-        }
+        else if (n.buttons != 4) // the question stays the acting player's (his answer)
+            out.push_back(n);        // card pictures too: the hands are public (2026-12-02)
     }
     return out;
 }

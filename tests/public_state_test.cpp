@@ -105,18 +105,13 @@ int main() {
         for (int viewer = -1; viewer < 3; ++viewer) {
             const PublicState ps(g, viewer);
             ++compared;
-            // Own hand as in the game; the others' slots hidden, their counts shown.
+            // Every hand as in the game, for every viewer (hands public, 2026-12-02).
             for (int p = 0; p < 3; ++p) {
                 CHECK(ps.handCount(p) == g.handCount(p));
                 for (size_t s = 0; s < 8; ++s) {
                     const uint8_t slot = g.hand(p)[s];
-                    if (p == viewer) {
-                        CHECK(ps.hand(p)[s] == slot && ps.cardTypeOfSlot(slot) == g.cardTypeOfSlot(slot));
-                    } else {
-                        CHECK(ps.hand(p)[s] == Deck::kTaken);
-                        if (viewer < 0 || g.hand(viewer) != g.hand(p)) // a slot of another hand is unknown
-                            if (slot != Deck::kTaken) CHECK(ps.cardTypeOfSlot(slot) == -1);
-                    }
+                    CHECK(ps.hand(p)[s] == slot);
+                    if (slot != Deck::kTaken) CHECK(ps.cardTypeOfSlot(slot) == g.cardTypeOfSlot(slot));
                 }
             }
             CHECK(ps.drago().countdown == 0 && ps.drago().holder == g.drago().holder);
@@ -162,16 +157,16 @@ int main() {
         const std::vector<Notice> other = noticesFor(all, 0, 1);
         CHECK(other.size() == 2 && other[0].text == 4011 && other[1].text == 5500);
         CHECK(noticesFor(all, -1, 1).size() == 2);
-        // The Weihnachten gift's card picture (seg3:126F) only for the acting player.
+        // The Weihnachten gift's card picture (seg3:126F) for everybody (hands public).
         all[0].cardPicture = 12;
         CHECK(noticesFor(all, 1, 1)[0].cardPicture == 12);
-        CHECK(noticesFor(all, 0, 1)[0].cardPicture == -1 && noticesFor(all, -1, 1)[0].cardPicture == -1);
+        CHECK(noticesFor(all, 0, 1)[0].cardPicture == 12 && noticesFor(all, -1, 1)[0].cardPicture == 12);
         // The owner is the actor when the message was made, not the player acting when it is sent:
         // made during player 2's turn, published after the change to player 3.
         all[0].actor = 2;
         all[1].actor = 2;
         CHECK(noticesFor(all, 2, 3).size() == 3 && noticesFor(all, 2, 3)[0].cardPicture == 12);
-        CHECK(noticesFor(all, 3, 3).size() == 2 && noticesFor(all, 3, 3)[0].cardPicture == -1);
+        CHECK(noticesFor(all, 3, 3).size() == 2 && noticesFor(all, 3, 3)[0].cardPicture == 12);
     }
     // The shop's offer: list indices, not deck positions (which would tell the next card).
     {

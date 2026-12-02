@@ -332,16 +332,15 @@ slot (-1 a spectator). It has no random generator, no deck order (the card shop'
 type, its `position` the index in the offer list, since the first deck position of a type
 would tell the next card drawn; the Game answers the same way), no event countdown,
 Dr. Drago's countdown reads 0, no computer plans, no other player's investments (rally.exe
-does not show them); the viewer's own hand with its card types, every other hand only as
-its count (user decision 2026-12-01: hands hidden, played cards and card films public as
-in hotseat). The obstacle question (seg2:24A6, text 600 with the card picture) is in the
-acting player's state only, and `noticesFor` filters the messages per recipient the same
-way: the Yes / No question for the acting player, every other message for all, a card
-picture (the Weihnachten gift, seg3:126F; the question's clearing card) only for the acting
-player. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
+does not show them); every hand with its card types (user decision 2026-12-02, replacing
+the hidden hands of 2026-12-01: a network game shows what rally.exe's hotseat screen shows,
+whose panel shows the hand of the player on turn; protocol version 9). The obstacle
+question (seg2:24A6, text 600 with the card picture) is in the acting player's state only
+(his answer), and `noticesFor` filters the messages per recipient the same way: the Yes /
+No question for the acting player, every other message for all, card pictures included. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
 compares, during a played game and for every viewer, the views' results (STAT, the town
 and statistics rows, the panel, the card window's choices) from a PublicState with those
-from the Game, checks the hidden hands and countdowns, and that another generator state
+from the Game, checks the hands and countdowns, and that another generator state
 gives the same PublicState. The views that still read the Game directly (the game screen,
 the window's dialogs) and the encoding of a PublicState for the wire belong to the remote
 play and protocol rounds (B1, B4).
@@ -660,6 +659,59 @@ scripted `--press`, the network player on driver 1 acting first) and their fixes
 flags, negative counts, slot range) and `ShowState::passed`; `tests/net_session_test.cpp`
 the delivery of the host's ShowState to a client and its skip.
 
+### Network game: the network player's own turn (2026-12-02, user play test; recomp)
+
+Reproduced with two game processes on one machine (`--net-port`, the normal flow: choice →
+Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting first):
+
+- *The menu that opened by itself at the client* was ONFIELD. The client's Würfeln goes to
+  the host (`LocalInput::setRemote`), so the window's call returns before the state
+  changed; the mirror still showed the phase Roll without a spin, and `turnMenuDue`
+  opened ONFIELD again in the next frame. Its Return chose Würfeln once more (refused,
+  WrongPhase) and the menu kept the keys the client's slot window needed.
+- *The slot machine at the host but not at the client*: the host runs a network player's
+  slot window by itself as a spectator (`GameScreen::setAutomaticSlots`; the host waits
+  for the client's FinishSpin, `HostClock`), while the client's own interactive slot window
+  lay under the reopened ONFIELD.
+- Fix: `NetClientSession::awaitingHost()` — the client's last command has no answer yet or
+  the state it produced has not reached the mirror. The client opens ONFIELD only after
+  that, and drives a held arrow only one step per answered step (before, a step was sent
+  every frame and refused at the host). The client's slot window now opens with the
+  spin, the client stops the reels and drives; the host shows the same as a spectator
+  (pictures in the private smoke runs).
+- A client cannot skip the stage announcement, the finish or the year balance itself any
+  more: skipping is the host's and applies to all (ShowState); before, the client's own
+  skip let it roll while the host still showed the announcement.
+- The host showed a network player's hand cards face up while the clients drew card backs;
+  by the user's decision of 2026-12-02 every window now shows every hand as rally.exe's
+  hotseat screen does (the redaction of hands is removed, `setHiddenHands` with it).
+- *The invisible vehicle* (found by the tester): `GameScreen::loadDriverSprites` loaded the
+  vehicle sets (<letter>.sbs) only for the slots in play when the screen was built and at
+  `startGame`; a client starts its window before the host's first snapshot, so a slot that
+  comes into play only by the snapshot (the client's own on driver 3 when its local
+  title game had two players) never got its set, and the map skipped it silently. Now
+  `GameScreen::ensureDriverSprites` loads a missing set from the draw path once (and
+  reports a set that cannot be loaded); smoke: host with computers on drivers 1 and 2, the
+  joiner on driver 3, his set is loaded after the snapshot.
+
+- *Messages of other turns at the client* (tester): a message of the host's computer turn
+  still shown when the mirror's current player had become the client's own waited for a
+  key, because seg6:0FB4's rule asks the current player (DS:94E2). A message now carries its
+  maker over the wire (`Notice::actor`, protocol version 9), and at a client the asked
+  player is the maker (`client_view::askedPlayer`): such a message closes by itself like the
+  host's; the client's own messages still wait for him. Local play is unchanged.
+- *A computer's investment offer at the client* (tester): the offer text (5321 / 5401 +
+  random(2), seg8:6FBF) opened the offer window at every client, once late over the
+  client's own slot machine. Who answers a computer's offer: as in rally.exe, nobody at the
+  keyboard — seg1:00D2 drops a human's keys and clicks while a computer is the current
+  player, and seg6:0FB4 posts 0x7EF after 2500 ms (VK_BACK, seg8:73B9 -> 714C declines);
+  the host's window does exactly that. A client now opens the offer window only for an
+  offer made for its own player (`client_view::offerShown`), never another's, so no stale
+  offer reaches its own turn.
+
+`tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror;
+`tests/protocol_test.cpp` the actor on the wire and `client_view`.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its
@@ -750,7 +802,7 @@ PublicState, a mirror of its game (`Mirror`, protocol version 4): the snapshot o
 with everything the slot may not know replaced (`SnapshotCodec::encodeFor`) — the
 generator reset, the deck reduced to one card of each type left (the shop's offer) at
 shuffled positions with the rest taken (neither the next card nor the deck's content, and
-with it the other hands, can be read), other hands as placeholders of their size, no
+every hand as the host has it (since 2026-12-02; before, placeholders of their size), no
 undo text, no viewer log, no countdowns, the obstacle question only for the acting
 player and only the slot's own investments. `PublicState(mirror, slot)` equals
 `PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
@@ -759,7 +811,7 @@ sounds, card films and music cues (`Cues`, public like the card films of the hot
 game) into the mirror's queues with their sequence numbers (`Game::setCueTaps` collects
 them on the host as the game makes them). The client never simulates: its mirror only
 changes by the host's snapshots. `tests/net_session_test.cpp` checks after complete games
-that each mirror shows the slot's PublicState, the own hand, placeholders for the others,
+that each mirror shows the slot's PublicState, every hand as the host's,
 a deck of the offer's size and another generator, and that messages and sounds arrived;
 `tests/protocol_test.cpp` covers Pending, Mirror and Cues.
 
@@ -772,8 +824,9 @@ a deck of the offer's size and another generator, and that messages and sounds a
   host's Pending for it, the game never steps itself). Every slot but the own one counts
   as played elsewhere (`GameWindow::elsewhere`, where the window asked
   `Game::isComputer` before): no input, no dialogs of their stops, their messages close
-  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`), and
-  their hand stack is drawn as card backs with the count (`setHiddenHands`). A client
+  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`)
+  (their hand stack was drawn as card backs until the user's decision of 2026-12-02 made
+  the hands public again). A client
   saves nothing. A lost connection returns to the title.
 - Host: the clock runs with the Network policy, `NetHostSession` runs every frame, the
   network players' slots count as played elsewhere and their slot machines run by
@@ -829,8 +882,12 @@ a deck of the offer's size and another generator, and that messages and sounds a
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at
-its arrival at the host; hand cards are hidden (others see the count), played cards and
-card films are public as in hotseat.
+its arrival at the host; played cards and card films are public as in hotseat. Changed
+2026-12-02 (user decision): hand cards are public too — a network game shows what the
+hotseat screen shows; the remaining redactions have other reasons (the generator and the
+deck order tell coming draws, the countdowns and computer plans tell coming events,
+rally.exe shows no other player's investment, the obstacle question is the acting
+player's answer, the viewer log names drawn cards).
 
 ### Presentation draft (2026-11-24, not implemented)
 
