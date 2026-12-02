@@ -425,6 +425,7 @@ void GameWindow::updateFrame(int frame) {
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)
     scripted_.pump(frame);
+    if (SDL_Event typed; scripted_.takeText(typed)) handleEvent(typed); // --press Text:…
 }
 
 StopSequences GameWindow::stopSequences() {

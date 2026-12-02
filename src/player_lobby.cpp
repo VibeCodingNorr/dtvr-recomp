@@ -114,4 +114,44 @@ PlayerHostView view(const LobbyHost& host, bool english, const std::string& late
     return v;
 }
 
+PlayerClientView clientView(const LobbyClient* client, bool english) {
+    PlayerClientView v;
+    v.active = true;
+    v.addressLabel = english ? "Host:" : "Gastgeber:";
+    v.nameLabel = english ? "Your name:" : "Dein Name:";
+    using S = LobbyClient::State;
+    const S state = client ? client->state() : S::Lost;
+    if (!client || state == S::Refused || state == S::Lost) {
+        v.status = english ? "Join (recomp): the host's address, optionally :port; the star connects."
+                           : "Beitreten (Ergänzung): Adresse, wahlweise :Port; der Stern verbindet.";
+        if (client)
+            v.info = state == S::Refused ? (english ? "Refused: " : "Abgelehnt: ") + client->reason()
+                                         : (english ? "Connection lost: " : "Verbindung verloren: ") + client->reason();
+        return v;
+    }
+    v.connected = true;
+    v.canConnect = false;
+    for (int s = 0; s < kPlayerSlots; ++s) {
+        const LobbySlot& slot = client->lobby().slots[size_t(s)];
+        v.pictures[size_t(s)] = slot.kind == LobbySlotKind::Open ? 0 : slot.kind == LobbySlotKind::Computer ? 2 : 1;
+        v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote;
+        if (slot.kind != LobbySlotKind::Open) v.names[size_t(s)] = slot.name;
+        if (slot.kind == LobbySlotKind::Remote && slot.peer == client->peer() && client->peer() > 0) {
+            v.ownSlot = s;
+            v.names[size_t(s)] += english ? " (you)" : " (du)";
+        }
+    }
+    v.status = english ? "Joining a game (recomp). Stop leaves." : "Spiel beitreten (Ergänzung). Stop verlässt es.";
+    switch (state) {
+    case S::Connecting: v.info = english ? "Connecting ..." : "Verbinde ..."; break;
+    case S::WaitingApproval: v.info = english ? "Waiting for the host to accept you." : "Warte auf die Zusage des Gastgebers."; break;
+    case S::Joined:
+        v.info = english ? "Joined. The host assigns the drivers and starts." : "Beigetreten. Der Gastgeber verteilt die Fahrer und startet.";
+        break;
+    case S::Started: v.info = english ? "The game starts." : "Das Spiel beginnt."; break;
+    case S::Refused: case S::Lost: break;
+    }
+    return v;
+}
+
 } // namespace dtvr::player_lobby

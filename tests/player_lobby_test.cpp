@@ -2,8 +2,10 @@
 // Tests of PLAYER as the host's lobby (src/player_lobby.hpp) and the new-game choice
 // (src/new_game_choice.hpp), both recomp additions: seating from PLAYER's statuses, the
 // driver cycle off -> human -> computer -> network player -> off with the joiner choice,
-// the waiting joiner, names, the strip's view; the choice's items, ids and ways back.
+// the waiting joiner, names, the strip's view, the joiner's view (client mode) and the
+// address filter; the choice's items, ids and ways back.
 #include "new_game_choice.hpp"
+#include "lobby_screen.hpp"
 #include "player_lobby.hpp"
 
 #include <chrono>
@@ -154,10 +156,36 @@ int main() {
     CHECK(pump(*host, {b.get(), c.get()}, [&] { return b->lobby().slots[1].name == "Helmut"; }));
     CHECK(host->statuses() == (std::array<uint8_t, kPlayerSlots>{0, 1, 2, 1, 1, 0, 0, 1}));
 
+    // The joiner's PLAYER (client mode): Bert sees the host's drivers, his own marked.
+    PlayerClientView cv = player_lobby::clientView(b.get(), false);
+    CHECK(cv.active && cv.connected && !cv.canConnect && cv.ownSlot == 3 && cv.names[3] == "Bert (du)");
+    CHECK(cv.network[3] && cv.network[4] && cv.pictures[2] == 2 && cv.pictures[0] == 0 && cv.names[0].empty());
+    CHECK(cv.names[1] == "Helmut" && cv.info.find("Beigetreten") == 0);
+    CHECK(player_lobby::clientView(c.get(), true).names[4] == "Carla (you)");
+
     // Carla leaves: her driver goes off and the start waits for nothing of hers.
     c.reset();
     CHECK(pump(*host, {b.get()}, [&] { return host->slots()[4].kind == LobbySlotKind::Open; }));
     CHECK(host->canStart());
+
+    // Before a connection and after a refusal: the address fields, the star connects.
+    cv = player_lobby::clientView(nullptr, false);
+    CHECK(cv.active && !cv.connected && cv.canConnect && cv.info.empty() && cv.addressLabel == "Gastgeber:");
+    CHECK(player_lobby::clientView(nullptr, true).nameLabel == "Your name:");
+    auto other = LobbyClient::join("127.0.0.1", host->port(), ProtocolCodec::hello(board, towns, Edition::EnglishRetail, "x"),
+                                   board, towns, error);
+    CHECK(pump(*host, {other.get()}, [&] { return other->state() == LobbyClient::State::Refused; }));
+    cv = player_lobby::clientView(other.get(), false);
+    CHECK(!cv.connected && cv.canConnect && cv.info.find("Abgelehnt: ") == 0);
+    std::string address;
+    CHECK(LobbyScreen::appendAddress(address, "127.0.0.1:41997") && address == "127.0.0.1:41997");
+    CHECK(!LobbyScreen::appendAddress(address, "xyz ") && address == "127.0.0.1:41997");
+    address.clear();
+    LobbyScreen::appendAddress(address, "[FE80::1]");
+    CHECK(address == "[fe80::1]");
+    address.assign(63, '1');
+    LobbyScreen::appendAddress(address, "234");
+    CHECK(address.size() == 64);
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

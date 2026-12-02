@@ -5,7 +5,8 @@
 // LobbyHost (src/lobby.hpp); while it runs the drivers' buttons choose who plays a slot, with a
 // fourth state, a network player, after the original three (seg1:0A79: 0 -> 1 -> 2 -> 0,
 // unchanged outside host mode). The rules of that mode live here; src/setup_view.cpp draws
-// them and src/game_window_setup.cpp connects them to the game window.
+// them and src/game_window_setup.cpp connects them to the game window. "Spiel beitreten"
+// opens PLAYER as the joiner's window (PlayerClientView below).
 #pragma once
 
 #include "lobby.hpp"
@@ -29,6 +30,21 @@ struct PlayerHostView {
     std::string waiting;                           // "<name> möchte beitreten", empty without one
     std::string info;                              // without a waiting joiner: unseated joiners or the latest note
     std::string accept, refuse;                    // the answer entries' texts
+};
+
+// What PLAYER shows while it is the joiner's window (client mode, recomp): first the host's
+// address and the own name as SBINPUT-style fields in the strip (star = Verbinden), after
+// connecting the host's assignment read-only and the client's state.
+struct PlayerClientView {
+    bool active = false;
+    bool connected = false;                        // a connection runs or ran: the host's drivers
+    bool canConnect = true;                        // the star connects (no connection, or refused / lost)
+    std::array<uint8_t, kPlayerSlots> pictures{};  // from the host's Lobby message
+    std::array<bool, kPlayerSlots> network{};
+    std::array<std::string, kPlayerSlots> names;   // the host's names, the own driver marked
+    int ownSlot = -1;
+    std::string status, info;                      // the strip's two lines
+    std::string addressLabel, nameLabel;           // before the fields
 };
 
 namespace player_lobby {
@@ -57,6 +73,9 @@ std::array<std::string, kPlayerSlots> gameNames(const LobbyHost& host, const std
 
 // The view of the strip and the drivers; `latestNote` the lobby's newest message.
 PlayerHostView view(const LobbyHost& host, bool english, const std::string& latestNote);
+
+// The client mode's view; `client` null before the first connection.
+PlayerClientView clientView(const LobbyClient* client, bool english);
 
 } // namespace player_lobby
 } // namespace dtvr

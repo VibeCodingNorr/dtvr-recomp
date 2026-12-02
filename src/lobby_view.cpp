@@ -54,9 +54,10 @@ void LobbyView::openJoin(bool english) {
 }
 
 bool LobbyView::connect(const std::string& address, uint16_t port, const HelloMessage& mine, const Board& board,
-                        const std::vector<Town>& towns, std::string& error) {
+                        const std::vector<Town>& towns, std::string& error, bool window) {
     client_ = LobbyClient::join(address, port, mine, board, towns, error);
     if (!client_) return false;
+    if (!window) return true;
     lastAddress_ = screen_.address();
     screen_.showClient();
     return true;

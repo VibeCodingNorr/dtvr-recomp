@@ -137,6 +137,9 @@ private:
     void openSetupHost();  // recomp: PLAYER as the host's lobby (src/player_lobby.hpp)
     void updateSetupHost();
     void closeSetupHost(); // ends the host, PLAYER and back to the title (cancel)
+    void openSetupClient(); // recomp: PLAYER as the joiner's window
+    void updateSetupClient();
+    void handleSetupClient(SetupView::Result r);
     bool lobbyEnglish() const;
     std::array<std::string, kPlayerSlots> driverNames() const;
     HelloMessage lobbyHello() const;
@@ -282,7 +285,8 @@ private:
     int remoteSlot_ = -1;                         // the client's own driver, -1 when not a client
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
     bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
-    bool lobbyFromChoice_ = false; // the join lobby came from the new-game choice: closing returns there
+    bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
+    std::string clientNote_;       // its last connect error (no address, no connection)
 };
 
 } // namespace dtvr

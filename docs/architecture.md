@@ -474,11 +474,25 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   returns to the title as PLAYER's cancel (Yes / No first while connections exist); the
   host's slots are not written to [Player]. Outside host mode PLAYER is pixel-identical
   to before.
-- "Spiel beitreten" opens the join lobby window (closing it returns to the second level);
-  joining inside PLAYER is a later round.
+- *PLAYER as the joiner's window* (client mode, the mirror of host mode): "Spiel beitreten"
+  opens PLAYER with all drivers off and, instead of the extra switch (the host's rule), the
+  strip with the host's address and the own name as SBINPUT-style fields (Times italic, the
+  caret, the same keys; filtered like the lobby window's address row, `LobbyScreen::
+  appendAddress`; the pad's A opens the on-screen keyboard as on the name fields). The
+  fields are SBBUTTON siblings below the original ones (the address has the focus first).
+  The star or Return connects (`LobbyView::connect` without its window); Stop / Escape
+  ends the connection and returns to the second level of the choice. Once connected the
+  drivers and names show the host's Lobby message read-only (network drivers with the
+  marker, the own one "(du)"), the strip the state (connecting, waiting for the host,
+  joined); a refusal or a lost connection shows its reason and the fields again. When the
+  host starts, the client's game window starts as before (`startClientSession`). The
+  lobby window remains for the recomp menu's network page and the host's pause question.
 
 `tests/player_lobby_test.cpp` covers the choice's items, ids and ways back, the seating, the
-driver cycle with one and two joiners, the waiting joiner, names, a leaver and the strip.
+driver cycle with one and two joiners, the waiting joiner, names, a leaver, the strip, the
+joiner's view (joined, refused, not connected) and the address filter. Smoke runs: two
+game processes over loopback (host through the choice, a joiner typing the address with
+`--press Text:…`), the joiner accepted and seated, the network game started on both.
 
 ### Stand B4a (2026-12-01): the network session (no window yet)
 

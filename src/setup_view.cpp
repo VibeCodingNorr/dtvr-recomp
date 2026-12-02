@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "setup_view.hpp"
 
+#include "lobby_screen.hpp"
 #include "osk.hpp"
 
 namespace fs = std::filesystem;
@@ -39,15 +40,55 @@ void SetupView::open(const std::array<uint8_t, kPlayerSlots>& status, const std:
     }
     buttons_.reset(std::move(buttons), kStar); // seg1:0409: SetFocus(DS:A6E8) = the star (index 8, seg1:083B)
     host_ = PlayerHostView{};
+    client_ = PlayerClientView{};
     strip_.clear();
     rebuildStrip();
     sound_ = -1;
+}
+
+bool SetupView::originalId(int id) const {
+    return (id >= 0 && id < kPlayerSlots) || id == kStar || id == kStop || (id >= kName && id < kName + kPlayerSlots);
+}
+
+std::string& SetupView::fieldRef(int field) {
+    if (field == kAddressField) return address_;
+    if (field == kOwnNameField) return ownName_;
+    return names_[size_t(field)];
+}
+
+const std::string& SetupView::fieldText(int field) const {
+    if (field == kAddressField) return address_;
+    if (field == kOwnNameField) return ownName_;
+    return names_[size_t(field)];
+}
+
+size_t SetupView::fieldLimit(int field) const {
+    if (field == kAddressField) return 64;
+    if (field == kOwnNameField) return kPlayerNameMax;
+    return kNameFieldLimit; // the field's 19 (seg1:1D28)
+}
+
+void SetupView::openClient(const std::string& address, const std::string& name) {
+    address_.clear();
+    LobbyScreen::appendAddress(address_, address);
+    ownName_ = utf8Prefix(name, kPlayerNameMax);
+    setClientView(PlayerClientView{}); // marks itself active; the game window fills it next
+    buttons_.setFocus(kName + kAddressField); // the address first
+    followFocus();
+}
+
+void SetupView::setClientView(const PlayerClientView& view) {
+    client_ = view;
+    client_.active = true;
+    buttons_.setEnabled(kStar, client_.canConnect);
+    rebuildStrip();
 }
 
 // Outside host mode the strip has no entry in the walk (the extra switch is a click or F9 as
 // before), so PLAYER's walk is rally.exe's; in host mode the joiner's answers join it.
 std::vector<int> SetupView::stripEntries() const {
     if (host_.active && host_.waitingPeer > 0) return {kAccept, kRefuse};
+    if (client_.active && !client_.connected) return {kName + kAddressField, kName + kOwnNameField};
     return {};
 }
 
@@ -58,8 +99,8 @@ void SetupView::rebuildStrip() {
     if (wanted == strip_) return;
     std::vector<SbButton> buttons;
     for (const SbButton& b : buttons_.buttons())
-        if (b.id < kStripFirst) buttons.push_back(b);
-    for (int id : wanted) buttons.push_back({id, entryRect(id), true});
+        if (originalId(b.id)) buttons.push_back(b);
+    for (int id : wanted) buttons.push_back({id, entryRect(id), true, id >= kName && id < kStripFirst});
     int focus = buttons_.focus();
     bool kept = false;
     for (const SbButton& b : buttons) kept = kept || b.id == focus;
@@ -85,6 +126,7 @@ void SetupView::leaveHost() {
 }
 
 uint8_t SetupView::picture(int slot) const {
+    if (client_.active) return client_.pictures[size_t(slot)];
     return host_.active ? host_.pictures[size_t(slot)] : status_[size_t(slot)];
 }
 
@@ -104,13 +146,15 @@ void SetupView::close() {
     editing_ = -1;
     open_ = false;
     host_ = PlayerHostView{};
+    client_ = PlayerClientView{};
 }
 
-void SetupView::setName(int slot, const std::string& name) {
-    if (slot < 0 || slot >= kPlayerSlots) return;
-    std::string& field = names_[size_t(slot)];
-    field.clear();
-    appendNameText(field, name, kNameFieldLimit); // the field's own rules (seg1:1F27 / 1F35)
+void SetupView::setName(int field, const std::string& name) {
+    if (field < 0 || field > kOwnNameField || fieldReadOnly(field)) return;
+    std::string& text = fieldRef(field);
+    text.clear();
+    if (field == kAddressField) LobbyScreen::appendAddress(text, name);
+    else appendNameText(text, name, field == kOwnNameField ? kPlayerNameMax : kNameFieldLimit); // seg1:1F27 / 1F35
 }
 
 std::array<std::string, kPlayerSlots> SetupView::names() const {
@@ -155,6 +199,11 @@ SDL_Rect SetupView::extraRect() const {
 }
 
 SDL_Rect SetupView::entryRect(int id) const {
+    if (id == kName + kAddressField || id == kName + kOwnNameField) { // after a label of 30 %
+        const SDL_Rect row = stripRow(id == kName + kAddressField ? 1 : 2);
+        const int label = row.w * 3 / 10;
+        return SDL_Rect{row.x + label, row.y, row.w - label, row.h};
+    }
     const SDL_Rect row = stripRow(2);
     const int gap = 8, fifth = row.w / 5;
     switch (id) {
@@ -168,6 +217,7 @@ SetupView::Result SetupView::press(int id) {
     if (id == kStar) return Result::Start;
     if (id == kStop) return Result::Cancel;
     if (id >= 0 && id < kPlayerSlots) {
+        if (client_.active) return Result::None; // recomp: the host assigns the drivers
         if (host_.active) { // recomp: the host's slots, cycled by the game window
             resultSlot_ = id;
             return Result::HostDriver;
@@ -193,12 +243,13 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
         const SDL_Point at{event.button.x, event.button.y};
         toggle = SDL_PointInRect(&at, &extra);
     }
+    if (client_.active) toggle = false; // the joiner has no say in the host's rules
     if (toggle) {
         extraCards_ = !extraCards_;
         sound_ = 2; // Plopp02 like a switch
         return Result::None;
     }
-    const bool startable = host_.active ? host_.canStart : anyPlayer();
+    const bool startable = client_.active ? client_.canConnect : host_.active ? host_.canStart : anyPlayer();
     const bool readOnly = fieldReadOnly(editing_);
     SbButtonGroup::Input in;
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
@@ -209,6 +260,15 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
                 followFocus();
                 return Result::None;
             }
+        for (const int id : strip_) { // recomp: the client mode's fields
+            const SDL_Rect r = entryRect(id);
+            const SDL_Point at{x, y};
+            if (id < kStripFirst && SDL_PointInRect(&at, &r)) {
+                buttons_.setFocus(id);
+                followFocus();
+                return Result::None;
+            }
+        }
         // The star is disabled with EnableWindow (seg1:0853): its clicks go to PLAYER,
         // which has no WM_LBUTTONDOWN handler (dispatch seg1:0CC8), so nothing happens.
         const SDL_Rect star = rect(geometry_.start);
@@ -219,13 +279,15 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
     } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
         in = buttons_.mouseUp(event.button.x, event.button.y);
     } else if (event.type == SDL_TEXTINPUT && editing_ >= 0) {
-        if (!readOnly) appendNameText(names_[size_t(editing_)], event.text.text, kNameFieldLimit); // seg1:1F00
+        if (editing_ == kAddressField) LobbyScreen::appendAddress(address_, event.text.text); // recomp
+        else if (editing_ == kOwnNameField) appendNameText(ownName_, event.text.text, kPlayerNameMax); // recomp
+        else if (!readOnly) appendNameText(names_[size_t(editing_)], event.text.text, kNameFieldLimit); // seg1:1F00
         return Result::None;
     } else if (event.type == SDL_KEYDOWN) {
         const SDL_Keycode key = event.key.keysym.sym;
         if (editing_ >= 0 && key == SDLK_BACKSPACE) { // seg1:1FB3: sound 8, or 7 when empty
             if (readOnly) { sound_ = 7; return Result::None; } // recomp: a network player's name
-            sound_ = eraseNameChar(names_[size_t(editing_)]);
+            sound_ = eraseNameChar(fieldRef(editing_));
             return Result::None;
         }
         if (editing_ >= 0) { // SBINPUT (seg1:21E5): other keys, Escape too, do nothing
@@ -301,7 +363,9 @@ void SetupView::draw() {
             SDL_RenderCopy(renderer_, t, nullptr, &pic);
             SDL_RenderSetClipRect(renderer_, nullptr);
         }
-        if (b.id < kPlayerSlots && host_.active && host_.network[size_t(b.id)]) drawNetworkMarker(b.rect);
+        if (b.id < kPlayerSlots && ((host_.active && host_.network[size_t(b.id)])
+                                    || (client_.active && client_.network[size_t(b.id)])))
+            drawNetworkMarker(b.rect);
     }
     if (buttons_.focus() < kStripFirst) buttons_.drawFocus(renderer_);
     for (int p = 0; p < kPlayerSlots; ++p) {
@@ -311,12 +375,15 @@ void SetupView::draw() {
         static constexpr int kInput[3] = {0x14, 0x11, 0xF};
         const int res = layout_.resolution();
         const ScreenRect& r = geometry_.name[size_t(p)];
-        const bool remote = fieldReadOnly(p); // recomp: the network player's own name, no caret
-        const std::string shown = remote ? host_.remote[size_t(p)] : names_[size_t(p)] + (p == editing_ ? "|" : "");
+        const bool remote = fieldReadOnly(p); // recomp: the lobby's names, no caret
+        const std::string shown = client_.active ? client_.names[size_t(p)]
+                                : remote         ? host_.remote[size_t(p)]
+                                                 : names_[size_t(p)] + (p == editing_ ? "|" : "");
         TextStyle style{kInput[res], true, true, false, false, 0, SDL_Color{0, 0, 0, 255}};
         style.serif = true;
         text_.draw(renderer_, shown, ScreenRect{r.x, r.y, r.w, r.h}, style);
     }
+    if (client_.active) { drawClient(); return; }
     // Recomp extension: a box and its label in the text colour of the dialogs (0x45).
     const SDL_Rect extra = extraRect();
     const int side = extra.h * 3 / 4;
@@ -350,6 +417,43 @@ void SetupView::draw() {
         text_.draw(renderer_, host_.info, ScreenRect{last.x, last.y + 2, last.w, last.h}, small);
     }
     SDL_RenderSetClipRect(renderer_, nullptr);
+}
+
+// Recomp: a client mode field, an SBINPUT look (Times italic, black, the caret while it has
+// the focus) over a thin line in the dialogs' ink, its label before it.
+void SetupView::drawClientField(int field, const std::string& label) {
+    const SDL_Rect r = entryRect(kName + field);
+    const SDL_Rect row = stripRow(field == kAddressField ? 1 : 2);
+    TextStyle small{std::max(11, row.h * 3 / 5), true, false, false, false, 0, kInk};
+    text_.draw(renderer_, label, ScreenRect{row.x, row.y + 3, r.x - row.x - 6, row.h}, small);
+    SDL_SetRenderDrawColor(renderer_, kInk.r, kInk.g, kInk.b, 255);
+    SDL_RenderDrawLine(renderer_, r.x, r.y + r.h - 2, r.x + r.w - 1, r.y + r.h - 2);
+    static constexpr int kInput[3] = {0x14, 0x11, 0xF}; // SBINPUT's heights (seg1:1C85)
+    TextStyle style{std::min(kInput[layout_.resolution()], r.h - 2), true, true, false, false, 0, SDL_Color{0, 0, 0, 255}};
+    style.serif = true;
+    SDL_RenderSetClipRect(renderer_, &r);
+    text_.draw(renderer_, fieldText(field) + (editing_ == field ? "|" : ""), ScreenRect{r.x + 2, r.y, r.w - 2, r.h}, style);
+    SDL_RenderSetClipRect(renderer_, nullptr);
+}
+
+// Recomp: the strip in client mode (no extra switch: the host's rules).
+void SetupView::drawClient() {
+    const SDL_Rect top = stripRow(0);
+    TextStyle small{std::max(11, top.h * 3 / 5), true, false, false, false, 0, kInk};
+    const auto line = [&](int row, const std::string& text) {
+        const SDL_Rect r = stripRow(row);
+        SDL_RenderSetClipRect(renderer_, &r);
+        text_.draw(renderer_, text, ScreenRect{r.x, r.y + 3, r.w, r.h}, small);
+        SDL_RenderSetClipRect(renderer_, nullptr);
+    };
+    if (client_.connected) {
+        line(1, client_.status);
+        line(2, client_.info);
+        return;
+    }
+    line(0, client_.info.empty() ? client_.status : client_.info);
+    drawClientField(kAddressField, client_.addressLabel);
+    drawClientField(kOwnNameField, client_.nameLabel);
 }
 
 } // namespace dtvr

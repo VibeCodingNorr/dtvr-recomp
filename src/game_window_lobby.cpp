@@ -28,7 +28,6 @@ HelloMessage GameWindow::lobbyHello() const {
 
 void GameWindow::openLobby(bool hostGame) {
     heldArrow_ = SDLK_UNKNOWN;
-    lobbyFromChoice_ = false; // the new-game choice sets it after this call
     menu_.close();
     if (!hostGame) {
         lobby_.openJoin(lobbyEnglish());
@@ -49,8 +48,6 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
         lobby_.close();
         SDL_StopTextInput();
         if (setupHost_) { closeSetupHost(); break; } // PLAYER's Stop, said Yes (recomp)
-        if (lobbyFromChoice_ && !gameRunning_ && !screen_.setup().isOpen()) openNewGameChoice(true); // back there
-        lobbyFromChoice_ = false;
         break;
     case LobbyScreen::Result::Kind::Connect: {
         std::string error;
@@ -77,7 +74,8 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
 void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
-    updateSetupHost(); // PLAYER as the host's lobby (recomp)
+    updateSetupHost();   // PLAYER as the host's lobby (recomp)
+    updateSetupClient(); // PLAYER as the joiner's window (recomp)
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
         startClientSession(*client);
 }
@@ -108,7 +106,6 @@ void GameWindow::startNetworkGame() {
     menu_.close();
     screen_.setup().close();
     setupHost_ = false;
-    lobbyFromChoice_ = false;
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);

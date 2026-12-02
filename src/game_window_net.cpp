@@ -49,6 +49,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     screen_.setAutomaticSlots(automatic);
     netClient_->requestSnapshot(); // the lobby read the stream until now
     lobby_.screen().close();
+    screen_.setup().close(); // PLAYER as the joiner's window (recomp)
+    setupClient_ = false;
     menu_.close();
     startGame(true);
 }

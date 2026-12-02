@@ -2,7 +2,7 @@
 // The player setup PLAYER in the game window (seg1:0A60; game_window.hpp) with two RECOMP
 // ADDITIONS (user decision 2026-12-02, docs/architecture.md "Stand B3"): the new-game
 // choice before it (src/new_game_choice.hpp) and PLAYER as the host's network lobby
-// (src/player_lobby.hpp). Without a network game PLAYER behaves as before.
+// (src/player_lobby.hpp) and as the joiner's window. Without a network game PLAYER behaves as before.
 #include "game_window.hpp"
 
 #include "new_game_choice.hpp"
@@ -36,10 +36,7 @@ bool GameWindow::newGameChoice(int id) {
     case A::ShowMulti: openNewGameChoice(true); break;
     case A::ShowFirst: openNewGameChoice(false); break;
     case A::Host: openSetupHost(); break;
-    case A::Join:
-        openLobby(false); // the join lobby window (joining inside PLAYER is a later round)
-        lobbyFromChoice_ = true;
-        break;
+    case A::Join: openSetupClient(); break;
     case A::Title: openTitle(); break;
     }
     return true;
@@ -64,6 +61,7 @@ void GameWindow::handleSetupEvent(const SDL_Event& event) {
     const bool hostMode = setup.hostMode();
     const SetupView::Result r = setup.handle(event);
     if (const int fx = setup.takeSound(); fx >= 0) sound_.play(2, fx);
+    if (setup.clientMode()) { handleSetupClient(r); return; }
     if (hostMode) { // recomp: PLAYER as the host's lobby
         LobbyHost* host = lobby_.host();
         switch (r) {
@@ -151,6 +149,51 @@ void GameWindow::closeSetupHost() {
     lobby_.close();
     screen_.setup().close();
     openTitle(); // as PLAYER's cancel
+}
+
+// Recomp: PLAYER as the joiner's window; the last address and name come back.
+void GameWindow::openSetupClient() {
+    openPlayerSetup();
+    lobby_.close();
+    clientNote_.clear();
+    const std::string& name = lobby_.screen().name();
+    screen_.setup().openClient(lobby_.lastAddress(), name.empty() ? driverNames()[0] : name);
+    setupClient_ = true;
+    updateSetupClient();
+}
+
+void GameWindow::handleSetupClient(SetupView::Result r) {
+    SetupView& setup = screen_.setup();
+    if (r == SetupView::Result::Cancel) { // Stop / Escape: the connection ends, back to the choice
+        lobby_.close();
+        setup.close();
+        setupClient_ = false;
+        openNewGameChoice(true);
+        return;
+    }
+    if (r != SetupView::Result::Start) return; // the star: Verbinden
+    std::string address;
+    uint16_t port = kDefaultPort;
+    if (!LobbyScreen::parseAddress(setup.address(), address, port)) {
+        clientNote_ = lobbyEnglish() ? "This is no address." : "Das ist keine Adresse.";
+        sound_.play(2, 7); // Zaehler2 as a refused press
+        updateSetupClient();
+        return;
+    }
+    lobby_.screen().setName(setup.ownName()); // the Hello's name (lobbyHello)
+    lobby_.setLastAddress(setup.address());
+    std::string error;
+    if (lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false)) clientNote_.clear();
+    else clientNote_ = error;
+    updateSetupClient();
+}
+
+void GameWindow::updateSetupClient() {
+    if (!setupClient_) return;
+    if (!screen_.setup().isOpen()) { setupClient_ = false; return; }
+    PlayerClientView view = player_lobby::clientView(lobby_.client(), lobbyEnglish());
+    if (!view.connected && !clientNote_.empty() && !lobby_.client()) view.info = clientNote_;
+    screen_.setup().setClientView(view);
 }
 
 } // namespace dtvr

@@ -36,11 +36,15 @@ public:
     // field keeps at most 18 of its characters (kPlayerNameMax, src/osk.hpp).
     std::array<std::string, kPlayerSlots> names() const;
     // A name field's own text: up to 19 characters (kNameFieldLimit, seg1:1D28), all shown.
-    const std::string& fieldText(int slot) const { return names_[size_t(slot)]; }
+    // Fields 0-7 are the drivers' names; in client mode (recomp) kAddressField and
+    // kOwnNameField are the host's address and the joiner's own name.
+    static constexpr int kAddressField = kPlayerSlots, kOwnNameField = kPlayerSlots + 1;
+    const std::string& fieldText(int field) const;
+    size_t fieldLimit(int field) const; // characters the on-screen keyboard may give
     // The slot whose name field has the keyboard focus (SBINPUT), -1 none.
     int editingField() const { return editing_; }
-    // The on-screen keyboard (recomp, osk_view) gives the field its text.
-    void setName(int slot, const std::string& name);
+    // The on-screen keyboard (recomp, osk_view) gives the field its text (the field's rules).
+    void setName(int field, const std::string& name);
 
     // Recomp extension (not in rally.exe): "Computer spielen alle Karten"
     // ([Extensions] ComputerExtraCards) between stop and star; a click or F9 (a key
@@ -58,9 +62,20 @@ public:
     void setHostView(const PlayerHostView& view);
     void leaveHost(); // back to PLAYER's own drivers; network drivers become off
     bool hostMode() const { return host_.active; }
-    // A network player's name field shows his name and takes no text.
-    bool fieldReadOnly(int slot) const {
-        return host_.active && slot >= 0 && slot < kPlayerSlots && host_.network[size_t(slot)];
+    // RECOMP ADDITION: PLAYER as the joiner's window ("Mehrspieler > Spiel beitreten"):
+    // the address and the own name as SBINPUT-style fields in the strip, the star connects
+    // (Result::Start), Stop / Escape cancel; once connected the drivers and names show the
+    // host's assignment read-only (src/player_lobby.hpp PlayerClientView).
+    void openClient(const std::string& address, const std::string& name);
+    void setClientView(const PlayerClientView& view);
+    bool clientMode() const { return client_.active; }
+    const std::string& address() const { return address_; }
+    const std::string& ownName() const { return ownName_; }
+    // A network player's name field (host mode) or every driver's (client mode) shows the
+    // lobby's name and takes no text.
+    bool fieldReadOnly(int field) const {
+        if (field < 0 || field >= kPlayerSlots) return false;
+        return client_.active || (host_.active && host_.network[size_t(field)]);
     }
     enum class Result { None, Start, Cancel, HostDriver, Accept, Refuse };
     Result handle(const SDL_Event& event);
@@ -88,6 +103,12 @@ private:
     int sound_ = -1;
     bool extraCards_ = false;
     PlayerHostView host_;
+    PlayerClientView client_;
+    std::string address_, ownName_; // client mode's fields
+    std::string& fieldRef(int field);
+    bool originalId(int id) const;
+    void drawClientField(int field, const std::string& label);
+    void drawClient();
     int resultSlot_ = -1, resultPeer_ = 0;
     std::vector<int> strip_; // the strip's entry ids in the button group
     SDL_Rect extraRect() const;
