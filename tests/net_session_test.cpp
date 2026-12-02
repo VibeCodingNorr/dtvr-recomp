@@ -243,10 +243,12 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         // The mirror shows what the slot may see and nothing more.
         CHECK(p.session->mirrorRevision() == au.revision());
         CHECK(stateBytes(PublicState(*p.mirror, p.slot)) == stateBytes(PublicState(g, p.slot)));
-        CHECK(p.mirror->hand(p.slot) == g.hand(p.slot));
-        for (int q = 0; q < kPlayerSlots; ++q)
-            if (q != p.slot)
-                for (uint8_t c : p.mirror->hand(q)) CHECK(c == Deck::kTaken || c == 0);
+        // Every hand as the host has it (user decision 2026-12-02: hands are public).
+        for (int q = 0; q < kPlayerSlots; ++q) {
+            CHECK(p.mirror->hand(q) == g.hand(q));
+            for (uint8_t c : g.hand(q))
+                if (c != Deck::kTaken) CHECK(p.mirror->cardTypeOfSlot(c) == g.cardTypeOfSlot(c));
+        }
         CHECK(p.mirror->deck().remaining() == int(g.shopOffers().size()));
         CHECK(p.mirror->sessionRandom().state() != g.sessionRandom().state() || g.sessionRandom().state() == 1);
         CHECK(p.notices > 0 && p.sounds > 0);

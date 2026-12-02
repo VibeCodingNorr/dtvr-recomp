@@ -37,7 +37,7 @@ public:
 
     // The client's mirror (snapshot_mirror.cpp, stage B4b). encodeFor: the host's game as
     // `viewer` may see it — no generator, the deck reduced to the shop's offer at shuffled
-    // positions, other hands as placeholders of their size, no countdowns, no undo text, no
+    // positions, every hand as the host has it, no countdowns, no undo text, no
     // viewer log, the obstacle question only for the acting player, only the viewer's
     // investments; PublicState(mirror, viewer) equals PublicState(host, viewer).
     static std::string encodeFor(const Game& game, int viewer, uint32_t shuffleSeed);

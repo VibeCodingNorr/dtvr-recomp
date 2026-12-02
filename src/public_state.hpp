@@ -4,9 +4,9 @@
 // Built by the host from its Game for a viewer slot (-1: a spectator without a slot).
 // Left out: the random generator, the deck order (only the card shop's offer by type,
 // TableState::shopOffers), other players' investments (rally.exe does not show them),
-// the event countdown, Dr. Drago's countdown, the computers' plans and every hand but the
-// viewer's own (other players' hands as their counts; user decision 2026-12-01: hands
-// hidden, played cards and card films public as in hotseat). The obstacle question
+// the event countdown, Dr. Drago's countdown and the computers' plans. Every hand is shown
+// (user decision 2026-12-02, replacing the hidden hands of 2026-12-01: a network game shows
+// what rally.exe's hotseat screen shows). The obstacle question
 // (seg2:24A6, text 600 with the card picture) is the acting player's alone. The views read
 // a PublicState through TableState exactly as they read the host's Game.
 #pragma once
@@ -80,9 +80,8 @@ private:
     int propertyMode_ = 0xFF;
     bool yellowPending_ = false, nailsInWater_ = false, eastOpen_ = false;
     std::array<int, kPlayerSlots> handCounts_{};
-    Hand ownHand_{};
-    Hand hidden_{};
-    std::array<int, 8> ownTypes_{};
+    std::array<Hand, kPlayerSlots> hands_{};
+    std::array<std::array<int, 8>, kPlayerSlots> types_{};
     std::vector<CardOffer> shopOffers_;
     Game::ObstacleQuestion question_;
     EventKind offer_ = EventKind::None;
@@ -90,8 +89,8 @@ private:
 };
 
 // The notices a viewer gets (the event filter): the obstacle question (buttons Yes / No,
-// seg6:51EA mode 4) only for the acting player, every other message for all, but a card
-// picture (a card of the acting player's hand) only for him. The viewer log
+// seg6:51EA mode 4) only for the acting player (his answer), every other message for all,
+// card pictures included (user decision 2026-12-02). The viewer log
 // Game::messages (with card names) never leaves the host: no message carries it.
 // The owner is the message's Notice::actor (the acting player when it was made), `actingSlot`
 // only for a message without one.

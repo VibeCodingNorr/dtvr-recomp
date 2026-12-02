@@ -332,16 +332,15 @@ slot (-1 a spectator). It has no random generator, no deck order (the card shop'
 type, its `position` the index in the offer list, since the first deck position of a type
 would tell the next card drawn; the Game answers the same way), no event countdown,
 Dr. Drago's countdown reads 0, no computer plans, no other player's investments (rally.exe
-does not show them); the viewer's own hand with its card types, every other hand only as
-its count (user decision 2026-12-01: hands hidden, played cards and card films public as
-in hotseat). The obstacle question (seg2:24A6, text 600 with the card picture) is in the
-acting player's state only, and `noticesFor` filters the messages per recipient the same
-way: the Yes / No question for the acting player, every other message for all, a card
-picture (the Weihnachten gift, seg3:126F; the question's clearing card) only for the acting
-player. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
+does not show them); every hand with its card types (user decision 2026-12-02, replacing
+the hidden hands of 2026-12-01: a network game shows what rally.exe's hotseat screen shows,
+whose panel shows the hand of the player on turn; protocol version 9). The obstacle
+question (seg2:24A6, text 600 with the card picture) is in the acting player's state only
+(his answer), and `noticesFor` filters the messages per recipient the same way: the Yes /
+No question for the acting player, every other message for all, card pictures included. The viewer log `Game::messages` (it names drawn cards) never leaves the host. `tests/public_state_test.cpp`
 compares, during a played game and for every viewer, the views' results (STAT, the town
 and statistics rows, the panel, the card window's choices) from a PublicState with those
-from the Game, checks the hidden hands and countdowns, and that another generator state
+from the Game, checks the hands and countdowns, and that another generator state
 gives the same PublicState. The views that still read the Game directly (the game screen,
 the window's dialogs) and the encoding of a PublicState for the wire belong to the remote
 play and protocol rounds (B1, B4).
@@ -683,9 +682,9 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
 - A client cannot skip the stage announcement, the finish or the year balance itself any
   more: skipping is the host's and applies to all (ShowState); before, the client's own
   skip let it roll while the host still showed the announcement.
-- The host showed a network player's hand cards face up: the host now draws them as card
-  backs with their count, like the clients (`GameScreen::setHiddenHands` takes the hidden
-  slots; hands are hidden, user decision 2026-12-01).
+- The host showed a network player's hand cards face up while the clients drew card backs;
+  by the user's decision of 2026-12-02 every window now shows every hand as rally.exe's
+  hotseat screen does (the redaction of hands is removed, `setHiddenHands` with it).
 - The vehicle that became invisible in the play test was not reproduced with the dummy
   video driver: in every run the client's and the host's views showed the network
   player's vehicle (car, then plane on the sea route) on the same field.
@@ -782,7 +781,7 @@ PublicState, a mirror of its game (`Mirror`, protocol version 4): the snapshot o
 with everything the slot may not know replaced (`SnapshotCodec::encodeFor`) — the
 generator reset, the deck reduced to one card of each type left (the shop's offer) at
 shuffled positions with the rest taken (neither the next card nor the deck's content, and
-with it the other hands, can be read), other hands as placeholders of their size, no
+every hand as the host has it (since 2026-12-02; before, placeholders of their size), no
 undo text, no viewer log, no countdowns, the obstacle question only for the acting
 player and only the slot's own investments. `PublicState(mirror, slot)` equals
 `PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
@@ -791,7 +790,7 @@ sounds, card films and music cues (`Cues`, public like the card films of the hot
 game) into the mirror's queues with their sequence numbers (`Game::setCueTaps` collects
 them on the host as the game makes them). The client never simulates: its mirror only
 changes by the host's snapshots. `tests/net_session_test.cpp` checks after complete games
-that each mirror shows the slot's PublicState, the own hand, placeholders for the others,
+that each mirror shows the slot's PublicState, every hand as the host's,
 a deck of the offer's size and another generator, and that messages and sounds arrived;
 `tests/protocol_test.cpp` covers Pending, Mirror and Cues.
 
@@ -804,8 +803,9 @@ a deck of the offer's size and another generator, and that messages and sounds a
   host's Pending for it, the game never steps itself). Every slot but the own one counts
   as played elsewhere (`GameWindow::elsewhere`, where the window asked
   `Game::isComputer` before): no input, no dialogs of their stops, their messages close
-  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`), and
-  their hand stack is drawn as card backs with the count (`setHiddenHands`). A client
+  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`)
+  (their hand stack was drawn as card backs until the user's decision of 2026-12-02 made
+  the hands public again). A client
   saves nothing. A lost connection returns to the title.
 - Host: the clock runs with the Network policy, `NetHostSession` runs every frame, the
   network players' slots count as played elsewhere and their slot machines run by
@@ -861,8 +861,12 @@ a deck of the offer's size and another generator, and that messages and sounds a
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
 balance or a scene is the host's alone and applies to all; Risiko counts the press at
-its arrival at the host; hand cards are hidden (others see the count), played cards and
-card films are public as in hotseat.
+its arrival at the host; played cards and card films are public as in hotseat. Changed
+2026-12-02 (user decision): hand cards are public too — a network game shows what the
+hotseat screen shows; the remaining redactions have other reasons (the generator and the
+deck order tell coming draws, the countdowns and computer plans tell coming events,
+rally.exe shows no other player's investment, the obstacle question is the acting
+player's answer, the viewer log names drawn cards).
 
 ### Presentation draft (2026-11-24, not implemented)
 

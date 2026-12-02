@@ -16,7 +16,7 @@ std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuf
     c.rng_ = MsRandom(1);
     // The deck: only the shop's offer is shown (one card of each type left, seg3:5813(0)),
     // at positions that tell nothing; the other cards are left out, so neither the next
-    // card nor the deck's content (and with it the other hands) can be read.
+    // card nor the deck's content can be read.
     std::vector<uint8_t> order(c.deck_.order().size(), Deck::kTaken);
     std::vector<size_t> free(order.size());
     for (size_t i = 0; i < free.size(); ++i) free[i] = i;
@@ -25,12 +25,8 @@ std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuf
     size_t used = 0;
     for (const CardOffer& o : cardShopOffers(game.deck_)) order[free[used++]] = uint8_t(game.deck_.slotAt(o.position));
     c.deck_.restore(order, game.deck_.pointer(), game.deck_.returnPointer());
-    // Other players' hands: as many cards as they hold, all the same placeholder.
-    for (int p = 0; p < kPlayerSlots; ++p) {
-        if (p == viewer) continue;
-        for (uint8_t& s : c.hands_[size_t(p)])
-            if (s != Deck::kTaken) s = 0;
-    }
+    // Every hand as the host has it (user decision 2026-12-02: a network game shows what the
+    // hotseat screen shows; the panel shows the hand of the player on turn).
     c.rollUndo_.clear();  // a whole save, generator included
     c.aiCarry_.clear();
     c.messages_.clear();  // the viewer log names drawn cards

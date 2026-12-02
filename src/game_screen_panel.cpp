@@ -70,24 +70,6 @@ void GameScreen::drawHandStack() {
     const int n = int(types.size()), w = kW[res], h = kH[res];
     const int x0 = portraitWindow_.x + portraitWindow_.w / 2 - (w + (n - 1) * 3) / 2;
     const int y0 = layout_.elements[4][1] + (n - 1) * 3;
-    if (hiddenHands_[size_t(p & 7)]) { // recomp: another network player's hand
-        for (int k = n - 1; k >= 0; --k) {
-            const SDL_Rect back{x0 + 3 * k, y0 - 3 * k, w, h};
-            SDL_SetRenderDrawColor(renderer_, 40, 52, 110, 255);
-            SDL_RenderFillRect(renderer_, &back);
-            SDL_SetRenderDrawColor(renderer_, 214, 170, 80, 255);
-            for (int b = 0; b < 3; ++b) {
-                const SDL_Rect f{back.x + b, back.y + b, back.w - 2 * b, back.h - 2 * b};
-                SDL_RenderDrawRect(renderer_, &f);
-            }
-        }
-        TextStyle count;
-        count.pixelHeight = h / 3;
-        count.center = true;
-        count.color = SDL_Color{214, 170, 80, 255};
-        text_.draw(renderer_, std::to_string(n), ScreenRect{x0, y0 - 3 * (n - 1) + h / 3, w, h / 3}, count);
-        return;
-    }
     for (int k = n - 1; k >= 0; --k) {
         char name[32];
         std::snprintf(name, sizeof name, "%dcard_%02d.bmp", layout_.artDir, types[size_t(k)] + 1);

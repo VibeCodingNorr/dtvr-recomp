@@ -67,8 +67,10 @@ void ProtocolCodec::writeState(std::vector<uint8_t>& o, const PublicState& s) {
     u8(o, s.nailsInWater_);
     u8(o, s.eastOpen_);
     for (int c : s.handCounts_) u8(o, uint8_t(c));
-    for (uint8_t slot : s.ownHand_) u8(o, slot);
-    for (int t : s.ownTypes_) i32(o, t);
+    for (const Hand& h : s.hands_) // every hand (protocol 9)
+        for (uint8_t slot : h) u8(o, slot);
+    for (const auto& types : s.types_)
+        for (int t : types) i32(o, t);
     u32(o, uint32_t(s.shopOffers_.size()));
     for (const CardOffer& c : s.shopOffers_) {
         i32(o, c.position);
@@ -126,8 +128,10 @@ bool ProtocolCodec::readState(const uint8_t*& p, const uint8_t* end, const Board
     ok = ok && r.i32(s.propertyMode_, 0, 0xFF) && (s.propertyMode_ == 0xFF || s.propertyMode_ <= kCardTypes)
          && r.flag(s.yellowPending_) && r.flag(s.nailsInWater_) && r.flag(s.eastOpen_);
     for (int& c : s.handCounts_) ok = ok && r.small(c, 0, 8);
-    for (uint8_t& slot : s.ownHand_) ok = ok && r.u8(slot);
-    for (int& t : s.ownTypes_) ok = ok && r.i32(t, -1, kCardTypes - 1);
+    for (Hand& h : s.hands_)
+        for (uint8_t& slot : h) ok = ok && r.u8(slot);
+    for (auto& types : s.types_)
+        for (int& t : types) ok = ok && r.i32(t, -1, kCardTypes - 1);
     ok = ok && r.count(n, 64);
     if (ok) s.shopOffers_.assign(n, CardOffer{0, 0});
     for (CardOffer& c : s.shopOffers_) ok = ok && r.i32(c.position, 0, kInt) && r.i32(c.type, 0, kCardTypes - 1);

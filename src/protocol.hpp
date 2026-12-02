@@ -21,9 +21,10 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 8; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 9; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
-                                         // 8: LobbySlotKind::Waiting, Lobby.resumed
+                                         // 8: LobbySlotKind::Waiting, Lobby.resumed,
+                                         // 9: PublicState with every hand (hands public)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
