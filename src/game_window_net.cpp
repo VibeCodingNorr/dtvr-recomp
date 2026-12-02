@@ -25,6 +25,11 @@ void GameWindow::startHostSession(LobbyHost& host) {
     for (int s = 0; s < kPlayerSlots; ++s)
         if (host.slots()[size_t(s)].kind == LobbySlotKind::Remote) seats.emplace_back(host.slots()[size_t(s)].peer, s);
     play_.hostClock().setPolicy(AckPolicy::Network); // wait for a network player's view
+    // User decision 2026-12-02: the players' screen sizes do not matter. Tschüss and
+    // Flugzeug avoid the area of the map window of one session-constant canvas, 1024
+    // (Game::setMapCanvas, seg2:46C8; the largest original window, the rebuild's default),
+    // whatever each machine displays.
+    play_.host().setMapCanvas(1024);
     play_.host().setNetworkGame(true); // no takeover, no Mitspieler, the start's rules (recomp)
     std::array<bool, kPlayerSlots> follow{};
     for (const auto& seat : seats) follow[size_t(seat.second)] = true;
@@ -201,6 +206,7 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setPolicy(AckPolicy::Local);
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
+    play_.host().setMapCanvas(layout_.baseWidth); // this machine's original canvas again
     remoteSlot_ = -1;
     replaySlot_ = -1;
     heldReplay_.reset();

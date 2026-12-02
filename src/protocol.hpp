@@ -185,8 +185,10 @@ struct SlotShowMessage { SlotShow slot; };
 // (seg1:00D2 drops everyone else's) — into the game window, sent before his window handles
 // it; the host relays it to every other machine, whose windows handle it the same way.
 // Coordinates are canvas pixels (the same resolution on every machine).
-enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel };
-constexpr uint8_t kInputKinds = 5;
+// Motion: the owner's mouse position (user decision 2026-12-02: what reacts to the mouse's
+// position — menu focus, the steering cross — behaves the same; the cursor stays local).
+enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion };
+constexpr uint8_t kInputKinds = 6;
 struct InputMessage {
     int slot = 0;              // the owner's slot
     InputKind kind = InputKind::KeyDown;

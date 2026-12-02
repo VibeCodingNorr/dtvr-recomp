@@ -61,12 +61,15 @@ public:
         inputHook_ = std::move(input);
         doneHook_ = std::move(done);
     }
-    void shareInput(const InputMessage& input) { relay(-1, input); }
+    void shareInput(const InputMessage& input) {
+        publish(true); // the state the input's point names goes out before it
+        relay(-1, input);
+    }
     void shareInputDone(int slot) { relay(-1, InputDoneMessage{slot, authority_.revision()}); }
 
 private:
     void relay(int except, const Message& m); // to every playing peer but `except`
-    void publish();
+    void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();
     int slotOf(int peer) const;
     void send(int peer, const Message& m) { net_.send(peer, ProtocolCodec::encode(m)); }

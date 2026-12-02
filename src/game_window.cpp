@@ -342,6 +342,13 @@ void GameWindow::openMenu(const std::string& name) {
     } catch (const std::exception& e) {
         std::cerr << "Menue " << name << ": " << e.what() << "\n";
     }
+    // Recomp, a network client's MAIN1 (user decision 2026-12-02): "Spiel speichern" is the
+    // host's (the host's game is the one saved) and "Neues Spiel" too (it ends the network
+    // game for all); both are grayed here. "Rallye beenden" leaves the network game for this
+    // machine; the options stay each machine's own.
+    if (netClient_ && name == "MAIN1")
+        for (NeMenuItem& item : items)
+            if (item.id == 1062 || item.id == 1060) item.flags |= 0x01;
     if (items.empty()) menu_.close();
     else menu_.open(name, std::move(items));
 }

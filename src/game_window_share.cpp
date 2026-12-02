@@ -15,11 +15,11 @@
 //
 // Not shared: the display keys and F8 (each machine's own window), the recomp menu, the
 // stage announcement, finish and year balance (only the host skips them, for all: user
-// decision 2026-12-01, ShowState), the mouse's movement (no window of the game window
-// reacts to it before a button) and the main menu MAIN1 with what it opens (save dialog,
+// decision 2026-12-01, ShowState) and the main menu MAIN1 with what it opens (save dialog,
 // options, the quit question): a session's own (saving, a new game or the end leave the
 // network game, B4b; to be confirmed by the user) — another machine closes it at once.
 #include "game_window.hpp"
+// The owner's mouse movement is shared (user decision 2026-12-02); the cursor stays local.
 
 #include <iostream>
 
@@ -72,6 +72,12 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
         m.kind = InputKind::Wheel;
         m.x = event.wheel.x;
         m.y = event.wheel.y;
+        break;
+    case SDL_MOUSEMOTION:
+        m.kind = InputKind::Motion;
+        m.button = uint8_t(event.motion.state);
+        m.x = event.motion.x;
+        m.y = event.motion.y;
         break;
     default:
         return std::nullopt;
@@ -152,6 +158,15 @@ void GameWindow::replayInput(const InputMessage& m) {
         e.type = SDL_MOUSEWHEEL;
         e.wheel.x = m.x;
         e.wheel.y = m.y;
+        break;
+    case InputKind::Motion:
+        e.type = SDL_MOUSEMOTION;
+        e.motion.state = m.button;
+        e.motion.x = m.x;
+        e.motion.y = m.y;
+        e.motion.xrel = m.x - replayMouse_.x;
+        e.motion.yrel = m.y - replayMouse_.y;
+        replayMouse_ = SDL_Point{m.x, m.y};
         break;
     }
     const bool menuWasOpen = recompMenu_.isOpen();

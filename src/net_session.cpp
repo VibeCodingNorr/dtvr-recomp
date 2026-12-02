@@ -71,6 +71,7 @@ void NetHostSession::update() {
             const SlotControl& c = authority_.control(slot);
             if (in->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
                 if (inputHook_) inputHook_(*in);
+                publish(true); // the state of its point first
                 relay(e.peer, *in);
             }
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
@@ -105,13 +106,13 @@ void NetHostSession::announcePending() {
         }
 }
 
-void NetHostSession::publish() {
+void NetHostSession::publish(bool force) {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
     const bool showChanged = !sentShow_ || *sentShow_ != show_;
     if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged) return;
-    const auto now = std::chrono::steady_clock::now();
-    if (now - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
-    lastPublish_ = now;
+    const auto clock = std::chrono::steady_clock::now();
+    if (!force && clock - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
+    lastPublish_ = clock;
     const bool changed = published_ != authority_.revision();
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);

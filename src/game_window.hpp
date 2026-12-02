@@ -175,6 +175,7 @@ private:
     void computerOpDone() { ++computerOps_; }
     uint32_t computerOps_ = 0, hostComputerOps_ = 0;
     Uint32 heldSince_ = 0;
+    SDL_Point replayMouse_{0, 0}; // the owner's last replayed mouse position
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
     int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)
