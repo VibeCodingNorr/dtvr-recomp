@@ -14,7 +14,8 @@ bool isChoice(const std::string& menuName) { return menuName == kFirstName || me
 std::vector<NeMenuItem> items(bool multiplayer, bool english) {
     if (!multiplayer)
         return {{kSingle, 0, english ? "Single player" : "Einzelspieler"},
-                {kMulti, 0, english ? "Multiplayer" : "Mehrspieler"}};
+                {kMulti, 0, english ? "Multiplayer" : "Mehrspieler"},
+                {kBackToTitle, kChecked, english ? "Back" : "Zur\xFC" "ck"}};
     return {{kHost, 0, english ? "Host a game" : "Spiel er\xF6" "ffnen"},
             {kJoin, 0, english ? "Join a game" : "Spiel beitreten"},
             {kBack, kChecked, english ? "Back" : "Zur\xFC" "ck"}};
@@ -27,6 +28,7 @@ Action choose(int id) {
     case kHost: return Action::Host;
     case kJoin: return Action::Join;
     case kBack: return Action::ShowFirst;
+    case kBackToTitle: return Action::Title;
     default: return Action::None;
     }
 }

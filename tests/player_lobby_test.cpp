@@ -40,8 +40,11 @@ bool pump(LobbyHost& host, const std::vector<LobbyClient*>& clients, const std::
 void choiceTests() {
     namespace c = new_game_choice;
     const auto first = c::items(false, false);
-    CHECK(first.size() == 2 && first[0].id == c::kSingle && first[0].text == "Einzelspieler"); // focused first
+    CHECK(first.size() == 3 && first[0].id == c::kSingle && first[0].text == "Einzelspieler"); // focused first
     CHECK(first[1].id == c::kMulti && first[1].text == "Mehrspieler");
+    CHECK(first[2].id == c::kBackToTitle && first[2].text == "Zur\xFC" "ck" && (first[2].flags & 0x08)); // Escape's
+    CHECK(!(first[0].flags & 0x08) && !(first[1].flags & 0x08) && c::items(false, true)[2].text == "Back");
+    CHECK(c::choose(c::kBackToTitle) == c::Action::Title);
     const auto multi = c::items(true, false);
     CHECK(multi.size() == 3 && multi[0].text == "Spiel er\xF6" "ffnen" && multi[1].text == "Spiel beitreten");
     CHECK(multi[2].id == c::kBack && (multi[2].flags & 0x08) && !(multi[0].flags & 0x08)); // Escape's checked item

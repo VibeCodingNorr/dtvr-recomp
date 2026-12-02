@@ -447,11 +447,13 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   1020; in rally.exe seg4:0DA9(0) → PLAYER) first opens a window drawn by MenuView exactly
   like MAIN (same frames MENUN / MENUG, font, keys, mouse, pad) with our own items, not
   items of the language file's menu resources: "Einzelspieler" / "Mehrspieler" (English
-  "Single player" / "Multiplayer"). Einzelspieler has the focus, so Return, Return keeps
+  "Single player" / "Multiplayer") and "Zurück" ("Back", back to the title like Escape; user
+  decision 2026-12-02). Einzelspieler has the focus, so Return, Return keeps
   rally.exe's flow with one press more, and opens PLAYER unchanged. Mehrspieler shows
   "Spiel eröffnen" / "Spiel beitreten" / "Zurück" ("Host a game" / "Join a game" / "Back").
   Escape / Backspace: on the first level back to the title as cancelling PLAYER, on the
-  second the first level ("Zurück" is the checked item MENU's Escape chooses, seg5:543D).
+  second the first level ("Zurück" is on both levels the checked item MENU's Escape chooses,
+  seg5:543D).
   The in-game "Neues Spiel" (1060, seg4:075B) leads to the title, so it reaches the choice
   through 1020 too. `--setup` and the Demo (1024) bypass the choice.
 - *PLAYER as the host's lobby* (`src/player_lobby.hpp`, `src/game_window_setup.cpp`):
