@@ -87,7 +87,8 @@ Game::Game(const Board& board, const std::vector<Town>& towns, const std::array<
     messages_.push_back("Start in " + townName(origin_) + ", Ziel " + townName(destination_));
 }
 
-void Game::applyNameCodes() {
+void Game::applyNameCodes(bool networkGame) {
+    if (networkGame) return; // recomp: no cheat codes in a network game
     constexpr int kSlot = 7; // seg2:634C: DS:94E2 = 7 for the duration
     auto setCash = [&](double value) { economy_.setCash(kSlot, value); }; // direct writes: +0x4A stays
     if (names_[kSlot] == "Armin Gessert") setCash(500000.0); // seg2:6361: _fstrcmp, then DS:861E

@@ -458,7 +458,9 @@ public:
     // compared case-sensitively: "Armin Gessert" sets its cash to 500,000 (DS:861E);
     // "130663" sets 1,000,000 (DS:8626), draws a card (seg2:4327) for every occupied
     // hand slot while walking the eight slots and renames it "Armin Gessert".
-    void applyNameCodes();
+    // RECOMP (user decision 2026-12-02): a network game's start passes networkGame and the
+    // codes do nothing (rally.exe's cheats; hotseat and single player keep them).
+    void applyNameCodes(bool networkGame = false);
     const std::array<std::string, kPlayerSlots>& playerNames() const { return names_; }
     std::string playerName(int player) const;
     bool requestDemoEnd();

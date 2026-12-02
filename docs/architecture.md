@@ -626,7 +626,15 @@ the delivery of the host's ShowState to a client and its skip.
 Audit of what could change a network game's outcome beyond the session rules agreed at its
 start, and the decisions.
 
-- *rally.exe itself.* No cheat or secret key sequence was found. Method: the key
+- *rally.exe's cheats are name codes* (seg2:6332, called for a new game at seg4:0E71;
+  rebuilt in `Game::applyNameCodes`): slot 7 (Armino Gesserti) named "Armin Gessert"
+  (DS:1BB1) starts with 500,000 (DS:861E); "130663" (DS:1BBF) with 1,000,000 (DS:8626), a
+  card drawn for every occupied hand slot and the name "Armin Gessert". The fan sites list
+  exactly these. A network game's start (host, `PlayView::newGame(..., networkGame)`; the
+  client never creates the game) applies neither, whoever sits on slot 7 and whatever his
+  name; hotseat and single player keep them as rally.exe. The Verdoppeln + Flugzeug sale
+  in London the fan sites also list is ordinary play and stays.
+- *No key cheats in rally.exe.* No cheat or secret key sequence was found. Method: the key
   dispatchers of the window procedures (`sub ax,0x100` / `cmp ax,0x100` at seg1:0CE7,
   1231, 2333, 5D4A, AB3F, B696, seg2:6BB1, 9100, seg3:4CAF, seg5:4432, seg6:0CAD, 1A2F,
   seg7:25EF, 50D6, 6278, 66F0, 718A, 83EE, seg8:0715, 66F6, A834, B658, the main window's

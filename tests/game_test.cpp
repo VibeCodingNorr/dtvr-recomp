@@ -431,6 +431,15 @@ int main() {
         CHECK(birthday->cash(7) == 1000000.0 && birthday->playerNames()[7] == "Armin Gessert");
         CHECK(cards == 0 ? birthday->handCount(7) == 0 : birthday->handCount(7) == 8); // the walk cascades
         CHECK(birthday->cash(0) == start && birthday->handCount(0) == cards);
+        // A network game's start (recomp): neither code works, the name stays.
+        for (const char* code : {"Armin Gessert", "130663"}) {
+            auto g = std::make_unique<Game>(board, towns, slots, 99, 5, 1, nullptr, nullptr);
+            std::array<std::string, kPlayerSlots> names;
+            names[7] = code;
+            g->setPlayerNames(names);
+            g->applyNameCodes(true);
+            CHECK(g->cash(7) == start && g->handCount(7) == cards && g->playerNames()[7] == code);
+        }
     }
 
     return failures != 0;

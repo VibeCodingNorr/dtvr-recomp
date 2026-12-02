@@ -100,7 +100,7 @@ void GameWindow::startNetworkGame() {
         screen_.applySettings(s);
     }
     std::string error;
-    if (!play_.newGame(host->statuses(), names, error)) {
+    if (!play_.newGame(host->statuses(), names, error, 0, true)) { // true: no name codes (recomp)
         lobby_.screen().note(error);
         return;
     }
