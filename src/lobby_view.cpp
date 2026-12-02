@@ -28,12 +28,17 @@ bool inside(const SDL_Rect& r, int x, int y) {
 int LobbyView::px(double v) const { return int(std::lround(v * layout_.height / 768.0)); }
 
 bool LobbyView::openHost(uint16_t port, const HelloMessage& mine, const Board& board, const std::vector<Town>& towns,
-                         const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error) {
+                         const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error,
+                         bool window) {
     close();
     host_ = LobbyHost::open(port, mine, board, towns, names, error);
     if (!host_) return false;
     host_->setEnglish(english);
     screen_.setEnglish(english);
+    if (!window) { // PLAYER shows the lobby; the notes of an earlier lobby are gone
+        screen_.clearNotes();
+        return true;
+    }
     screen_.openHost();
     if (screen_.name().empty()) screen_.setName(names[0]);
     host_->setHostName(screen_.name());

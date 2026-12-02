@@ -157,7 +157,7 @@ void GameWindow::start() {
     gameRunning_ = !options_.title && options_.openMenu.empty();
     autosaved_ = play_.game().turnSerial();
     if (options_.title && !introShown_) openTitle();
-    if (options_.openSetup) { screen_.setTitle(true); menu_.close(); command(1020); }
+    if (options_.openSetup) { screen_.setTitle(true); menu_.close(); openPlayerSetup(); } // no recomp choice
     if (options_.openStages) { screen_.setTitle(true); menu_.close(); screen_.stages().open(screen_.settings().rounds); }
     if (!options_.openMenu.empty()) openMenu(options_.openMenu);
     if (options_.openSave) screen_.saveDialog().open(true);
@@ -419,18 +419,9 @@ void GameWindow::foreignSaveNotice(const std::string& edition) {
 
 void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
     menu_.close();
+    if (newGameChoice(id)) return; // recomp: the items of the new-game choice
     switch (id) {
-    case 1020: {                                             // Neues Spiel: seg4:0DA9(0) -> PLAYER
-        std::array<uint8_t, kPlayerSlots> status{};
-        std::array<std::string, kPlayerSlots> names;
-        for (int p = 0; p < kPlayerSlots; ++p) { // seg1:02CE ff.: [Player] P0-P7
-            status[size_t(p)] = uint8_t(screen_.settings().players[size_t(p)]);
-            names[size_t(p)] = play_.game().playerName(p);
-        }
-        screen_.setup().open(status, names);
-        screen_.setup().setExtraCards(screen_.settings().computerExtraCards);
-        break;
-    }
+    case 1020: openNewGameChoice(false); break; // Neues Spiel: seg4:0DA9(0) -> PLAYER; recomp: the choice first
     case 1021: screen_.saveDialog().open(false); break;       // Spiel laden: seg8:B157(0)
     case 1022: { // Spiel fortsetzen: seg8:A8DF(0) loads as.dat; recomp: the newest save
         std::string error;

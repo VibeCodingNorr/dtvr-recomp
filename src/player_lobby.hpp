@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The player setup PLAYER as the host's network lobby (no SDL). RECOMP ADDITION, not in
+// rally.exe (user decision 2026-12-02; docs/architecture.md "Stand B3"): "Mehrspieler ›
+// Spiel eröffnen" of the new-game choice (src/new_game_choice.hpp) opens PLAYER with a
+// LobbyHost (src/lobby.hpp); while it runs the drivers' buttons choose who plays a slot, with a
+// fourth state, a network player, after the original three (seg1:0A79: 0 -> 1 -> 2 -> 0,
+// unchanged outside host mode). The rules of that mode live here; src/setup_view.cpp draws
+// them and src/game_window_setup.cpp connects them to the game window.
+#pragma once
+
+#include "lobby.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace dtvr {
+
+// What the recomp strip and the drivers of PLAYER show while it is the host's lobby.
+struct PlayerHostView {
+    bool active = false;
+    std::array<uint8_t, kPlayerSlots> pictures{};  // PLAYER's status picture: 0 off, 1 human, 2 computer
+    std::array<bool, kPlayerSlots> network{};      // a network player (human picture + our marker)
+    std::array<std::string, kPlayerSlots> remote;  // the network player's name (read-only field)
+    bool canStart = false;
+    int waitingPeer = 0;                           // the first joiner waiting for an answer, 0 none
+    std::string status;                            // the strip's line: port, Stop closes
+    std::string waiting;                           // "<name> möchte beitreten", empty without one
+    std::string info;                              // without a waiting joiner: unseated joiners or the latest note
+    std::string accept, refuse;                    // the answer entries' texts
+};
+
+namespace player_lobby {
+
+// The host's slots from PLAYER's status bytes (0 open, 1 the host's human, 2 computer).
+void seat(LobbyHost& host, const std::array<uint8_t, kPlayerSlots>& status);
+
+// A driver button in host mode: off -> human -> computer -> network player -> off. The
+// network state takes the earliest confirmed joiner (join order) without a slot; on a network
+// slot the next press takes the next confirmed joiner without a slot after the seated one in
+// join order, so the button cycles through them, and goes to off after the last. Without a
+// free confirmed joiner the network state is skipped (computer -> off). Returns the new kind.
+LobbySlotKind cycle(LobbyHost& host, int slot);
+
+// The confirmed joiners (in join order) that have no slot yet.
+std::vector<const LobbyHost::Peer*> unseated(const LobbyHost& host);
+
+// The first joiner (join order) whose Hello matched and who waits for the host's answer.
+const LobbyHost::Peer* waiting(const LobbyHost& host);
+
+// The names of the slots other than network players' (PLAYER's fields) go to the lobby.
+void syncNames(LobbyHost& host, const std::array<std::string, kPlayerSlots>& fields);
+
+// The names of the new game: the fields, a network player's slot his own name.
+std::array<std::string, kPlayerSlots> gameNames(const LobbyHost& host, const std::array<std::string, kPlayerSlots>& fields);
+
+// The view of the strip and the drivers; `latestNote` the lobby's newest message.
+PlayerHostView view(const LobbyHost& host, bool english, const std::string& latestNote);
+
+} // namespace player_lobby
+} // namespace dtvr

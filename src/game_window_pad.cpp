@@ -116,7 +116,7 @@ void GameWindow::updatePad() {
 
 void GameWindow::openKeyboard() {
     const int slot = screen_.setup().editingField();
-    if (slot < 0) return;
+    if (slot < 0 || screen_.setup().fieldReadOnly(slot)) return; // recomp: a network player's name
     keyboard_.open(slot, screen_.setup().fieldText(slot), kNameFieldLimit); // the field's 19 (seg1:1D28)
     keyboard_.setHelp(keyboardHelp(screen_.settings().pad)); // the buttons in use
     sound_.play(2, 2); // Plopp02 like an activated SBBUTTON

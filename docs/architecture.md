@@ -440,6 +440,46 @@ refused with its reason, one refused by the host, two confirmed, slots assigned,
 and cycled, a leaver's slot freed, the start) and the window's rows, address editing and
 parsing. The page is covered in `tests/recomp_menu_test.cpp`.
 
+**Network play in the original windows (2026-12-02, user decision; recomp additions).**
+Network play no longer needs the recomp menu (its page stays as a second way):
+
+- *New-game choice* (`src/new_game_choice.hpp`): "Neues Spiel" of the title's MAIN (WM_COMMAND
+  1020; in rally.exe seg4:0DA9(0) → PLAYER) first opens a window drawn by MenuView exactly
+  like MAIN (same frames MENUN / MENUG, font, keys, mouse, pad) with our own items, not
+  items of the language file's menu resources: "Einzelspieler" / "Mehrspieler" (English
+  "Single player" / "Multiplayer"). Einzelspieler has the focus, so Return, Return keeps
+  rally.exe's flow with one press more, and opens PLAYER unchanged. Mehrspieler shows
+  "Spiel eröffnen" / "Spiel beitreten" / "Zurück" ("Host a game" / "Join a game" / "Back").
+  Escape / Backspace: on the first level back to the title as cancelling PLAYER, on the
+  second the first level ("Zurück" is the checked item MENU's Escape chooses, seg5:543D).
+  The in-game "Neues Spiel" (1060, seg4:075B) leads to the title, so it reaches the choice
+  through 1020 too. `--setup` and the Demo (1024) bypass the choice.
+- *PLAYER as the host's lobby* (`src/player_lobby.hpp`, `src/game_window_setup.cpp`):
+  "Spiel eröffnen" opens PLAYER with a LobbyHost on port 41997 (no lobby window) whose
+  slots start from [Player] P0-P7. A driver button cycles off → human → computer → network
+  player → off (rally.exe's cycle 0 → 1 → 2 → 0, seg1:0A79, is unchanged outside host
+  mode). The network state takes the earliest confirmed joiner (join order) without a
+  driver; pressed again on a network driver it takes the next such joiner after the seated
+  one, after the last it goes off; without a free confirmed joiner the state is skipped. A
+  network driver shows the human picture with our own small network symbol (three nodes,
+  SDL primitives, no original art) and his name in the name field, read-only (no text, no
+  on-screen keyboard). The strip between stop and star shows, below the extra-cards switch,
+  the port line and the first waiting joiner with "Annehmen" / "Ablehnen" (otherwise the
+  joiners without a driver or the latest lobby message). The two answers are SBBUTTON
+  siblings below the original buttons in the z-order, so the arrows and the pad (Up from
+  the last driver) reach them; no new key. The star (or Return) starts like the lobby
+  window's Start (`startNetworkGame`, with the Yes / No over a running game), the names
+  from PLAYER's fields, the extra switch kept in [Extensions] and applied as TEMP's start
+  does (there is no TEMP in a network start, as before). Stop / Escape ends the host and
+  returns to the title as PLAYER's cancel (Yes / No first while connections exist); the
+  host's slots are not written to [Player]. Outside host mode PLAYER is pixel-identical
+  to before.
+- "Spiel beitreten" opens the join lobby window (closing it returns to the second level);
+  joining inside PLAYER is a later round.
+
+`tests/player_lobby_test.cpp` covers the choice's items, ids and ways back, the seating, the
+driver cycle with one and two joiners, the waiting joiner, names, a leaver and the strip.
+
 ### Stand B4a (2026-12-01): the network session (no window yet)
 
 Stage B4 is split: B4a is the running game over the network without SDL

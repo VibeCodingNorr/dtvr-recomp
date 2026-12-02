@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The player setup PLAYER in the game window (seg1:0A60; game_window.hpp) with two RECOMP
+// ADDITIONS (user decision 2026-12-02, docs/architecture.md "Stand B3"): the new-game
+// choice before it (src/new_game_choice.hpp) and PLAYER as the host's network lobby
+// (src/player_lobby.hpp). Without a network game PLAYER behaves as before.
+#include "game_window.hpp"
+
+#include "new_game_choice.hpp"
+
+#include <iostream>
+
+namespace dtvr {
+
+void GameWindow::openPlayerSetup() { // seg4:0DA9(0) -> PLAYER (seg1:02BD)
+    std::array<uint8_t, kPlayerSlots> status{};
+    std::array<std::string, kPlayerSlots> names;
+    for (int p = 0; p < kPlayerSlots; ++p) { // seg1:02CE ff.: [Player] P0-P7
+        status[size_t(p)] = uint8_t(screen_.settings().players[size_t(p)]);
+        names[size_t(p)] = play_.game().playerName(p);
+    }
+    screen_.setup().open(status, names);
+    screen_.setup().setExtraCards(screen_.settings().computerExtraCards);
+}
+
+// Recomp: the choice's levels in the title's menu window, our own items.
+void GameWindow::openNewGameChoice(bool multiplayer) {
+    menu_.open(multiplayer ? new_game_choice::kMultiName : new_game_choice::kFirstName,
+               new_game_choice::items(multiplayer, lobbyEnglish()));
+}
+
+bool GameWindow::newGameChoice(int id) {
+    using A = new_game_choice::Action;
+    switch (new_game_choice::choose(id)) {
+    case A::None: return false;
+    case A::Single: openPlayerSetup(); break; // rally.exe's 1020
+    case A::ShowMulti: openNewGameChoice(true); break;
+    case A::ShowFirst: openNewGameChoice(false); break;
+    case A::Host: openSetupHost(); break;
+    case A::Join:
+        openLobby(false); // the join lobby window (joining inside PLAYER is a later round)
+        lobbyFromChoice_ = true;
+        break;
+    case A::Title: openTitle(); break;
+    }
+    return true;
+}
+
+// Escape / Backspace in the choice (MenuView alone would open the recomp menu on the first
+// level): the first level goes back to the title, the second to the first.
+bool GameWindow::newGameChoiceEscape(const SDL_Event& event) {
+    if (event.type != SDL_KEYDOWN || event.key.repeat || !new_game_choice::isChoice(menu_.name())) return false;
+    const SDL_Keycode key = event.key.keysym.sym;
+    if (key != SDLK_ESCAPE && key != SDLK_BACKSPACE) return false;
+    const new_game_choice::Action a = new_game_choice::escape(menu_.name());
+    sound_.play(2, 2); // Plopp02 as MENU's chosen item (seg5:543D)
+    menu_.close();
+    if (a == new_game_choice::Action::Title) openTitle();
+    else openNewGameChoice(false);
+    return true;
+}
+
+void GameWindow::handleSetupEvent(const SDL_Event& event) {
+    SetupView& setup = screen_.setup();
+    const bool hostMode = setup.hostMode();
+    const SetupView::Result r = setup.handle(event);
+    if (const int fx = setup.takeSound(); fx >= 0) sound_.play(2, fx);
+    if (hostMode) { // recomp: PLAYER as the host's lobby
+        LobbyHost* host = lobby_.host();
+        switch (r) {
+        case SetupView::Result::HostDriver:
+            if (host) player_lobby::cycle(*host, setup.resultSlot());
+            break;
+        case SetupView::Result::Accept:
+        case SetupView::Result::Refuse:
+            if (host) host->approve(setup.resultPeer(), r == SetupView::Result::Accept, SDL_GetTicks());
+            break;
+        case SetupView::Result::Start: // over a running game only after a Yes (as the lobby window)
+            if (gameRunning_ && !screen_.title()) lobby_.screen().openConfirm(LobbyScreen::Confirm::StartOverGame);
+            else startNetworkGame();
+            break;
+        case SetupView::Result::Cancel: // with connections only after a Yes
+            if (host && !host->peers().empty()) lobby_.screen().openConfirm(LobbyScreen::Confirm::CloseLobby);
+            else closeSetupHost();
+            break;
+        case SetupView::Result::None: break;
+        }
+        updateSetupHost();
+        return;
+    }
+    if (r == SetupView::Result::Start || r == SetupView::Result::Cancel) {
+        // seg1:041E: after PLAYER closes, its slots go to [Player] P0-P7, also when cancelled.
+        Settings s = screen_.settings();
+        for (int p = 0; p < kPlayerSlots; ++p) s.players[size_t(p)] = setup.status()[size_t(p)];
+        screen_.applySettings(s);
+    }
+    if (r == SetupView::Result::Start) {
+        pendingStatus_ = setup.status();
+        pendingNames_ = setup.names();
+        // The extension's switch is kept in [Extensions] like the original's profile values.
+        if (setup.extraCards() != screen_.settings().computerExtraCards) {
+            Settings s = screen_.settings();
+            s.computerExtraCards = setup.extraCards();
+            screen_.applySettings(s);
+        }
+        setup.close();
+        screen_.stages().open(screen_.settings().rounds); // seg4:0E54: TEMP, not in the demo
+    } else if (r == SetupView::Result::Cancel) {
+        setup.close();
+        openTitle();
+    }
+}
+
+// Recomp: PLAYER with the drivers of [Player] P0-P7 as the host's slots and a LobbyHost
+// on the default port; the lobby window stays closed, PLAYER shows the lobby.
+void GameWindow::openSetupHost() {
+    openPlayerSetup();
+    std::string error;
+    SetupView& setup = screen_.setup();
+    if (!lobby_.openHost(kDefaultPort, lobbyHello(), play_.board(), towns_, setup.names(), lobbyEnglish(), error,
+                         false)) {
+        setup.close();
+        std::cerr << "Netzwerkspiel: " << error << "\n";
+        NoticeArg text;
+        text.text = (lobbyEnglish() ? "Network game: " : "Netzwerkspiel: ") + error;
+        screen_.messages().push(Notice{kRecompNoticeText, {text}});
+        openNewGameChoice(true);
+        return;
+    }
+    player_lobby::seat(*lobby_.host(), setup.status());
+    setupHost_ = true;
+    updateSetupHost();
+}
+
+void GameWindow::updateSetupHost() {
+    if (!setupHost_) return;
+    SetupView& setup = screen_.setup();
+    LobbyHost* host = lobby_.host();
+    // PLAYER closed, the game started, or the recomp menu's own lobby replaced the host:
+    // PLAYER is PLAYER again.
+    if (!setup.isOpen() || !host || host->started() || lobby_.screen().mode() == LobbyScreen::Mode::Host) {
+        setupHost_ = false;
+        setup.leaveHost();
+        return;
+    }
+    player_lobby::syncNames(*host, setup.names());
+    const auto& notes = lobby_.screen().notes();
+    setup.setHostView(player_lobby::view(*host, lobbyEnglish(), notes.empty() ? std::string() : notes.back()));
+}
+
+void GameWindow::closeSetupHost() {
+    lobby_.close();
+    screen_.setup().close();
+    openTitle(); // as PLAYER's cancel
+}
+
+} // namespace dtvr

@@ -160,6 +160,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             if (!event.key.repeat) recompMenu_.menu().open(menuSettings(), false);
             return;
         }
+        if (newGameChoiceEscape(event)) return; // recomp: the new-game choice's way back
         const int id = menu_.handle(event);
         if (const int s = menu_.takeSound(); s >= 0) sound_.play(2, s);
         if (id) command(id);
@@ -277,32 +278,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         }
         return;
     }
-    if (screen_.setup().isOpen()) { // seg1:0A60
-        const SetupView::Result r = screen_.setup().handle(toStage(event, layout_));
-        if (const int fx = screen_.setup().takeSound(); fx >= 0) sound_.play(2, fx);
-        if (r == SetupView::Result::Start || r == SetupView::Result::Cancel) {
-            // seg1:041E: after PLAYER closes, its slots go to [Player] P0-P7, also when cancelled.
-            Settings s = screen_.settings();
-            for (int p = 0; p < kPlayerSlots; ++p) s.players[size_t(p)] = screen_.setup().status()[size_t(p)];
-            screen_.applySettings(s);
-        }
-        if (r == SetupView::Result::Start) {
-            pendingStatus_ = screen_.setup().status();
-            pendingNames_ = screen_.setup().names();
-            // The extension's switch is kept in [Extensions] like the original's profile values.
-            if (screen_.setup().extraCards() != screen_.settings().computerExtraCards) {
-                Settings s = screen_.settings();
-                s.computerExtraCards = screen_.setup().extraCards();
-                screen_.applySettings(s);
-            }
-            screen_.setup().close();
-            screen_.stages().open(screen_.settings().rounds); // seg4:0E54: TEMP, not in the demo
-        } else if (r == SetupView::Result::Cancel) {
-            screen_.setup().close();
-            openTitle();
-        }
-        return;
-    }
+    if (screen_.setup().isOpen()) { handleSetupEvent(toStage(event, layout_)); return; } // seg1:0A60 (game_window_setup.cpp)
     if (saveDialog.isOpen()) { // seg8:B2F0: modal until Ok or Nein
         const SaveView::Result r = saveDialog.handle(event);
         if (r == SaveView::Result::Confirm && !saveDialog.saving()) { // load (title)

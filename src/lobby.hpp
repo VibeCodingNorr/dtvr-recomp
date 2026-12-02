@@ -58,6 +58,9 @@ public:
     bool started() const { return started_; }
     // The host's own driver name (slot 0 while it is the host's player).
     void setHostName(const std::string& name);
+    // A driver's name for a slot that is no network player's (PLAYER's name fields when
+    // PLAYER is the host's lobby, recomp); broadcast when it changed.
+    void setDriverName(int slot, const std::string& name);
     NetTransport& transport() { return *net_; }
 
 private:

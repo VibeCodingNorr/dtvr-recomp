@@ -193,6 +193,13 @@ void LobbyHost::setHostName(const std::string& name) {
     broadcast();
 }
 
+void LobbyHost::setDriverName(int slot, const std::string& name) {
+    if (slot < 0 || slot >= kPlayerSlots || started_ || names_[size_t(slot)] == name) return;
+    names_[size_t(slot)] = name;
+    if (slots_[size_t(slot)].kind != LobbySlotKind::Remote) slots_[size_t(slot)].name = name;
+    broadcast();
+}
+
 void LobbyHost::broadcast() {
     for (const Peer& p : peers_) {
         if (p.state != Peer::State::Joined) continue;
