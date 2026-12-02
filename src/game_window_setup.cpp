@@ -194,7 +194,8 @@ void GameWindow::answerLobbyQuestion(int variant, bool yes) {
     }
     LobbyHost* host = lobby_.host();
     if (variant > 0 && variant == lobbyDialogs_.asked()) {
-        if (host) host->approve(variant, yes, SDL_GetTicks()); // Ja: annehmen, Nein: ablehnen
+        if (host && host->approve(variant, yes, SDL_GetTicks()) && yes) // Ja: annehmen, Nein: ablehnen
+            player_lobby::seatAccepted(*host, variant); // the first driver that is off is his
         lobbyDialogs_.answered();
     }
     updateSetupHost();

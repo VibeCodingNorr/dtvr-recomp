@@ -479,7 +479,10 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   pad and sounds (left / right choose, Return / Space keep the choice, Escape / Backspace
   answer Nein, seg6:579F; a click on a button, seg6:54BB; Plopp02 on channel 0 when it
   closes, seg6:5627). Host: each waiting joiner is asked "<Name> möchte beitreten.
-  Annehmen?" ("<Name> wants to join. Accept?"), Ja accepts, Nein refuses; several joiners
+  Annehmen?" ("<Name> wants to join. Accept?"), Ja accepts, Nein refuses; an accepted
+  joiner gets the first driver that is off (slots 0-7) as his network driver with his name
+  and the marker (`player_lobby::seatAccepted`, user decision 2026-12-02), and only without
+  one he waits for a driver button; several joiners
   one after another in join order (`player_lobby::LobbyDialogs`); a joiner who leaves
   while asked has his question withdrawn (`MessageView::withdraw`). A confirmed player who
   leaves and a join refused by the rules (another edition, a full game) are messages

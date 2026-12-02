@@ -355,7 +355,8 @@ installer). The title menu offers Neues Spiel, Spiel laden, Spiel fortsetzen
 A new game first asks Einzelspieler / Mehrspieler (recomp; Return keeps the single-player
 way), then for the drivers (free / human / computer, names) and the number of stages
 (1–300). Mehrspieler › Spiel eröffnen turns the player setup into the host's network lobby
-(drivers also as network players, each joiner asked Ja / Nein in the game's message window, the star
+(drivers also as network players, each joiner asked Ja / Nein in the game's message window and,
+accepted, given the first driver that is off, the star
 starts); Spiel beitreten opens a dialog like the save dialog: games found on the local network are
 listed first (Up / Down, Return or a double click joins one; UDP port 41997 must be open on
 the host), below them the host's address, the port (41997) and your name for a typed

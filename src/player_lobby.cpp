@@ -35,6 +35,17 @@ const LobbyHost::Peer* waiting(const LobbyHost& host) {
     return nullptr;
 }
 
+int seatAccepted(LobbyHost& host, int peer) {
+    bool joined = false;
+    for (const LobbyHost::Peer& p : host.peers())
+        joined = joined || (p.peer == peer && p.state == LobbyHost::Peer::State::Joined);
+    if (!joined || seated(host, peer)) return -1;
+    for (int s = 0; s < kPlayerSlots; ++s)
+        if (host.slots()[size_t(s)].kind == LobbySlotKind::Open)
+            return host.setSlot(s, LobbySlotKind::Remote, peer) ? s : -1;
+    return -1;
+}
+
 LobbySlotKind cycle(LobbyHost& host, int slot) {
     if (slot < 0 || slot >= kPlayerSlots) return LobbySlotKind::Open;
     const LobbySlot now = host.slots()[size_t(slot)];

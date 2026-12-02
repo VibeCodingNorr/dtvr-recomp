@@ -87,6 +87,11 @@ void seat(LobbyHost& host, const std::array<uint8_t, kPlayerSlots>& status);
 // free confirmed joiner the network state is skipped (computer -> off). Returns the new kind.
 LobbySlotKind cycle(LobbyHost& host, int slot);
 
+// A joiner the host's user accepted (Ja) gets the first driver that is off (slot order 0-7)
+// as a network player (user decision 2026-12-02); -1 when no driver is off or he is not a
+// confirmed joiner without a driver (he then waits for a driver button).
+int seatAccepted(LobbyHost& host, int peer);
+
 // The confirmed joiners (in join order) that have no slot yet.
 std::vector<const LobbyHost::Peer*> unseated(const LobbyHost& host);
 

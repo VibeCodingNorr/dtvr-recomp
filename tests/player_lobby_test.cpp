@@ -242,6 +242,33 @@ int main() {
     LobbyScreen::appendAddress(address, "234");
     CHECK(address.size() == 64);
 
+    // Accepted (Ja): the first driver that is off becomes the joiner's; without one he waits.
+    {
+        auto h = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");
+        CHECK(h != nullptr);
+        if (h) {
+            player_lobby::seat(*h, {1, 2, 2, 0, 0, 2, 2, 2});
+            HelloMessage fritz = mine, gina = mine;
+            fritz.name = "Fritz";
+            gina.name = "Gina";
+            auto f = LobbyClient::join("127.0.0.1", h->port(), fritz, board, towns, error);
+            CHECK(pump(*h, {f.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int fp = player_lobby::waiting(*h) ? player_lobby::waiting(*h)->peer : 0;
+            CHECK(player_lobby::seatAccepted(*h, fp) == -1); // not accepted yet
+            CHECK(h->approve(fp, true, now()) && player_lobby::seatAccepted(*h, fp) == 3);
+            CHECK(h->slots()[3].kind == LobbySlotKind::Remote && h->slots()[3].peer == fp && h->slots()[3].name == "Fritz");
+            CHECK(player_lobby::seatAccepted(*h, fp) == -1 && h->slots()[4].kind == LobbySlotKind::Open); // once
+            CHECK(player_lobby::view(*h, false).network[3] && player_lobby::view(*h, false).remote[3] == "Fritz");
+            h->setSlot(4, LobbySlotKind::Computer); // no driver off any more
+            auto g = LobbyClient::join("127.0.0.1", h->port(), gina, board, towns, error);
+            CHECK(pump(*h, {f.get(), g.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int gp = player_lobby::waiting(*h) ? player_lobby::waiting(*h)->peer : 0;
+            CHECK(h->approve(gp, true, now()) && player_lobby::seatAccepted(*h, gp) == -1);
+            CHECK(player_lobby::unseated(*h).size() == 1 && !h->canStart()); // Gina waits for a driver button
+            CHECK(player_lobby::seatAccepted(*h, 999) == -1);
+        }
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }
