@@ -176,6 +176,8 @@ private:
     long long lastShotTick_ = -1; // --shot-every
     void scriptedDrive(bool hold); // --press Drive / DriveStop
     SDL_Keycode scriptedDriveKey_ = SDLK_UNKNOWN;
+    int driveTurn_ = -1;
+    std::map<int, int> driveVisits_; // --press Drive: fields visited in this turn
     ShowState hostShow();                       // recomp: the host's presentations for the clients
     ShowState shows_; // recomp: presentations this window started in a network game (counts)
     void followHostShow(const ShowState& host); // recomp: a client follows them

@@ -459,18 +459,24 @@ void GameWindow::scriptedDrive(bool hold) {
     if (!hold || g.phase() != Game::Phase::Move || g.currentPlayer() < 0) return;
     static const SDL_Keycode kKeys[5] = {SDLK_UNKNOWN, SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT};
     const Direction facing = Direction(g.facing(g.currentPlayer()) & 7);
-    std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
+    // The field visited least often in this turn first (a dead end is not taken twice),
+    // straight on before the others, back last.
+    if (driveTurn_ != g.turnSerial()) driveTurn_ = g.turnSerial(), driveVisits_.clear();
+    const int at = g.playerField(g.currentPlayer());
+    const std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
+    Direction best = Direction::None;
+    int bestScore = 1 << 30;
     for (const Direction d : order) {
-        if (d == Direction::None || int(d) > 4 || d == opposite(facing) || g.stepRefusedQuietly(d)) continue;
-        scriptedDriveKey_ = kKeys[int(d)];
-        post(scriptedDriveKey_, true);
-        return;
+        if (d == Direction::None || int(d) > 4 || g.stepRefusedQuietly(d)) continue;
+        const int next = at >= 0 && at < int(play_.board().fields.size())
+                             ? play_.board().fields[size_t(at)].next[size_t(int(d) - 1)] : -1;
+        const int score = 2 * driveVisits_[next] + (d == opposite(facing) ? 1 : 0);
+        if (score < bestScore) best = d, bestScore = score;
     }
-    const Direction back = opposite(facing); // a dead end: back as the last choice
-    if (back != Direction::None && int(back) <= 4 && !g.stepRefusedQuietly(back)) {
-        scriptedDriveKey_ = kKeys[int(back)];
-        post(scriptedDriveKey_, true);
-    }
+    if (best == Direction::None) return;
+    ++driveVisits_[at];
+    scriptedDriveKey_ = kKeys[int(best)];
+    post(scriptedDriveKey_, true);
 }
 
 StopSequences GameWindow::stopSequences() {

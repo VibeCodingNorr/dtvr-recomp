@@ -822,7 +822,13 @@ Remaining difference found by the per-second comparison (to do, next round): a c
 own windows (its town plan seg1:49D4, shop seg3:4266, forced sale seg1:50D1, card press
 seg3:4161) are replayed by every window on its own clock, so a client's town dialog of a
 computer opens and closes at other moments than the host's; the host's replay steps must
-reach the clients as the computer's window input, like a human owner's.
+reach the clients as the computer's window input, like a human owner's. Second: a client's
+presentation runs a little behind the host's (its drawn vehicle, the panel's distance), so a
+replayed key can meet another presentation state than at the owner's machine (seen: the
+owner's Return before a view point, replayed when the client's vehicle stood on it, opened
+the sight there only). A replayed input has to wait until the window's presentation has
+reached the owner's point (the drawn vehicle's step, the windows open), which the owner
+would send with it.
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).
