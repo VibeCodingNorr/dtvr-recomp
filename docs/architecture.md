@@ -685,9 +685,14 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
 - The host showed a network player's hand cards face up while the clients drew card backs;
   by the user's decision of 2026-12-02 every window now shows every hand as rally.exe's
   hotseat screen does (the redaction of hands is removed, `setHiddenHands` with it).
-- The vehicle that became invisible in the play test was not reproduced with the dummy
-  video driver: in every run the client's and the host's views showed the network
-  player's vehicle (car, then plane on the sea route) on the same field.
+- *The invisible vehicle* (found by the tester): `GameScreen::loadDriverSprites` loaded the
+  vehicle sets (<letter>.sbs) only for the slots in play when the screen was built and at
+  `startGame`; a client starts its window before the host's first snapshot, so a slot that
+  comes into play only by the snapshot (the client's own on driver 3 when its local
+  title game had two players) never got its set, and the map skipped it silently. Now
+  `GameScreen::ensureDriverSprites` loads a missing set from the draw path once (and
+  reports a set that cannot be loaded); smoke: host with computers on drivers 1 and 2, the
+  joiner on driver 3, his set is loaded after the snapshot.
 
 `tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror.
 

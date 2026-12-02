@@ -19,6 +19,7 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
     static const char* kFacing[5] = {"", "UP", "R", "DOWN", "L"};
     // The frames follow AnimationTempo; ComputerTempo only speeds the drive (advanceVehicles).
     const Uint32 tick = animClock_.now() / kVehicleTickMs;
+    ensureDriverSprites(); // recomp: slots that came into play by a network snapshot
     SDL_RenderSetClipRect(renderer_, &target);
     // seg2:4F91: Dr. Drago below the vehicles, the blimp (form 2) above them.
     const bool dragoAbove = dragoVehicle_.form() == 2;

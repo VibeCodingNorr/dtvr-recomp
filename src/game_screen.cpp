@@ -120,11 +120,19 @@ void GameScreen::loadDriverSprites() {
     panelDistance_.reset();
     balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
+    ensureDriverSprites();
+}
+
+// The vehicle sets of every slot in play (<letter>.sbs), loaded once. Also from the draw path:
+// a network client's game gets its slots from the host's snapshot after the start (recomp).
+void GameScreen::ensureDriverSprites() {
     for (int p = 0; p < kPlayerSlots; ++p) {
-        if (!game_.players()[size_t(p)].status) continue;
+        if (!game_.players()[size_t(p)].status || driverSetTried_[size_t(p)]) continue;
         const std::string letter(1, kPortraitLetters[p]);
+        driverSetTried_[size_t(p)] = true;
         if (find(sprites_, letter + "R1")) continue; // already loaded
         loadSprites(fs::path("sbs") / (std::string(1, char(std::tolower(kPortraitLetters[p]))) + ".sbs"));
+        if (!find(sprites_, letter + "R1")) std::cerr << "Fahrzeug von Platz " << p + 1 << " fehlt (" << letter << ".sbs)\n";
     }
 }
 

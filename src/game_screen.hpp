@@ -78,6 +78,7 @@ public:
     bool title() const { return title_; }
     // The vehicle sets of the drivers in play (after loading a game).
     void loadDriverSprites();
+    void ensureDriverSprites(); // the vehicle sets of the slots in play, loaded once each
     // A new or loaded game starts from a freshly read map/europe.map (user decision
     // 2026-11-26, both editions): the US retail rally.exe reloads it there (R seg5:182F
     // from seg5:186A(.., 1) and the loader R seg8:AF67), the German one reads it once per
@@ -300,6 +301,7 @@ private:
     PlayerInfo panelShown_;
     PanelDistance panelDistance_; // the field of slot 3 (+0x3E, repainted as rally.exe does)
     bool estatesSeen_ = false;    // the town dialog was open in the last panel paint
+    std::array<bool, kPlayerSlots> driverSetTried_{}; // ensureDriverSprites: loaded or reported
     bool panelPainted_ = false; // panelShown_ belongs to this game (reset by loadDriverSprites)
     void drawBackground(SDL_Texture* background); // butt/<n>/bk.bmp, stretched between its edges when wide
 
