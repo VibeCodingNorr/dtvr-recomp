@@ -351,7 +351,8 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         InputMessage m;
         uint8_t slot = 0, kind = 0, anchor = 0;
         ok = r.u8(slot) && slot < kPlayerSlots && r.u8(kind) && kind < kInputKinds && r.i32(m.key, -kInt, kInt)
-             && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button) && m.button <= 5 && r.u8(m.clicks)
+             && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button)
+             && m.button <= (kind == uint8_t(InputKind::Motion) ? kMotionButtons : 5) && r.u8(m.clicks)
              && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536) && r.u8(anchor) && anchor < kInputAnchors
              && r.u16(m.base) && m.base >= 320 && m.base <= 8192 && r.u64(m.revision)
              && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt);

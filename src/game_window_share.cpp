@@ -121,7 +121,7 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
         break;
     case SDL_MOUSEMOTION:
         m.kind = InputKind::Motion;
-        m.button = uint8_t(event.motion.state);
+        m.button = uint8_t(event.motion.state & kMotionButtons); // the five buttons' mask
         anchor(m, event.motion.x, event.motion.y);
         break;
     default:

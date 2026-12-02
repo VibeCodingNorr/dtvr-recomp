@@ -205,6 +205,8 @@ struct SlotShowMessage { SlotShow slot; };
 // the sender's original canvas width `base`), so each machine may have its own canvas.
 enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion };
 constexpr uint8_t kInputKinds = 6;
+// Motion: `button` is the held buttons' mask (SDL_BUTTON_LMASK .. X2MASK: bits 0-4).
+constexpr uint8_t kMotionButtons = 31;
 struct InputMessage {
     int slot = 0;              // the owner's slot
     InputKind kind = InputKind::KeyDown;

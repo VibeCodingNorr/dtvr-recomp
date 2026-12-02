@@ -290,6 +290,24 @@ int main() {
             bad = ProtocolCodec::encode(tiny);
             CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
         }
+        { // the owner's mouse position with every button held (the mask, tester round 3)
+            InputMessage motion = click;
+            motion.kind = InputKind::Motion;
+            motion.button = kMotionButtons;
+            CHECK(roundTrip(motion, towns, out) && std::get<InputMessage>(out) == motion);
+            motion.button = kMotionButtons + 1;
+            auto bad = ProtocolCodec::encode(motion);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            InputMessage press = click;
+            press.button = 6; // no such button
+            bad = ProtocolCodec::encode(press);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        // The owner's drive-on at a view point (protocol 11).
+        CHECK(roundTrip(ViewPassMessage{12, 100, 200}, towns, out) && std::get<ViewPassMessage>(out).turn == 12
+              && std::get<ViewPassMessage>(out).x == 100 && std::get<ViewPassMessage>(out).y == 200);
+        auto badPass = ProtocolCodec::encode(ViewPassMessage{12, -1, 200});
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badPass.begin() + 4, badPass.end()), board, towns, out, error));
         // The host's frames (protocol 12).
         CHECK(roundTrip(TickMessage{123456, 7890, 4321, true}, towns, out)
               && std::get<TickMessage>(out) == (TickMessage{123456, 7890, 4321, true}));
