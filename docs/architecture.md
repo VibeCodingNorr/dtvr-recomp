@@ -833,10 +833,28 @@ seg1:50D1, the card press seg3:4161 with the target choice, the closing of its O
 made by the host's window on its clock; it counts them (`ShowState::computerOps`) and a
 client makes each of its own only once the host has made it (`computerOpAllowed`).
 
-Click coordinates are canvas pixels. rally.exe's windows have their own geometry per
-resolution (the map window's size and the map cells under a click differ), so mapping a
-click between resolutions is not a clean translation; all machines need the same
-resolution (to be enforced by the lobby, open).
+A client closes a computer's ONFIELD as soon as the host's window has (its count is ahead);
+its other replays (town, shop, sale, card press) are only held back to the host's count, not
+yet pulled forward to it: a client whose replay lags still makes those steps later (open).
+
+User decisions of 2026-12-02 on the remaining points:
+- MAIN1 in a network game: "Spiel speichern" only at the host (the host's game is the one
+  saved; a client saves nothing, B4b) and "Neues Spiel" only at the host (it ends the network
+  game for all): both grayed in a client's MAIN1 (`GameWindow::openMenu`). The options
+  (sound, display, the recomp menu) stay each machine's own (they change no rule). "Rallye
+  beenden" leaves the network game for that machine: a client quits (the host's pause
+  question follows); the host's ends it for all after the quit question.
+- The mouse: the input owner's mouse movement is shared (`InputKind::Motion`), so what
+  reacts to its position (the menus' focus, the steering cross MCTRL) behaves the same; the
+  cursor itself stays local.
+- Screen sizes do not matter: Tschüss and Flugzeug avoid the map window of one canvas,
+  1024, in every network game (`Game::setMapCanvas`, seg2:46C8; the largest original window
+  and the rebuild's default), set before the game's rules are fixed; each machine still
+  displays its own size, widescreen and scaling. Not yet done: clicks are sent as canvas
+  pixels, so a click lands right only with the same layout. rally.exe's windows have their
+  own geometry per resolution (the map window's size and the cells under a click differ):
+  a click has to be sent relative to the window it hit and mapped through the receiving
+  machine's layout (open).
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).

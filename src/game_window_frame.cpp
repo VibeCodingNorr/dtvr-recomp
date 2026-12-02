@@ -376,7 +376,9 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()) && computerOpAllowed()) {
+        && computerOpAllowed()
+        && (replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming())
+            || netClient_)) { // a client: when the host's window has closed it (its count)
         menu_.close();
         computerOpDone(); // recomp: a client closes it when the host's window has
     }
