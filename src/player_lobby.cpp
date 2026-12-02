@@ -75,7 +75,7 @@ std::array<std::string, kPlayerSlots> gameNames(const LobbyHost& host, const std
     return names;
 }
 
-PlayerHostView view(const LobbyHost& host, bool english, const std::string& latestNote) {
+PlayerHostView view(const LobbyHost& host, bool english) {
     PlayerHostView v;
     v.active = true;
     for (int s = 0; s < kPlayerSlots; ++s) {
@@ -93,25 +93,53 @@ PlayerHostView view(const LobbyHost& host, bool english, const std::string& late
     const std::string port = std::to_string(host.port());
     v.status = english ? "Hosting on port " + port + " (recomp). Stop closes the game."
                        : "Spiel eröffnet an Port " + port + " (Ergänzung). Stop schließt es.";
-    if (const LobbyHost::Peer* p = waiting(host)) {
-        v.waitingPeer = p->peer;
-        v.waiting = who(*p) + (english ? " wants to join:" : " möchte beitreten:");
-    }
-    v.accept = english ? "Accept" : "Annehmen";
-    v.refuse = english ? "Refuse" : "Ablehnen";
     const auto free = unseated(host);
     if (!free.empty()) {
         std::string list;
         for (const LobbyHost::Peer* p : free) list += (list.empty() ? "" : ", ") + who(*p);
         v.info = (english ? "Without a driver: " : "Ohne Fahrer: ") + list
                  + (english ? ". A driver's button gives him one." : ". Eine Fahrer-Taste gibt ihm einen.");
-    } else if (!latestNote.empty()) {
-        v.info = latestNote;
     } else {
         v.info = english ? "Waiting for players. Drivers: also network players."
                          : "Warte auf Mitspieler. Fahrer-Tasten: auch Netzspieler.";
     }
     return v;
+}
+
+std::optional<LobbyDialog> LobbyDialogs::nextQuestion(const LobbyHost& host, bool english) {
+    if (asked_ != 0) return std::nullopt;
+    const LobbyHost::Peer* p = waiting(host);
+    if (!p) return std::nullopt;
+    asked_ = p->peer;
+    return LobbyDialog{true, p->peer,
+                       who(*p) + (english ? " wants to join. Accept?" : " möchte beitreten. Annehmen?")};
+}
+
+bool LobbyDialogs::askedGone(const LobbyHost& host) const {
+    if (asked_ == 0) return false;
+    for (const LobbyHost::Peer& p : host.peers())
+        if (p.peer == asked_) return p.state != LobbyHost::Peer::State::AwaitingApproval;
+    return true;
+}
+
+std::vector<LobbyDialog> LobbyDialogs::hostEvents(const std::vector<LobbyEvent>& events) {
+    std::vector<LobbyDialog> out;
+    for (const LobbyEvent& e : events) out.push_back(LobbyDialog{false, e.peer, e.text});
+    return out;
+}
+
+std::optional<LobbyDialog> LobbyDialogs::clientEnd(const LobbyClient* client, int serial, bool english) {
+    if (!client || serial == reported_) return std::nullopt;
+    const LobbyClient::State s = client->state();
+    if (s != LobbyClient::State::Refused && s != LobbyClient::State::Lost) return std::nullopt;
+    reported_ = serial;
+    if (s == LobbyClient::State::Refused) { // user decision 2026-12-02: Dr. Drago tells it
+        LobbyDialog refused = notice((english ? "Join refused: " : "Beitritt abgelehnt: ") + client->reason());
+        refused.drago = true;
+        return refused;
+    }
+    return notice((english ? "The connection to the host has ended: " : "Die Verbindung zum Gastgeber ist beendet: ")
+                  + client->reason());
 }
 
 PlayerClientView clientView(const LobbyClient* client, bool english) {
@@ -124,10 +152,7 @@ PlayerClientView clientView(const LobbyClient* client, bool english) {
     if (!client || state == S::Refused || state == S::Lost) {
         v.status = english ? "Join (recomp): the host's address, optionally :port; the star connects."
                            : "Beitreten (Ergänzung): Adresse, wahlweise :Port; der Stern verbindet.";
-        if (client)
-            v.info = state == S::Refused ? (english ? "Refused: " : "Abgelehnt: ") + client->reason()
-                                         : (english ? "Connection lost: " : "Verbindung verloren: ") + client->reason();
-        return v;
+        return v; // a refusal or a lost connection is a message (LobbyDialogs::clientEnd)
     }
     v.connected = true;
     v.canConnect = false;

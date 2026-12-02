@@ -393,9 +393,12 @@ void GameWindow::handleQuestion(const SDL_Event& event) {
     const int answer = screen_.messages().handle(event);
     if (!answer) return;
     const int text = screen_.messages().frontText();
+    const int variant = screen_.messages().front()->variant;
     screen_.messages().dismiss();
     sound_.play(0, 2); // seg6:5627: Plopp02 when the window closes
-    if (text == 700) { // seg4:0F20
+    if (text == kRecompNoticeText) { // recomp: a question of PLAYER as the lobby
+        answerLobbyQuestion(variant, answer == 6);
+    } else if (text == 700) { // seg4:0F20
         quitAsked_ = false;
         if (answer == 6) running_ = false;
         else if (quitReopensMain_) openMenu("MAIN1");

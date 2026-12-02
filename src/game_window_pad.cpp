@@ -21,7 +21,8 @@ PadContext GameWindow::padContext() {
     PadContext c;
     c.keyboard = !recomp && keyboard_.isOpen();
     // OPTION (returnActivates = false) and PLAYER (Return = Start): A toggles like Space.
-    c.aIsSpace = !recomp && !c.keyboard && (screen_.options().isOpen() || screen_.setup().isOpen());
+    // A message over PLAYER (the quit question, the lobby's questions, recomp) takes A as Return.
+    c.aIsSpace = !recomp && !c.keyboard && !message && (screen_.options().isOpen() || screen_.setup().isOpen());
     // A PLAYER name field (SBINPUT) has the focus: A opens the on-screen keyboard.
     c.nameField = c.aIsSpace && !screen_.options().isOpen() && screen_.setup().editingField() >= 0;
     // Backspace opens RIGHTBTN in the map's keys (seg4:01D1, handleKey) when no window

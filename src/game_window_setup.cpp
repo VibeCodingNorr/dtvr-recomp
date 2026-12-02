@@ -11,6 +11,12 @@
 
 namespace dtvr {
 
+namespace {
+
+constexpr int kCloseQuestion = -1; // Notice::variant of "close the game?"; a joiner's question: his peer
+
+} // namespace
+
 void GameWindow::openPlayerSetup() { // seg4:0DA9(0) -> PLAYER (seg1:02BD)
     std::array<uint8_t, kPlayerSlots> status{};
     std::array<std::string, kPlayerSlots> names;
@@ -68,17 +74,20 @@ void GameWindow::handleSetupEvent(const SDL_Event& event) {
         case SetupView::Result::HostDriver:
             if (host) player_lobby::cycle(*host, setup.resultSlot());
             break;
-        case SetupView::Result::Accept:
-        case SetupView::Result::Refuse:
-            if (host) host->approve(setup.resultPeer(), r == SetupView::Result::Accept, SDL_GetTicks());
-            break;
         case SetupView::Result::Start: // over a running game only after a Yes (as the lobby window)
             if (gameRunning_ && !screen_.title()) lobby_.screen().openConfirm(LobbyScreen::Confirm::StartOverGame);
             else startNetworkGame();
             break;
-        case SetupView::Result::Cancel: // with connections only after a Yes
-            if (host && !host->peers().empty()) lobby_.screen().openConfirm(LobbyScreen::Confirm::CloseLobby);
-            else closeSetupHost();
+        case SetupView::Result::Cancel: // with connections only after a Yes in the message window
+            if (host && !host->peers().empty()) {
+                const bool english = lobbyEnglish();
+                player_lobby::LobbyDialog close{true, kCloseQuestion,
+                                  english ? "Close the network game? Every connection ends."
+                                          : "Netzwerkspiel schließen? Alle Verbindungen enden."};
+                pushLobbyDialog(close);
+            } else {
+                closeSetupHost();
+            }
             break;
         case SetupView::Result::None: break;
         }
@@ -141,11 +150,55 @@ void GameWindow::updateSetupHost() {
         return;
     }
     player_lobby::syncNames(*host, setup.names());
-    const auto& notes = lobby_.screen().notes();
-    setup.setHostView(player_lobby::view(*host, lobbyEnglish(), notes.empty() ? std::string() : notes.back()));
+    setup.setHostView(player_lobby::view(*host, lobbyEnglish()));
+    // The lobby's messages and its questions, one joiner after another in join order.
+    for (const player_lobby::LobbyDialog& d : player_lobby::LobbyDialogs::hostEvents(host->takeEvents())) pushLobbyDialog(d);
+    if (lobbyDialogs_.askedGone(*host)) { // he left while asked: his question closes
+        const int peer = lobbyDialogs_.asked();
+        screen_.messages().withdraw([peer](const Notice& n) {
+            return n.text == kRecompNoticeText && n.buttons == 4 && n.variant == peer;
+        });
+        lobbyDialogs_.answered();
+    }
+    if (const auto q = lobbyDialogs_.nextQuestion(*host, lobbyEnglish())) pushLobbyDialog(*q);
+}
+
+// Recomp: a lobby dialog in the game's message window INFO (seg6:51EA): a question with Ja /
+// Nein (buttons 4, MB_YESNO, as the quit question seg4:0EDF) or a message without buttons;
+// keys, clicks, the pad and the Plopp02 of its closing as there (seg6:579F, 54BB, 5627).
+void GameWindow::pushLobbyDialog(const player_lobby::LobbyDialog& dialog) {
+    NoticeArg text;
+    text.text = dialog.text;
+    Notice n{kRecompNoticeText, {text}};
+    if (dialog.drago) n.picture = Notice::Picture::Drago; // bmp/<n>/qp.bmp (seg2:BAB5)
+    if (dialog.question) {
+        n.buttons = 4;
+        n.variant = dialog.peer;
+    }
+    screen_.messages().push(n);
+}
+
+void GameWindow::answerLobbyQuestion(int variant, bool yes) {
+    if (variant == kCloseQuestion) {
+        if (yes && setupHost_) closeSetupHost();
+        return;
+    }
+    LobbyHost* host = lobby_.host();
+    if (variant > 0 && variant == lobbyDialogs_.asked()) {
+        if (host) host->approve(variant, yes, SDL_GetTicks()); // Ja: annehmen, Nein: ablehnen
+        lobbyDialogs_.answered();
+    }
+    updateSetupHost();
+}
+
+void GameWindow::dropLobbyQuestions() {
+    screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText && n.buttons == 4; });
+    lobbyDialogs_.answered();
 }
 
 void GameWindow::closeSetupHost() {
+    dropLobbyQuestions();
+    setupHost_ = false;
     lobby_.close();
     screen_.setup().close();
     openTitle(); // as PLAYER's cancel
@@ -155,7 +208,6 @@ void GameWindow::closeSetupHost() {
 void GameWindow::openSetupClient() {
     openPlayerSetup();
     lobby_.close();
-    clientNote_.clear();
     const std::string& name = lobby_.screen().name();
     screen_.setup().openClient(lobby_.lastAddress(), name.empty() ? driverNames()[0] : name);
     setupClient_ = true;
@@ -175,25 +227,26 @@ void GameWindow::handleSetupClient(SetupView::Result r) {
     std::string address;
     uint16_t port = kDefaultPort;
     if (!LobbyScreen::parseAddress(setup.address(), address, port)) {
-        clientNote_ = lobbyEnglish() ? "This is no address." : "Das ist keine Adresse.";
-        sound_.play(2, 7); // Zaehler2 as a refused press
-        updateSetupClient();
+        pushLobbyDialog(player_lobby::LobbyDialogs::notice(lobbyEnglish() ? "This is no address."
+                                                                          : "Das ist keine Adresse."));
         return;
     }
     lobby_.screen().setName(setup.ownName()); // the Hello's name (lobbyHello)
     lobby_.setLastAddress(setup.address());
     std::string error;
-    if (lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false)) clientNote_.clear();
-    else clientNote_ = error;
+    ++clientSerial_; // a new connection: its end is told once
+    if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false))
+        pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
+                                                           + error));
     updateSetupClient();
 }
 
 void GameWindow::updateSetupClient() {
     if (!setupClient_) return;
     if (!screen_.setup().isOpen()) { setupClient_ = false; return; }
-    PlayerClientView view = player_lobby::clientView(lobby_.client(), lobbyEnglish());
-    if (!view.connected && !clientNote_.empty() && !lobby_.client()) view.info = clientNote_;
-    screen_.setup().setClientView(view);
+    screen_.setup().setClientView(player_lobby::clientView(lobby_.client(), lobbyEnglish()));
+    // Refused, closed by the host or lost: a message with the reason, once per connection.
+    if (const auto end = lobbyDialogs_.clientEnd(lobby_.client(), clientSerial_, lobbyEnglish())) pushLobbyDialog(*end);
 }
 
 } // namespace dtvr

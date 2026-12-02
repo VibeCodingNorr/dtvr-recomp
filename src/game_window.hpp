@@ -140,6 +140,9 @@ private:
     void openSetupClient(); // recomp: PLAYER as the joiner's window
     void updateSetupClient();
     void handleSetupClient(SetupView::Result r);
+    void pushLobbyDialog(const player_lobby::LobbyDialog& dialog); // in the message window INFO (seg6:51EA)
+    void answerLobbyQuestion(int variant, bool yes);
+    void dropLobbyQuestions();
     bool lobbyEnglish() const;
     std::array<std::string, kPlayerSlots> driverNames() const;
     HelloMessage lobbyHello() const;
@@ -286,7 +289,8 @@ private:
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
     bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
     bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
-    std::string clientNote_;       // its last connect error (no address, no connection)
+    int clientSerial_ = 0;         // its connections, for LobbyDialogs::clientEnd
+    player_lobby::LobbyDialogs lobbyDialogs_; // the lobby's questions and messages (recomp)
 };
 
 } // namespace dtvr

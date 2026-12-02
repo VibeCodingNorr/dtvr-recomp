@@ -74,6 +74,7 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
 void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
+    if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)

@@ -15,7 +15,7 @@ bool inside(const ScreenRect& r, int x, int y) { return x >= r.x && x < r.x + r.
 SDL_Rect rect(const ScreenRect& r) { return SDL_Rect{r.x, r.y, r.w, r.h}; }
 constexpr int kStar = 100, kStop = 101, kName = 200; // kName + slot: the SBINPUT fields
 // The recomp strip's entries (no ids of rally.exe; SBBUTTON siblings below the original ones).
-constexpr int kStripFirst = 300, kAccept = 303, kRefuse = 304;
+constexpr int kStripFirst = 300;
 constexpr SDL_Color kInk{67, 27, 0, 255}; // the dialogs' text colour 0x45, as the extra switch
 
 } // namespace
@@ -84,10 +84,9 @@ void SetupView::setClientView(const PlayerClientView& view) {
     rebuildStrip();
 }
 
-// Outside host mode the strip has no entry in the walk (the extra switch is a click or F9 as
-// before), so PLAYER's walk is rally.exe's; in host mode the joiner's answers join it.
+// The strip has no entry in the walk (the extra switch is a click or F9 as before), so
+// PLAYER's walk is rally.exe's, except the client mode's two fields below the drivers.
 std::vector<int> SetupView::stripEntries() const {
-    if (host_.active && host_.waitingPeer > 0) return {kAccept, kRefuse};
     if (client_.active && !client_.connected) return {kName + kAddressField, kName + kOwnNameField};
     return {};
 }
@@ -204,13 +203,7 @@ SDL_Rect SetupView::entryRect(int id) const {
         const int label = row.w * 3 / 10;
         return SDL_Rect{row.x + label, row.y, row.w - label, row.h};
     }
-    const SDL_Rect row = stripRow(2);
-    const int gap = 8, fifth = row.w / 5;
-    switch (id) {
-    case kAccept: return SDL_Rect{row.x + row.w - 2 * fifth - gap, row.y + 2, fifth, row.h - 4};
-    case kRefuse: return SDL_Rect{row.x + row.w - fifth, row.y + 2, fifth, row.h - 4};
-    default: return row;
-    }
+    return stripRow(2);
 }
 
 SetupView::Result SetupView::press(int id) {
@@ -226,10 +219,6 @@ SetupView::Result SetupView::press(int id) {
         s = uint8_t(s >= 2 ? 0 : s + 1);
         buttons_.setEnabled(kStar, anyPlayer());
         return Result::None;
-    }
-    if (id == kAccept || id == kRefuse) { // the recomp strip in host mode
-        resultPeer_ = host_.waitingPeer;
-        return id == kAccept ? Result::Accept : Result::Refuse;
     }
     return Result::None;
 }
@@ -332,24 +321,6 @@ void SetupView::drawNetworkMarker(const SDL_Rect& driver) {
     }
 }
 
-// Recomp: a text entry of the strip (a thin box in the dialogs' ink, the label centred).
-void SetupView::drawEntry(int id, const std::string& label) {
-    const SDL_Rect r = entryRect(id);
-    SDL_SetRenderDrawColor(renderer_, kInk.r, kInk.g, kInk.b, 255);
-    SDL_RenderDrawRect(renderer_, &r);
-    const TextStyle style{std::max(11, r.h * 2 / 3), true, false, true, false, 0, kInk};
-    SDL_RenderSetClipRect(renderer_, &r);
-    text_.draw(renderer_, label, ScreenRect{r.x, r.y + (r.h - style.pixelHeight) / 2 - 1, r.w, r.h}, style);
-    SDL_RenderSetClipRect(renderer_, nullptr);
-    if (buttons_.focus() == id) { // SBBUTTON's red focus, thinner on the small entries
-        SDL_SetRenderDrawColor(renderer_, 255, 0, 0, 255);
-        for (int k = 0; k < 2; ++k) {
-            const SDL_Rect f{r.x + k, r.y + k, r.w - 2 * k, r.h - 2 * k};
-            SDL_RenderDrawRect(renderer_, &f);
-        }
-    }
-}
-
 void SetupView::draw() {
     if (!open_) return;
     if (SDL_Texture* back = bitmap("menu.bmp")) SDL_RenderCopy(renderer_, back, nullptr, nullptr);
@@ -398,24 +369,15 @@ void SetupView::draw() {
     text_.draw(renderer_, "Computer spielen alle Karten (Ergänzung, F9)",
                ScreenRect{box.x + side + 8, extra.y, extra.w - side - 8, extra.h}, label);
     if (!host_.active) return;
-    // Recomp: PLAYER as the host's lobby (src/player_lobby.hpp): its line and the joiner.
+    // Recomp: PLAYER as the host's lobby (src/player_lobby.hpp): its line and the joiners
+    // without a driver (a waiting joiner is asked in the message window).
     TextStyle small = label;
     small.pixelHeight = std::max(11, extra.h * 3 / 5);
     const SDL_Rect line = stripRow(1), last = stripRow(2);
     SDL_RenderSetClipRect(renderer_, &line);
     text_.draw(renderer_, host_.status, ScreenRect{line.x, line.y + 2, line.w, line.h}, small);
     SDL_RenderSetClipRect(renderer_, &last);
-    if (host_.waitingPeer > 0) {
-        const SDL_Rect accept = entryRect(kAccept);
-        const SDL_Rect left{last.x, last.y, accept.x - 8 - last.x, last.h};
-        SDL_RenderSetClipRect(renderer_, &left);
-        text_.draw(renderer_, host_.waiting, ScreenRect{left.x, left.y + 2, left.w, left.h}, small);
-        SDL_RenderSetClipRect(renderer_, nullptr);
-        drawEntry(kAccept, host_.accept);
-        drawEntry(kRefuse, host_.refuse);
-    } else {
-        text_.draw(renderer_, host_.info, ScreenRect{last.x, last.y + 2, last.w, last.h}, small);
-    }
+    text_.draw(renderer_, host_.info, ScreenRect{last.x, last.y + 2, last.w, last.h}, small);
     SDL_RenderSetClipRect(renderer_, nullptr);
 }
 

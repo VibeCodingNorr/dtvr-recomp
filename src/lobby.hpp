@@ -17,6 +17,15 @@
 
 namespace dtvr {
 
+// A lobby event for a window that asks or tells the host's user (PLAYER as the lobby, recomp):
+// a joiner who left (or whose slot was freed) and a join refused by the rules (another
+// edition, a full game). The texts are the notes' (German or English).
+struct LobbyEvent {
+    enum class Kind { Left, Refused } kind = Kind::Left;
+    int peer = 0;
+    std::string text;
+};
+
 class LobbyHost {
 public:
     struct Peer {
@@ -42,6 +51,8 @@ public:
     const std::vector<Peer>& peers() const { return peers_; }
     // Messages for the user since the last call (German or English by `english`).
     std::vector<std::string> takeNotes();
+    // The events since the last call (a separate queue from the notes).
+    std::vector<LobbyEvent> takeEvents();
     void setEnglish(bool english) { english_ = english; }
 
     // The host's user confirms (or refuses) a joiner whose Hello matched.
@@ -70,6 +81,7 @@ private:
     void broadcast();
     void send(int peer, const Message& m);
     void note(const std::string& german, const std::string& english) { notes_.push_back(english_ ? english : german); }
+    void event(LobbyEvent::Kind kind, int peer) { events_.push_back({kind, peer, notes_.back()}); } // after note()
 
     std::unique_ptr<NetTransport> net_;
     HelloMessage mine_;
@@ -80,6 +92,7 @@ private:
     std::vector<Peer> peers_;
     std::vector<std::pair<int, uint32_t>> closing_; // refused peers: disconnect after the answer
     std::vector<std::string> notes_;
+    std::vector<LobbyEvent> events_;
     bool english_ = false, started_ = false;
     uint32_t helloMs_ = kHelloMs;
 };

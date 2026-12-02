@@ -2,7 +2,8 @@
 // Tests of PLAYER as the host's lobby (src/player_lobby.hpp) and the new-game choice
 // (src/new_game_choice.hpp), both recomp additions: seating from PLAYER's statuses, the
 // driver cycle off -> human -> computer -> network player -> off with the joiner choice,
-// the waiting joiner, names, the strip's view, the joiner's view (client mode) and the
+// the questions one after another in join order (a leaver's withdrawn), the host's and the
+// joiner's messages, names, the strip's view, the joiner's view (client mode) and the
 // address filter; the choice's items, ids and ways back.
 #include "new_game_choice.hpp"
 #include "lobby_screen.hpp"
@@ -83,8 +84,8 @@ int main() {
     CHECK(player_lobby::cycle(*host, 0) == LobbySlotKind::Open);
     CHECK(player_lobby::cycle(*host, 9) == LobbySlotKind::Open); // out of range: nothing
 
-    PlayerHostView v = player_lobby::view(*host, false, "");
-    CHECK(v.active && v.waitingPeer == 0 && v.pictures[2] == 2 && v.pictures[1] == 1 && !v.network[1]);
+    PlayerHostView v = player_lobby::view(*host, false);
+    CHECK(v.active && v.pictures[2] == 2 && v.pictures[1] == 1 && !v.network[1]);
     CHECK(v.status.find(std::to_string(host->port())) != std::string::npos);
     CHECK(v.info.find("Warte auf Mitspieler") != std::string::npos);
 
@@ -103,20 +104,27 @@ int main() {
     const LobbyHost::Peer* first = player_lobby::waiting(*host);
     CHECK(first && first->name == "Bert");
     const int bertPeer = first ? first->peer : 0;
-    v = player_lobby::view(*host, false, "");
-    CHECK(v.waitingPeer == bertPeer && v.waiting == "Bert möchte beitreten:" && v.accept == "Annehmen");
-    CHECK(player_lobby::view(*host, true, "").refuse == "Refuse");
-    CHECK(host->approve(bertPeer, true, now()));
+    // The questions (message window): one at a time, in join order.
+    player_lobby::LobbyDialogs dialogs;
+    auto q = dialogs.nextQuestion(*host, false);
+    CHECK(q && q->question && q->peer == bertPeer && q->text == "Bert möchte beitreten. Annehmen?");
+    CHECK(!dialogs.nextQuestion(*host, false) && dialogs.asked() == bertPeer && !dialogs.askedGone(*host));
+    CHECK(host->approve(bertPeer, true, now())); // Ja
+    CHECK(dialogs.askedGone(*host)); // answered: no longer waiting
+    dialogs.answered();
     const LobbyHost::Peer* second = player_lobby::waiting(*host);
     CHECK(second && second->name == "Carla");
     const int carlaPeer = second ? second->peer : 0;
+    q = dialogs.nextQuestion(*host, true);
+    CHECK(q && q->peer == carlaPeer && q->text == "Carla wants to join. Accept?");
     CHECK(host->approve(carlaPeer, true, now()));
-    CHECK(player_lobby::waiting(*host) == nullptr);
+    dialogs.answered();
+    CHECK(player_lobby::waiting(*host) == nullptr && !dialogs.nextQuestion(*host, false));
     CHECK(pump(*host, {b.get(), c.get()}, [&] {
         return b->state() == LobbyClient::State::Joined && c->state() == LobbyClient::State::Joined;
     }));
     CHECK(player_lobby::unseated(*host).size() == 2 && !host->canStart());
-    v = player_lobby::view(*host, false, "x");
+    v = player_lobby::view(*host, false);
     CHECK(v.info.find("Ohne Fahrer: Bert, Carla") == 0);
 
     // The fourth state takes the earliest unseated joiner, then cycles through the others.
@@ -141,9 +149,9 @@ int main() {
     player_lobby::cycle(*host, 5);
     CHECK(player_lobby::cycle(*host, 5) == LobbySlotKind::Open);
 
-    v = player_lobby::view(*host, false, "Neu");
+    v = player_lobby::view(*host, false);
     CHECK(v.network[3] && v.network[4] && v.pictures[3] == 1 && v.remote[3] == "Bert" && v.remote[4] == "Carla");
-    CHECK(v.canStart && v.info == "Neu");
+    CHECK(v.canStart && v.info.find("Warte auf Mitspieler") == 0);
 
     // Names: PLAYER's fields go to the lobby except the network players'; the game gets both.
     std::array<std::string, kPlayerSlots> fields = names;
@@ -164,9 +172,42 @@ int main() {
     CHECK(player_lobby::clientView(c.get(), true).names[4] == "Carla (you)");
 
     // Carla leaves: her driver goes off and the start waits for nothing of hers.
+    host->takeEvents();
     c.reset();
     CHECK(pump(*host, {b.get()}, [&] { return host->slots()[4].kind == LobbySlotKind::Open; }));
     CHECK(host->canStart());
+    const auto left = player_lobby::LobbyDialogs::hostEvents(host->takeEvents()); // a message for the host
+    CHECK(left.size() == 1 && !left[0].question && !left[0].drago && left[0].peer == carlaPeer
+          && left[0].text.find("Carla hat die Verbindung getrennt") == 0);
+
+    // A joiner who leaves while he is asked: his question is withdrawn, the next one follows.
+    HelloMessage dora = mine, emil = mine;
+    dora.name = "Dora";
+    emil.name = "Emil";
+    auto d = LobbyClient::join("127.0.0.1", host->port(), dora, board, towns, error);
+    CHECK(pump(*host, {d.get()}, [&] { return player_lobby::waiting(*host) != nullptr; }));
+    auto e = LobbyClient::join("127.0.0.1", host->port(), emil, board, towns, error);
+    CHECK(pump(*host, {d.get(), e.get()}, [&] {
+        int n = 0;
+        for (const auto& p : host->peers()) n += p.state == LobbyHost::Peer::State::AwaitingApproval;
+        return n == 2;
+    }));
+    q = dialogs.nextQuestion(*host, false);
+    CHECK(q && q->text == "Dora möchte beitreten. Annehmen?");
+    d.reset();
+    CHECK(pump(*host, {e.get()}, [&] { return dialogs.askedGone(*host); }));
+    CHECK(host->takeEvents().empty()); // not confirmed yet: no "left" message
+    dialogs.answered();
+    q = dialogs.nextQuestion(*host, false);
+    CHECK(q && q->text == "Emil möchte beitreten. Annehmen?");
+    CHECK(host->approve(q ? q->peer : 0, false, now())); // Nein
+    CHECK(pump(*host, {e.get()}, [&] { return e->state() == LobbyClient::State::Refused; }));
+    // The joiner's side: the refusal is told once per connection.
+    player_lobby::LobbyDialogs joiner;
+    const auto end = joiner.clientEnd(e.get(), 1, false);
+    CHECK(end && !end->question && end->drago && end->text.find("Beitritt abgelehnt: Der Gastgeber hat abgelehnt") == 0);
+    CHECK(!joiner.clientEnd(e.get(), 1, false) && !joiner.clientEnd(b.get(), 2, false)); // once; Bert is fine
+    CHECK(!joiner.clientEnd(nullptr, 3, false));
 
     // Before a connection and after a refusal: the address fields, the star connects.
     cv = player_lobby::clientView(nullptr, false);
@@ -176,7 +217,10 @@ int main() {
                                    board, towns, error);
     CHECK(pump(*host, {other.get()}, [&] { return other->state() == LobbyClient::State::Refused; }));
     cv = player_lobby::clientView(other.get(), false);
-    CHECK(!cv.connected && cv.canConnect && cv.info.find("Abgelehnt: ") == 0);
+    CHECK(!cv.connected && cv.canConnect && cv.info.empty()); // the reason is a message
+    const auto refused = host->takeEvents(); // the host's user is told of the refusal by the rules
+    CHECK(refused.size() == 1 && refused[0].kind == LobbyEvent::Kind::Refused
+          && refused[0].text.find("Ein Beitritt wurde abgelehnt: ") == 0);
     std::string address;
     CHECK(LobbyScreen::appendAddress(address, "127.0.0.1:41997") && address == "127.0.0.1:41997");
     CHECK(!LobbyScreen::appendAddress(address, "xyz ") && address == "127.0.0.1:41997");

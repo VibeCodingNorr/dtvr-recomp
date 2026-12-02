@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,11 +26,8 @@ struct PlayerHostView {
     std::array<bool, kPlayerSlots> network{};      // a network player (human picture + our marker)
     std::array<std::string, kPlayerSlots> remote;  // the network player's name (read-only field)
     bool canStart = false;
-    int waitingPeer = 0;                           // the first joiner waiting for an answer, 0 none
     std::string status;                            // the strip's line: port, Stop closes
-    std::string waiting;                           // "<name> möchte beitreten", empty without one
-    std::string info;                              // without a waiting joiner: unseated joiners or the latest note
-    std::string accept, refuse;                    // the answer entries' texts
+    std::string info;                              // the joiners without a driver, or how to wait
 };
 
 // What PLAYER shows while it is the joiner's window (client mode, recomp): first the host's
@@ -48,6 +46,39 @@ struct PlayerClientView {
 };
 
 namespace player_lobby {
+
+// The dialogs of PLAYER as a lobby (recomp): the game's message window INFO (seg6:51EA)
+// asks Yes / No (buttons 4, as the quit question seg4:0EDF) or tells (no buttons).
+struct LobbyDialog {
+    bool question = false;
+    int peer = 0;      // the joiner asked about
+    std::string text;
+    // Dr. Drago's portrait bmp/<n>/qp.bmp instead of the showmaster, as his own messages
+    // pass it to seg6:51EA ("%s\%d\qp.bmp", DS:3DEE pushed at seg2:BAB5): the refusal.
+    bool drago = false;
+};
+
+// Host: one question per waiting joiner, one after another in join order; the open one is
+// withdrawn when its joiner no longer waits (he left). Client: the end of a connection
+// (refused, lost, closed by the host) once per connection.
+class LobbyDialogs {
+public:
+    // The question for the first waiting joiner when none is open, else nothing.
+    std::optional<LobbyDialog> nextQuestion(const LobbyHost& host, bool english);
+    int asked() const { return asked_; }
+    // The asked joiner no longer waits for an answer (left, or answered elsewhere).
+    bool askedGone(const LobbyHost& host) const;
+    void answered() { asked_ = 0; } // also when withdrawn
+    // Messages for the host's user: a joiner left, a join was refused by the rules.
+    static std::vector<LobbyDialog> hostEvents(const std::vector<LobbyEvent>& events);
+    // The end of the client's connection number `serial`, once.
+    std::optional<LobbyDialog> clientEnd(const LobbyClient* client, int serial, bool english);
+    static LobbyDialog notice(const std::string& text) { return LobbyDialog{false, 0, text, false}; }
+
+private:
+    int asked_ = 0;
+    int reported_ = -1;
+};
 
 // The host's slots from PLAYER's status bytes (0 open, 1 the host's human, 2 computer).
 void seat(LobbyHost& host, const std::array<uint8_t, kPlayerSlots>& status);
@@ -71,8 +102,8 @@ void syncNames(LobbyHost& host, const std::array<std::string, kPlayerSlots>& fie
 // The names of the new game: the fields, a network player's slot his own name.
 std::array<std::string, kPlayerSlots> gameNames(const LobbyHost& host, const std::array<std::string, kPlayerSlots>& fields);
 
-// The view of the strip and the drivers; `latestNote` the lobby's newest message.
-PlayerHostView view(const LobbyHost& host, bool english, const std::string& latestNote);
+// The view of the strip and the drivers.
+PlayerHostView view(const LobbyHost& host, bool english);
 
 // The client mode's view; `client` null before the first connection.
 PlayerClientView clientView(const LobbyClient* client, bool english);
