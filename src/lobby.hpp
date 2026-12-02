@@ -6,6 +6,7 @@
 // starts the game; a client connects, says Hello and follows the host's lobby.
 #pragma once
 
+#include "lan_discovery.hpp"
 #include "net_transport.hpp"
 #include "protocol.hpp"
 
@@ -73,6 +74,12 @@ public:
     // PLAYER is the host's lobby, recomp); broadcast when it changed.
     void setDriverName(int slot, const std::string& name);
     NetTransport& transport() { return *net_; }
+    // Recomp: answer LAN discovery queries (src/lan_discovery.hpp) on `udpPort` while the
+    // lobby is open and the game has not started; false with `error` (the lobby works on).
+    bool startDiscovery(uint16_t udpPort, const std::string& programVersion, std::string& error,
+                        const std::string& address = "");
+    // What a discovery answer says now (name, versions, edition, data, free drivers, port).
+    LanAnswer discoveryAnswer() const;
 
 private:
     LobbyHost(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
@@ -95,6 +102,8 @@ private:
     std::vector<LobbyEvent> events_;
     bool english_ = false, started_ = false;
     uint32_t helloMs_ = kHelloMs;
+    std::unique_ptr<LanResponder> discovery_;
+    std::string programVersion_;
 };
 
 class LobbyClient {
@@ -106,6 +115,7 @@ public:
     void update();
     State state() const { return state_; }
     const std::string& reason() const { return reason_; } // Refused / Lost: why
+    bool everConnected() const { return everConnected_; } // the TCP connection was made
     const LobbyMessage& lobby() const { return lobby_; }
     int peer() const { return peer_; }
     NetTransport& transport() { return *net_; }
@@ -118,6 +128,7 @@ private:
     const Board& board_;
     const std::vector<Town>& towns_;
     State state_ = State::Connecting;
+    bool everConnected_ = false;
     std::string reason_;
     LobbyMessage lobby_;
     int peer_ = 0;

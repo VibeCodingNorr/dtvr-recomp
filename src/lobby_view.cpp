@@ -2,6 +2,7 @@
 #include "lobby_view.hpp"
 
 #include <algorithm>
+#include <iostream>
 #include <cmath>
 
 namespace dtvr {
@@ -35,6 +36,9 @@ bool LobbyView::openHost(uint16_t port, const HelloMessage& mine, const Board& b
     if (!host_) return false;
     host_->setEnglish(english);
     screen_.setEnglish(english);
+    // Recomp: LAN discovery (src/lan_discovery.hpp); without it the address is typed.
+    if (std::string udp; !host_->startDiscovery(kDiscoveryPort, DTVR_VERSION, udp))
+        std::cerr << "Netzwerkspiel: keine LAN-Suche: " << udp << "\n";
     if (!window) { // PLAYER shows the lobby; the notes of an earlier lobby are gone
         screen_.clearNotes();
         return true;

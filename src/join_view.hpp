@@ -2,7 +2,8 @@
 // The join dialog (RECOMP ADDITION, src/join_form.hpp) drawn as the save dialog of rally.exe
 // (seg8:B157, paint seg8:B6B4 / BA8A; src/save_view.hpp): 558 pixels wide, the frames KO_Z /
 // KO_ZI of sbs/ls.sbs, a header with the title in Arial 22 weight 600, white, shadow 1,
-// strips 42 pixels high (the focused one KO_ZI with white text), the footer with the
+// strips 42 pixels high (the focused one KO_ZI with white text; the LAN games as the save
+// slots' descriptions, Arial 13, the ones that cannot be joined grayed), the footer with the
 // language file's texts 116 (Nein) and 114 (Ok), the chosen one white. The fields' text is
 // SBINPUT's Times New Roman italic (seg1:1C85) with the caret.
 #pragma once

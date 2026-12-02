@@ -122,7 +122,8 @@ void GameWindow::updatePad() {
 
 void GameWindow::openKeyboard() {
     if (JoinView& join = screen_.joinDialog(); join.isOpen()) { // recomp: the join dialog's field
-        const int row = join.form().row();
+        const int row = join.form().focusedField();
+        if (row < 0) return;
         joinKeyboard_ = true;
         keyboard_.open(row, join.form().field(row), join.form().fieldLimit(row));
         keyboard_.setHelp(keyboardHelp(screen_.settings().pad));

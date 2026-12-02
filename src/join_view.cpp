@@ -5,8 +5,9 @@ namespace dtvr {
 namespace {
 
 // The save dialog's measures (CreateWindow seg8:B26B, strips seg8:B746, footer seg8:BBD2).
-constexpr int kWidth = 0x22E, kRow = 0x2A, kRows = 5; // header, three fields, footer
+constexpr int kWidth = 0x22E, kRow = 0x2A;
 constexpr SDL_Color kBrown{67, 27, 0, 255}, kWhite{255, 255, 255, 255}; // 0x45, 0xFF
+constexpr SDL_Color kGrayed{123, 95, 27, 255}; // 0x43, as SaveView's save of another edition
 
 } // namespace
 
@@ -23,7 +24,7 @@ void JoinView::close() {
 }
 
 SDL_Rect JoinView::box() const {
-    const int h = kRows * kRow;
+    const int h = (1 + int(form_.rows().size())) * kRow; // the header and the rows
     return SDL_Rect{(layout_.width - kWidth) / 2, (layout_.height - h) / 2, kWidth, h};
 }
 
@@ -45,15 +46,21 @@ JoinForm::Result JoinView::handle(const SDL_Event& event, int& sound) {
         if (event.button.button != SDL_BUTTON_LEFT) return JoinForm::Result::None;
         const int x = event.button.x - b.x, y = event.button.y - b.y;
         if (x < 0 || x >= b.w || y < 0 || y >= b.h) return JoinForm::Result::None;
+        const std::vector<JoinForm::Row> rows = form_.rows();
         const int row = y / kRow - 1; // under the header
-        if (row >= JoinForm::kAddress && row < JoinForm::kFooter) {
-            form_.setRow(row);
+        if (row < 0 || row >= int(rows.size())) return JoinForm::Result::None;
+        if (rows[size_t(row)].kind == JoinForm::RowKind::Footer) {
+            // The footer as seg8:B974 / B9B4: [0, 150) is Nein, [458, 558) acts with the choice.
+            if (x < 0x96) return JoinForm::Result::Cancel;
+            if (x >= 0x1CA) return form_.key(JoinForm::Key::Return, sound);
             return JoinForm::Result::None;
         }
-        // The footer as seg8:B974 / B9B4: [0, 150) is Nein, [458, 558) acts with the choice.
-        if (row == JoinForm::kFooter && x < 0x96) return JoinForm::Result::Cancel;
-        if (row == JoinForm::kFooter && x >= 0x1CA) return form_.button() == JoinForm::kNo ? JoinForm::Result::Cancel
-                                                                                           : JoinForm::Result::Connect;
+        // A game is chosen like a save slot (seg8:BA3B); a second click on it, or a double
+        // click (seg8:B335 posts Enter), joins it.
+        const bool game = rows[size_t(row)].kind == JoinForm::RowKind::Game;
+        const bool again = game && form_.focusRow() == row;
+        if (form_.focusRowAt(row) && game && (again || event.button.clicks == 2))
+            return form_.key(JoinForm::Key::Return, sound);
         return JoinForm::Result::None;
     }
     if (event.type != SDL_KEYDOWN) return JoinForm::Result::None;
@@ -83,34 +90,51 @@ void JoinView::draw() {
     blit("KO_Z", 0);
     text_.draw(renderer_, english_ ? "Join a game" : "Spiel beitreten", ScreenRect{b.x + 10, b.y + 10, kWidth - 20, kRow},
                TextStyle{22, true, false, false, false, 1, kWhite});
-    // The fields as the slot strips (seg8:B746): KO_ZI and white for the focused one; the
-    // label in Arial 13 weight 400 at x 15, the text in SBINPUT's font from x 160.
     static const char* const kLabels[2][3] = {{"Adresse", "Port", "Dein Name"}, {"Address", "Port", "Your name"}};
     static constexpr int kInput[3] = {0x14, 0x11, 0xF}; // SBINPUT's heights (seg1:1C85)
-    for (int r = JoinForm::kAddress; r < JoinForm::kFooter; ++r) {
-        const bool focused = r == form_.row();
-        const int y = (r + 1) * kRow;
-        blit(focused ? "KO_ZI" : "KO_Z", y);
+    const std::vector<JoinForm::Row> rows = form_.rows();
+    const int focus = form_.focusRow();
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const JoinForm::Row& row = rows[i];
+        const bool focused = int(i) == focus;
+        const int y = int(i + 1) * kRow;
+        blit(focused ? "KO_ZI" : "KO_Z", y); // the strips as seg8:B746
         const SDL_Color colour = focused ? kWhite : kBrown;
-        text_.draw(renderer_, kLabels[english_ ? 1 : 0][r], ScreenRect{b.x + 15, b.y + y + 12, 140, kRow},
-                   TextStyle{13, false, false, false, false, 0, colour});
-        TextStyle input{kInput[layout_.resolution()], true, true, false, false, 0, colour};
-        input.serif = true;
-        const SDL_Rect clip{b.x + 160, b.y + y, kWidth - 175, kRow};
-        SDL_RenderSetClipRect(renderer_, &clip);
-        text_.draw(renderer_, form_.field(r) + (focused ? "|" : ""), ScreenRect{b.x + 160, b.y + y + 9, kWidth - 175, kRow},
-                   input);
-        SDL_RenderSetClipRect(renderer_, nullptr);
+        switch (row.kind) {
+        case JoinForm::RowKind::Game: case JoinForm::RowKind::Note: {
+            // As a save slot's description: Arial 13 weight 400 at (15, +10); a game that
+            // cannot be joined and the note in the grayed colour.
+            const bool game = row.kind == JoinForm::RowKind::Game;
+            const bool usable = game && form_.games()[size_t(row.index)].selectable;
+            const std::string& label = game ? form_.games()[size_t(row.index)].label : form_.note();
+            text_.draw(renderer_, label, ScreenRect{b.x + 15, b.y + y + 10, kWidth - 15, 0x29},
+                       TextStyle{13, false, false, false, false, 0, focused ? kWhite : usable ? kBrown : kGrayed});
+            break;
+        }
+        case JoinForm::RowKind::Field: {
+            text_.draw(renderer_, kLabels[english_ ? 1 : 0][row.index], ScreenRect{b.x + 15, b.y + y + 12, 140, kRow},
+                       TextStyle{13, false, false, false, false, 0, colour});
+            TextStyle input{kInput[layout_.resolution()], true, true, false, false, 0, colour};
+            input.serif = true; // SBINPUT's Times New Roman italic with the caret
+            const SDL_Rect clip{b.x + 160, b.y + y, kWidth - 175, kRow};
+            SDL_RenderSetClipRect(renderer_, &clip);
+            text_.draw(renderer_, form_.field(row.index) + (focused ? "|" : ""),
+                       ScreenRect{b.x + 160, b.y + y + 9, kWidth - 175, kRow}, input);
+            SDL_RenderSetClipRect(renderer_, nullptr);
+            break;
+        }
+        case JoinForm::RowKind::Footer: {
+            // As seg8:BBD2 (KO_ZI while the footer has the focus, recomp: the pad's way to
+            // it): text 116 from x 30, text 114 right-aligned to x 528, the chosen one white.
+            const TextStyle no{22, true, false, false, false, 0, form_.button() == JoinForm::kNo ? kWhite : kBrown};
+            TextStyle ok{22, true, false, false, false, 0, form_.button() == JoinForm::kOk ? kWhite : kBrown};
+            ok.right = true;
+            text_.draw(renderer_, text(116), ScreenRect{b.x + 0x1E, b.y + y + 8, 200, kRow}, no);
+            text_.draw(renderer_, text(114), ScreenRect{b.x + 0x210 - 200, b.y + y + 8, 200, kRow}, ok);
+            break;
+        }
+        }
     }
-    // Footer as seg8:BBD2: KO_Z (KO_ZI while the footer row has the focus, recomp: the pad's
-    // way to it), text 116 from x 30, text 114 right-aligned to x 528, the chosen one white.
-    const int y = JoinForm::kFooter * kRow + kRow;
-    blit(form_.row() == JoinForm::kFooter ? "KO_ZI" : "KO_Z", y);
-    const TextStyle no{22, true, false, false, false, 0, form_.button() == JoinForm::kNo ? kWhite : kBrown};
-    TextStyle ok{22, true, false, false, false, 0, form_.button() == JoinForm::kOk ? kWhite : kBrown};
-    ok.right = true;
-    text_.draw(renderer_, text(116), ScreenRect{b.x + 0x1E, b.y + y + 8, 200, kRow}, no);
-    text_.draw(renderer_, text(114), ScreenRect{b.x + 0x210 - 200, b.y + y + 8, 200, kRow}, ok);
 }
 
 } // namespace dtvr

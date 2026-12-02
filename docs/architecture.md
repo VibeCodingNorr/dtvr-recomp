@@ -479,7 +479,10 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   pad and sounds (left / right choose, Return / Space keep the choice, Escape / Backspace
   answer Nein, seg6:579F; a click on a button, seg6:54BB; Plopp02 on channel 0 when it
   closes, seg6:5627). Host: each waiting joiner is asked "<Name> möchte beitreten.
-  Annehmen?" ("<Name> wants to join. Accept?"), Ja accepts, Nein refuses; several joiners
+  Annehmen?" ("<Name> wants to join. Accept?"), Ja accepts, Nein refuses; an accepted
+  joiner gets the first driver that is off (slots 0-7) as his network driver with his name
+  and the marker (`player_lobby::seatAccepted`, user decision 2026-12-02), and only without
+  one he waits for a driver button; several joiners
   one after another in join order (`player_lobby::LobbyDialogs`); a joiner who leaves
   while asked has his question withdrawn (`MessageView::withdraw`). A confirmed player who
   leaves and a join refused by the rules (another edition, a full game) are messages
@@ -527,6 +530,43 @@ game processes over loopback (host through the choice, a joiner typing the addre
 the network game started on both; refused (Escape), the joiner's refusal message with
 Dr. Drago; a click on the star and F10 while a joiner's question is open start nothing (the
 message window is modal); the join dialog empty, filled and with a port error.
+
+**LAN game browser (2026-12-02, user decision; recomp addition).** `src/lan_discovery.hpp`
+(no SDL, POSIX UDP), separate from the TCP session protocol:
+
+- *Discovery port* 41997/UDP (`kDiscoveryPort`, the number of the game port; not an
+  original value). A joiner's join dialog opens a `LanBrowser` that sends a Query every
+  2.5 s by IPv4 broadcast (255.255.255.255 and each up interface's broadcast address from
+  `getifaddrs`) and to 127.0.0.1 (a host on the same machine). IPv6 (link-local multicast)
+  is not done; the address field takes IPv6 addresses.
+- *Answer*: every `LobbyHost` started from PLAYER or the lobby window binds the discovery
+  port (`startDiscovery`, SO_REUSEADDR / SO_REUSEPORT; when it cannot, the lobby works on
+  and the address is typed) and answers while its game has not started (the responder is
+  closed at the start): the host's name (driver 1's), the program version (VERSION), the
+  protocol, rules and save format, the edition's rally.exe hash, the game data fingerprint,
+  the free (open) drivers and the TCP port. At most 32 answers a second (no amplifier).
+- *Packets*: magic `DTVL`, format version 1, type (1 Query: a 32-bit nonce, 10 bytes;
+  2 Answer: the nonce echoed, then the fixed fields, the name (at most 64 bytes UTF-8) and
+  the version (at most 16 bytes); at most 256 bytes). Another length, magic, version or
+  type, port 0, more than 8 free drivers, invalid UTF-8 and answers to another query
+  (nonce) are ignored. Both sockets are non-blocking and polled from the frame loop, at
+  most 64 datagrams per frame.
+- *Rows*: up to four games as the dialog's first rows in the save slots' look ("Helmut Pohl
+  – 3 Fahrer frei – 192.168.0.7", the port when it is not 41997), joinable ones first; a
+  game of another edition, version or game data, or without a free driver, is shown in the
+  grayed colour with the reason and takes no focus. While none is found the first row is a
+  note ("Suche Spiele im Netzwerk ..." / "Kein Spiel im Netzwerk gefunden (UDP-Port
+  41997)."). A game not heard of for 7 s drops out; the focus stays on a game across
+  refreshes. Up / Down reach the games (pad: the d-pad), Return / A or a second click (a
+  double click) on a game joins it with its address and port; the fields stay for a typed
+  address.
+- *Firewall*: the host must accept UDP 41997 (discovery) and TCP 41997 (the game); a
+  router does not forward broadcasts, so games in other networks are joined by address.
+
+`tests/lan_discovery_test.cpp`: round trip, every truncation, a byte more, wrong magic /
+version / type, port 0, too many drivers, invalid UTF-8, oversized and foreign datagrams;
+mismatch and labels; a loopback query and answer between a LanBrowser and a LobbyHost,
+another edition's browser (not joinable), a started game dropping out, the rate limit.
 
 ### Stand B4a (2026-12-01): the network session (no window yet)
 
