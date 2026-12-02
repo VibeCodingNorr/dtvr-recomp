@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <deque>
 #include <functional>
 #include <set>
 #include <string>
@@ -136,10 +137,14 @@ public:
     // order with the mirrors.
     void sendInput(const InputMessage& input);
     void sendInputDone();
-    void setInputHooks(std::function<void(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
+    // The input hook returns false when the window keeps the input until its presentation
+    // has reached the owner's point: the host's later messages wait (in order) until release().
+    void setInputHooks(std::function<bool(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
         inputHook_ = std::move(input);
         doneHook_ = std::move(done);
     }
+    void release();
+    bool held() const { return held_; }
 
 private:
     NetTransport& net_;
@@ -158,7 +163,11 @@ private:
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;
     uint32_t showCount_ = 0;
-    std::function<void(const InputMessage&)> inputHook_;
+    void drain();
+    void handle(Message& m);
+    std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)
+    bool held_ = false;
+    std::function<bool(const InputMessage&)> inputHook_;
     std::function<void(int, uint64_t)> doneHook_;
     bool lost_ = false;
     std::string reason_;

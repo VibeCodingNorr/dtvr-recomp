@@ -155,6 +155,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, s.viewY);
         wire::u8(o, s.viewZoom);
         wire::u32(o, s.clockMs);
+        wire::u32(o, s.computerOps);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -171,6 +172,10 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u8(o, m->clicks);
         wire::i32(o, m->x);
         wire::i32(o, m->y);
+        wire::u64(o, m->revision);
+        wire::i32(o, m->field);
+        wire::u8(o, m->moving);
+        wire::i32(o, m->notice);
     } else if (const auto* m = std::get_if<InputDoneMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: input slot out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -325,7 +330,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ok = r.i32(s.announceSerial, 0, kInt) && r.i32(s.finishSerial, 0, kInt) && r.i32(s.balanceSerial, 0, kInt)
              && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive)
              && readSlotShow(r, s.slot) && r.i32(s.viewX, -65536, 65536) && r.i32(s.viewY, -65536, 65536)
-             && r.flag(s.viewZoom) && r.u32(s.clockMs);
+             && r.flag(s.viewZoom) && r.u32(s.clockMs) && r.u32(s.computerOps);
         put(std::move(m));
         break;
     }
@@ -334,7 +339,8 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         uint8_t slot = 0, kind = 0;
         ok = r.u8(slot) && slot < kPlayerSlots && r.u8(kind) && kind < kInputKinds && r.i32(m.key, -kInt, kInt)
              && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button) && m.button <= 5 && r.u8(m.clicks)
-             && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536);
+             && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536) && r.u64(m.revision)
+             && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt);
         m.slot = slot;
         m.kind = InputKind(kind);
         put(std::move(m));

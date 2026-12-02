@@ -818,17 +818,25 @@ current player's zoom (a client's window takes them, `GameScreen::followView`) a
 window clock, on which a client's water cycle runs (seg5:3BB9, 50 ms; without it the
 pictures differed in the water's phase only).
 
-Remaining difference found by the per-second comparison (to do, next round): a computer's
-own windows (its town plan seg1:49D4, shop seg3:4266, forced sale seg1:50D1, card press
-seg3:4161) are replayed by every window on its own clock, so a client's town dialog of a
-computer opens and closes at other moments than the host's; the host's replay steps must
-reach the clients as the computer's window input, like a human owner's. Second: a client's
-presentation runs a little behind the host's (its drawn vehicle, the panel's distance), so a
-replayed key can meet another presentation state than at the owner's machine (seen: the
-owner's Return before a view point, replayed when the client's vehicle stood on it, opened
-the sight there only). A replayed input has to wait until the window's presentation has
-reached the owner's point (the drawn vehicle's step, the windows open), which the owner
-would send with it.
+The presentation point: the per-second comparison showed a client's presentation a little
+behind the host's, so a replayed key met another state (the owner's Return before a view
+point, replayed when the client's vehicle stood on it, opened the sight there only). Each
+input now carries the owner window's point — the revision it showed, the field its current
+vehicle was drawn on and whether it moved, the message in front (`InputMessage`,
+`inputPointReached`) — and a client replays it only once its own presentation has reached
+that point; meanwhile the host's later messages wait in order (`NetClientSession::release`).
+The host's window leads and replays at once. A point not reached within 5 s is given up and
+the input replayed (a guard against a stopped stream, reported by `--net-trace`; not a rule).
+
+A computer's window operations (its town plan seg1:49D4, the shop seg3:4266, the forced sale
+seg1:50D1, the card press seg3:4161 with the target choice, the closing of its ONFIELD) are
+made by the host's window on its clock; it counts them (`ShowState::computerOps`) and a
+client makes each of its own only once the host has made it (`computerOpAllowed`).
+
+Click coordinates are canvas pixels. rally.exe's windows have their own geometry per
+resolution (the map window's size and the map cells under a click differ), so mapping a
+click between resolutions is not a clean translation; all machines need the same
+resolution (to be enforced by the lobby, open).
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).

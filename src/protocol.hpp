@@ -147,11 +147,14 @@ struct ShowState {
     // The host window's clock (ms) when sent: the water cycle (seg5:3BB9, every 50 ms) of a
     // client's window runs on it. Not compared: it is not a reason to send.
     uint32_t clockMs = 0;
+    // The computer's window operations the host's window has made in the network game: a
+    // client makes its own only up to this count (the same steps, the host's timing).
+    uint32_t computerOps = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
-               && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom;
+               && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and
@@ -192,11 +195,29 @@ struct InputMessage {
     bool repeat = false;       // an auto-repeated key
     uint8_t button = 0, clicks = 0; // mouse button and click count
     int32_t x = 0, y = 0;      // canvas pixels (buttons); the wheel's steps
+    // The owner window's presentation point when it took the input: the game's revision it
+    // showed, the field its current vehicle was drawn on and whether it moved, the message
+    // in front (Notice::seq, -1 none). Another window replays the input only once its own
+    // presentation has reached that point, so the key meets the same state.
+    uint64_t revision = 0;
+    int32_t field = -1;
+    bool moving = false;
+    int32_t notice = -1;
     bool operator==(const InputMessage& o) const {
         return slot == o.slot && kind == o.kind && key == o.key && mod == o.mod && repeat == o.repeat
-               && button == o.button && clicks == o.clicks && x == o.x && y == o.y;
+               && button == o.button && clicks == o.clicks && x == o.x && y == o.y && revision == o.revision
+               && field == o.field && moving == o.moving && notice == o.notice;
     }
 };
+// A window at point `here` has reached the owner's point of `input`: its game is that
+// revision (or later: it cannot go back), the same message is in front (or a later one)
+// and, when the owner's vehicle stood, this one stands on the same field.
+inline bool inputPointReached(const InputMessage& input, const InputMessage& here) {
+    if (here.revision != input.revision) return here.revision > input.revision;
+    if (here.notice != input.notice) return input.notice >= 0 && here.notice > input.notice;
+    if (!input.moving && (here.moving || here.field != input.field)) return false;
+    return true;
+}
 // The owner's window has handled the input before it (and sent its commands): the other
 // windows wait until their game has `revision` (the host's, filled in when it relays).
 struct InputDoneMessage {

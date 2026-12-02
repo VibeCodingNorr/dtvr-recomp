@@ -163,6 +163,18 @@ private:
     void dispatchEvent(const SDL_Event& event);
     std::optional<InputMessage> sharedInput(const SDL_Event& event);
     void replayInput(const InputMessage& input);
+    void pointOf(InputMessage& input);           // this window's presentation point
+    bool pointReached(const InputMessage& input); // this window has reached the owner's
+    bool takeReplay(const InputMessage& input);   // a client: now, or held until reached
+    void updateHeldReplay();
+    std::optional<InputMessage> heldReplay_;
+    // Recomp (protocol 11): a computer's window operations (town plan seg1:49D4, shop
+    // seg3:4266, forced sale seg1:50D1, card press seg3:4161, target choice) are made by the
+    // host's window on its clock; a client makes each only after the host has (ShowState).
+    bool computerOpAllowed() const { return !netClient_ || computerOps_ < hostComputerOps_; }
+    void computerOpDone() { ++computerOps_; }
+    uint32_t computerOps_ = 0, hostComputerOps_ = 0;
+    Uint32 heldSince_ = 0;
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
     int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)

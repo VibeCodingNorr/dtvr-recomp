@@ -376,8 +376,10 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
+        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()) && computerOpAllowed()) {
         menu_.close();
+        computerOpDone(); // recomp: a client closes it when the host's window has
+    }
     modal_ = recompMenu_.isOpen() || lobby_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
     const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),

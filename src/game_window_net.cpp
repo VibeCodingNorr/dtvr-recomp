@@ -32,6 +32,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     netHost_ = std::make_unique<NetHostSession>(host.transport(), play_.host(), play_.hostClock(), play_.game(),
                                                 play_.board(), towns_, std::move(seats));
     netHost_->setEnglish(lobbyEnglish());
+    computerOps_ = hostComputerOps_ = 0;
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
@@ -47,7 +48,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     if (slot < 0) return; // not seated: nothing to play (spectators come later)
     netClient_ = std::make_unique<NetClientSession>(client.transport(), client.peer(), slot, play_.board(), towns_);
     netClient_->setMirror(&play_.game());
-    netClient_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
+    computerOps_ = hostComputerOps_ = 0;
+    netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     ownerBusy_ = false;
     ownerAwait_ = 0;
@@ -84,6 +86,7 @@ ShowState GameWindow::hostShow() {
     s.viewY = view.y;
     s.viewZoom = view.zoom;
     s.clockMs = SDL_GetTicks();
+    s.computerOps = computerOps_;
     return s;
 }
 
@@ -166,11 +169,13 @@ void GameWindow::updateNet() {
         }
     }
     if (netClient_) {
+        updateHeldReplay(); // a held input whose point this window has reached now
         netClient_->update();
         if (const ShowState* show = netClient_->show()) {
             followHostShow(*show);
             screen_.followSlot(show->slot); // another player's spin as his window plays it
             if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
+            hostComputerOps_ = show->computerOps;
             if (netClient_->showCount() != showSeen_) { // a new one: the host's clock now
                 showSeen_ = netClient_->showCount();
                 screen_.setCycleClock(show->clockMs - SDL_GetTicks());
@@ -198,6 +203,8 @@ void GameWindow::endNetworkGame() {
     play_.host().setNetworkGame(false);
     remoteSlot_ = -1;
     replaySlot_ = -1;
+    heldReplay_.reset();
+    computerOps_ = hostComputerOps_ = 0;
     ownerBusy_ = false;
     ownerAwait_ = 0;
     screen_.setFollowSlots({});

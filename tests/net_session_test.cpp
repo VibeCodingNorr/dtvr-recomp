@@ -342,7 +342,8 @@ void pendingOrder(bool windowFirst) {
     std::vector<uint64_t> doneAtHost, doneAtClient;
     host.setInputHooks([&](const InputMessage& m) { atHost.push_back(m); },
                        [&](int, uint64_t r) { doneAtHost.push_back(r); });
-    client.setInputHooks([&](const InputMessage& m) { atClient.push_back(m); },
+    bool holdNext = false; // the window waits for its presentation point (protocol 11)
+    client.setInputHooks([&](const InputMessage& m) { atClient.push_back(m); return !holdNext; },
                          [&](int, uint64_t r) { doneAtClient.push_back(r); });
     InputMessage key;
     key.slot = me;
@@ -363,6 +364,16 @@ void pendingOrder(bool windowFirst) {
     host.shareInputDone(1);
     CHECK(pump([&] { return !doneAtClient.empty(); }));
     CHECK(atClient.size() == 1 && atClient[0] == hostKey && doneAtClient[0] == au.revision());
+    // A held input: the host's later messages wait in order until the window releases it.
+    holdNext = true;
+    host.shareInput(hostKey);
+    host.shareInputDone(1);
+    CHECK(pump([&] { return atClient.size() == 2; }));
+    for (int i = 0; i < 50; ++i) { host.update(); client.update(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    CHECK(client.held() && doneAtClient.size() == 1);
+    holdNext = false;
+    client.release();
+    CHECK(!client.held() && doneAtClient.size() == 2);
 }
 
 } // namespace

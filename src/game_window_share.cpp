@@ -21,6 +21,8 @@
 // network game, B4b; to be confirmed by the user) — another machine closes it at once.
 #include "game_window.hpp"
 
+#include <iostream>
+
 namespace dtvr {
 
 void GameWindow::dispatchEvent(const SDL_Event& event) {
@@ -79,7 +81,50 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     const int p = statement ? g.statementPlayer() : inputOwner();
     if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
     m.slot = p;
+    pointOf(m);
     return m;
+}
+
+void GameWindow::pointOf(InputMessage& m) {
+    const Game& g = play_.game();
+    m.revision = netClient_ ? netClient_->mirrorRevision() : play_.host().revision();
+    const int p = g.currentPlayer();
+    m.field = p >= 0 ? screen_.shownField(p) : -1;
+    m.moving = p >= 0 && screen_.vehicleMoving(p);
+    const Notice* front = screen_.messages().open() ? screen_.messages().front() : nullptr;
+    m.notice = front ? front->seq : -1;
+}
+
+// The owner's window was at its point when it took the input (inputPointReached). The
+// host's window leads the presentation and replays at once.
+bool GameWindow::pointReached(const InputMessage& m) {
+    InputMessage here;
+    pointOf(here);
+    return inputPointReached(m, here);
+}
+
+bool GameWindow::takeReplay(const InputMessage& m) {
+    if (pointReached(m)) {
+        replayInput(m);
+        return true;
+    }
+    heldReplay_ = m; // the host's later messages wait behind it (NetClientSession::release)
+    heldSince_ = SDL_GetTicks();
+    return false;
+}
+
+// Recomp guard, not a rule: a point this window does not reach in 5 s (a presentation it
+// skipped) is given up and the input replayed, so the stream never stops (--net-trace
+// reports it).
+void GameWindow::updateHeldReplay() {
+    if (!heldReplay_ || !netClient_) return;
+    const bool reached = pointReached(*heldReplay_);
+    if (!reached && SDL_GetTicks() - heldSince_ < 5000) return;
+    if (!reached && options_.netTrace) std::cerr << "TRACE replay point not reached, replayed\n";
+    const InputMessage m = *heldReplay_;
+    heldReplay_.reset();
+    replayInput(m);
+    netClient_->release();
 }
 
 void GameWindow::replayInput(const InputMessage& m) {

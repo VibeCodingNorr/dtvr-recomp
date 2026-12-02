@@ -189,6 +189,26 @@ void NetClientSession::update() {
             net_.disconnect(0);
             continue;
         }
+        inbox_.push_back(std::move(m));
+    }
+    drain();
+}
+
+void NetClientSession::release() {
+    held_ = false;
+    drain();
+}
+
+void NetClientSession::drain() {
+    while (!held_ && !inbox_.empty() && !lost_) {
+        Message m = std::move(inbox_.front());
+        inbox_.pop_front();
+        handle(m);
+    }
+}
+
+void NetClientSession::handle(Message& m) {
+    {
         if (auto* s = std::get_if<PublicSnapshotMessage>(&m)) {
             revision_ = s->revision;
             state_.reset();
@@ -217,7 +237,8 @@ void NetClientSession::update() {
             show_ = sh->show;
             ++showCount_;
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
-            if (inputHook_ && in->slot != slot_) inputHook_(*in);
+            // The window holds the stream until its presentation reached the owner's point.
+            if (inputHook_ && in->slot != slot_ && !inputHook_(*in)) held_ = true;
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
             if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
         } else if (auto* a = std::get_if<AckMessage>(&m)) {

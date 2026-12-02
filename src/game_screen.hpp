@@ -177,6 +177,8 @@ public:
     struct MapView { int x = 0, y = 0; bool zoom = false; };
     MapView mapView() const;
     void followView(const MapView& view);
+    // The field a player's vehicle is drawn on (protocol 11: the input's presentation point).
+    int shownField(int player) const { return player >= 0 && player < kPlayerSlots ? shownField_[size_t(player)] : -1; }
     // RECOMP (protocol 11): the water cycle runs on the host window's clock (`offset` ms
     // added to this window's).
     void setCycleClock(uint32_t offset) { cycleOffset_ = offset; }

@@ -235,7 +235,7 @@ int main() {
         CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow[badShow.size() - 5] = 2; // a flag (viewZoom, before the clock) is 0 or 1
+        badShow[badShow.size() - 9] = 2; // a flag (viewZoom, before the clock and the count) is 0 or 1
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count
@@ -286,6 +286,26 @@ int main() {
         badInput = ProtocolCodec::encode(click);
         badInput[5] = 8; // no such slot
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
+        { // the presentation point: revision first, then the message, then the standing vehicle
+            InputMessage owner, here;
+            owner.revision = 5, owner.field = 12, owner.notice = 3;
+            here.revision = 4;
+            CHECK(!inputPointReached(owner, here));
+            here.revision = 6;
+            CHECK(inputPointReached(owner, here));
+            here.revision = 5, here.notice = 2;
+            CHECK(!inputPointReached(owner, here));
+            here.notice = 3, here.field = 11;
+            CHECK(!inputPointReached(owner, here));
+            here.field = 12, here.moving = true;
+            CHECK(!inputPointReached(owner, here));
+            here.moving = false;
+            CHECK(inputPointReached(owner, here));
+            owner.moving = true, here.field = 30;
+            CHECK(inputPointReached(owner, here));
+            owner.notice = -1; // the owner had no message, this window still shows one
+            CHECK(!inputPointReached(owner, here));
+        }
         CHECK(roundTrip(InputDoneMessage{2, 77}, towns, out) && std::get<InputDoneMessage>(out).revision == 77
               && std::get<InputDoneMessage>(out).slot == 2);
         // The lobby (protocol 8: a reopened game's waiting slots and the resumed flag).
