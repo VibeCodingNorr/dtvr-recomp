@@ -19,11 +19,12 @@
 #include <variant>
 #include <vector>
 
+#include "input_anchor.hpp"
 #include "slot_timing.hpp"
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 11; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 12; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -31,6 +32,7 @@ constexpr uint16_t kProtocolVersion = 11; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 10: Show.slot, SlotShow (a human's slot window),
                                          // 11: Input, InputDone (the input owner's window input),
                                          //     ViewPass (the owner's drive-on at a view point)
+                                         // 12: Tick (the host window's frames and clocks)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -55,6 +57,7 @@ enum class MessageType : uint8_t {
     Input = 17,
     InputDone = 18,
     ViewPass = 19,
+    Tick = 20,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -198,6 +201,8 @@ struct SlotShowMessage { SlotShow slot; };
 // Coordinates are canvas pixels (the same resolution on every machine).
 // Motion: the owner's mouse position (user decision 2026-12-02: what reacts to the mouse's
 // position — menu focus, the steering cross — behaves the same; the cursor stays local).
+// Protocol 12: a point is sent relative to the window it is in (input_anchor.hpp: `anchor`,
+// the sender's original canvas width `base`), so each machine may have its own canvas.
 enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion };
 constexpr uint8_t kInputKinds = 6;
 struct InputMessage {
@@ -207,7 +212,9 @@ struct InputMessage {
     uint16_t mod = 0;          // key modifiers
     bool repeat = false;       // an auto-repeated key
     uint8_t button = 0, clicks = 0; // mouse button and click count
-    int32_t x = 0, y = 0;      // canvas pixels (buttons); the wheel's steps
+    int32_t x = 0, y = 0;      // the point by `anchor` (buttons, motion); the wheel's steps
+    InputAnchor anchor = InputAnchor::Canvas;
+    uint16_t base = 640;       // the sender's original canvas width
     // The owner window's presentation point when it took the input: the game's revision it
     // showed, the field its current vehicle was drawn on and whether it moved, the message
     // in front (Notice::seq, -1 none). Another window replays the input only once its own
@@ -218,7 +225,8 @@ struct InputMessage {
     int32_t notice = -1;
     bool operator==(const InputMessage& o) const {
         return slot == o.slot && kind == o.kind && key == o.key && mod == o.mod && repeat == o.repeat
-               && button == o.button && clicks == o.clicks && x == o.x && y == o.y && revision == o.revision
+               && button == o.button && clicks == o.clicks && x == o.x && y == o.y && anchor == o.anchor
+               && base == o.base && revision == o.revision
                && field == o.field && moving == o.moving && notice == o.notice;
     }
 };
@@ -243,11 +251,29 @@ struct InputDoneMessage {
     uint64_t revision = 0;
 };
 
+// RECOMP (protocol 12, round mp-net-hotseat3): the host window's frame. The host sends one
+// at the start of every frame (`events` false; its window clock and the presentation clocks
+// the frame's drive, slot window and animations run on) and one before the frame's input
+// (`events` true): every message between belongs to that part of that frame. A client's
+// window takes a host frame kPresentationDelayMs after the host made it, the part before the
+// input before its own frame logic, the input part where its own input would come — so its
+// window passes through the host window's frames in the host's cadence, a constant delay
+// behind (docs/architecture.md "One presentation timeline").
+struct TickMessage {
+    uint32_t hostMs = 0;          // the host window's clock at the frame's start (SDL ticks)
+    uint32_t presentationMs = 0;  // GameScreen::presentationNow (the drive, the slot window)
+    uint32_t sceneMs = 0;         // GameScreen::sceneNow (the event scenes, vehicle frames)
+    bool events = false;          // the marker before the frame's input
+    bool operator==(const TickMessage& o) const {
+        return hostMs == o.hostMs && presentationMs == o.presentationMs && sceneMs == o.sceneMs && events == o.events;
+    }
+};
+
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
-                             ViewPassMessage>;
+                             ViewPassMessage, TickMessage>;
 
 class ProtocolCodec {
 public:

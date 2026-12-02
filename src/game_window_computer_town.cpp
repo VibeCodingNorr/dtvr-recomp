@@ -42,7 +42,11 @@ void GameWindow::updateComputerTown() {
     d.cardModeSet = g.propertyMode() != 0xFF;
     d.cardWindowOpen = cards_.isOpen();
     if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    const TownReplayOp op = townReplay_.poll(replayNow(), d);
+    TownReplayOp op = townReplay_.poll(replayNow(), d);
+    for (int i = 0; op.kind == TownReplayOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
+        townReplay_.expireWait();
+        op = townReplay_.poll(replayNow(), d);
+    }
     if (op.kind != TownReplayOp::None) computerOpDone();
     performTownOp(op);
 }

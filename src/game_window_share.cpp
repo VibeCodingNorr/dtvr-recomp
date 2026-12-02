@@ -28,15 +28,62 @@ namespace dtvr {
 void GameWindow::dispatchEvent(const SDL_Event& event) {
     if (swallowLogoSkip(event)) return;
     const std::optional<InputMessage> shared = sharedInput(event);
-    if (shared) {
-        if (netHost_) netHost_->shareInput(*shared);
-        else if (netClient_) netClient_->sendInput(*shared);
+    if (shared && netClient_) {
+        // Protocol 12: a client's own input goes to the host, which takes it into its frame and
+        // sends it back in that frame; this window handles it there (ownInput), so every window
+        // handles it at the same point of the one presentation.
+        netClient_->sendInput(*shared);
+        return;
     }
+    if (shared && netHost_) netHost_->shareInput(*shared);
     if (!handleStatementEvent(event)) handleEvent(event);
-    if (shared) {
-        if (netHost_) netHost_->shareInputDone(shared->slot);
-        else if (netClient_) netClient_->sendInputDone();
+    if (shared && netHost_) netHost_->shareInputDone(shared->slot);
+}
+
+// Protocol 12: this client's own input as the host sent it back, in the host frame it took it.
+void GameWindow::ownInput(const InputMessage& m) {
+    const SDL_Event e = eventOf(placed(m), ownMouse_);
+    if (!handleStatementEvent(e)) handleEvent(e);
+    if (netClient_) netClient_->sendInputDone();
+}
+
+SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
+    SDL_Event e{};
+    switch (m.kind) {
+    case InputKind::KeyDown:
+    case InputKind::KeyUp:
+        e.type = m.kind == InputKind::KeyDown ? SDL_KEYDOWN : SDL_KEYUP;
+        e.key.state = m.kind == InputKind::KeyDown ? SDL_PRESSED : SDL_RELEASED;
+        e.key.repeat = m.repeat ? 1 : 0;
+        e.key.keysym.sym = SDL_Keycode(m.key);
+        e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+        e.key.keysym.mod = m.mod;
+        break;
+    case InputKind::ButtonDown:
+    case InputKind::ButtonUp:
+        e.type = m.kind == InputKind::ButtonDown ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+        e.button.state = m.kind == InputKind::ButtonDown ? SDL_PRESSED : SDL_RELEASED;
+        e.button.button = m.button;
+        e.button.clicks = m.clicks;
+        e.button.x = m.x;
+        e.button.y = m.y;
+        break;
+    case InputKind::Wheel:
+        e.type = SDL_MOUSEWHEEL;
+        e.wheel.x = m.x;
+        e.wheel.y = m.y;
+        break;
+    case InputKind::Motion:
+        e.type = SDL_MOUSEMOTION;
+        e.motion.state = m.button;
+        e.motion.x = m.x;
+        e.motion.y = m.y;
+        e.motion.xrel = m.x - mouse.x;
+        e.motion.yrel = m.y - mouse.y;
+        mouse = SDL_Point{m.x, m.y};
+        break;
     }
+    return e;
 }
 
 std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
@@ -65,8 +112,7 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
         m.kind = event.type == SDL_MOUSEBUTTONDOWN ? InputKind::ButtonDown : InputKind::ButtonUp;
         m.button = event.button.button;
         m.clicks = event.button.clicks;
-        m.x = event.button.x;
-        m.y = event.button.y;
+        anchor(m, event.button.x, event.button.y);
         break;
     case SDL_MOUSEWHEEL:
         m.kind = InputKind::Wheel;
@@ -76,8 +122,7 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     case SDL_MOUSEMOTION:
         m.kind = InputKind::Motion;
         m.button = uint8_t(event.motion.state);
-        m.x = event.motion.x;
-        m.y = event.motion.y;
+        anchor(m, event.motion.x, event.motion.y);
         break;
     default:
         return std::nullopt;
@@ -88,6 +133,30 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
     m.slot = p;
     pointOf(m);
+    return m;
+}
+
+// Protocol 12: a point relative to the window it is in (input_anchor.hpp), placed through the
+// receiving window's own geometry (each machine may have its own resolution and widescreen).
+bool GameWindow::windowOverMap() {
+    return menu_.isOpen() || gameWindowOpen();
+}
+
+void GameWindow::anchor(InputMessage& m, int x, int y) {
+    const AnchoredPoint p = anchorPoint(screen_.anchorFrame(windowOverMap()), x, y);
+    m.anchor = p.anchor;
+    m.x = p.x;
+    m.y = p.y;
+    m.base = uint16_t(p.base);
+}
+
+InputMessage GameWindow::placed(InputMessage m) {
+    if (m.kind == InputKind::Wheel || m.kind == InputKind::KeyDown || m.kind == InputKind::KeyUp) return m;
+    int x = 0, y = 0;
+    placePoint(screen_.anchorFrame(windowOverMap()), AnchoredPoint{m.anchor, m.x, m.y, m.base}, x, y);
+    m.anchor = InputAnchor::Canvas;
+    m.x = x;
+    m.y = y;
     return m;
 }
 
@@ -152,41 +221,7 @@ void GameWindow::updateHeldReplay() {
 }
 
 void GameWindow::replayInput(const InputMessage& m) {
-    SDL_Event e{};
-    switch (m.kind) {
-    case InputKind::KeyDown:
-    case InputKind::KeyUp:
-        e.type = m.kind == InputKind::KeyDown ? SDL_KEYDOWN : SDL_KEYUP;
-        e.key.state = m.kind == InputKind::KeyDown ? SDL_PRESSED : SDL_RELEASED;
-        e.key.repeat = m.repeat ? 1 : 0;
-        e.key.keysym.sym = SDL_Keycode(m.key);
-        e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
-        e.key.keysym.mod = m.mod;
-        break;
-    case InputKind::ButtonDown:
-    case InputKind::ButtonUp:
-        e.type = m.kind == InputKind::ButtonDown ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-        e.button.state = m.kind == InputKind::ButtonDown ? SDL_PRESSED : SDL_RELEASED;
-        e.button.button = m.button;
-        e.button.clicks = m.clicks;
-        e.button.x = m.x;
-        e.button.y = m.y;
-        break;
-    case InputKind::Wheel:
-        e.type = SDL_MOUSEWHEEL;
-        e.wheel.x = m.x;
-        e.wheel.y = m.y;
-        break;
-    case InputKind::Motion:
-        e.type = SDL_MOUSEMOTION;
-        e.motion.state = m.button;
-        e.motion.x = m.x;
-        e.motion.y = m.y;
-        e.motion.xrel = m.x - replayMouse_.x;
-        e.motion.yrel = m.y - replayMouse_.y;
-        replayMouse_ = SDL_Point{m.x, m.y};
-        break;
-    }
+    const SDL_Event e = eventOf(placed(m), replayMouse_);
     const bool menuWasOpen = recompMenu_.isOpen();
     replaySlot_ = m.slot;
     replaying_ = true;

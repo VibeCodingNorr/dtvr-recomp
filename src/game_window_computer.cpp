@@ -30,7 +30,8 @@ void GameWindow::updateComputerCard() {
     }
     if (targetChoice_.active()) {
         if (recompMenu_.isOpen() || !computerOpAllowed()) return; // recomp: behind the Escape menu / the host
-        if (targetChoice_.take(replayNow()) == kTargetChoiceClose) {
+        const int choice = hostOpDue() ? targetChoice_.takeNow(replayNow()) : targetChoice_.take(replayNow());
+        if (choice == kTargetChoiceClose) {
             computerOpDone();
             screen_.selectPlayer().close(); // seg2:5580 (a human's click may have closed it)
             if (play_.hostClock().propose(ClockKind::PressComputerCard).event.result) report(); // the handler goes on with DS:94BC
@@ -50,7 +51,7 @@ void GameWindow::updateComputerCard() {
         return;
     }
     if (recompMenu_.isOpen() || !computerOpAllowed()) return; // recomp: behind the Escape menu / the host
-    const int pressStep = cardPress_.take(replayNow());
+    const int pressStep = hostOpDue() ? cardPress_.takeNow(replayNow()) : cardPress_.take(replayNow());
     if (pressStep >= 0) computerOpDone();
     switch (pressStep) {
     case kCardPressFocus:

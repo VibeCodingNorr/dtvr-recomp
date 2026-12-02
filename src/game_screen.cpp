@@ -289,11 +289,17 @@ void GameScreen::advanceVehicles(Uint32 now) {
         }
     }
     const Uint32 elapsed = advanced_ ? now - lastAdvance_ : 0;
+    int ticks = 0;
+    if (frameClock_) { // a network game: the passes on whole multiples of the host's clock
+        ticks = advanced_ ? std::max(0, int(now / kVehicleTickMs) - int(lastAdvance_ / kVehicleTickMs)) : 0;
+        carry_ = now % kVehicleTickMs;
+    } else {
+        carry_ += elapsed;
+        ticks = int(carry_ / kVehicleTickMs);
+        carry_ %= kVehicleTickMs;
+    }
     lastAdvance_ = now;
     advanced_ = true;
-    carry_ += elapsed;
-    const int ticks = int(carry_ / kVehicleTickMs);
-    carry_ %= kVehicleTickMs;
     dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
     advanceBalloon(); // seg3:28ED runs its own frames: no drive, no Dr. Drago (seg2:1C37)
     for (int p = 0; p < kPlayerSlots; ++p) {
@@ -321,6 +327,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
                 airSet_[size_t(p)] = true;
                 if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
             } else {
+                if (trace_) std::cerr << "TRACE step p=" << p << " " << from << "->" << field << " pres=" << now << "\n";
                 stepPending_[size_t(p)] = true; // consumed by the next movement tick
                 labelField_ = -1;               // seg2:1F36: leaving a field clears DS:B632
                 queueDragoTrail(p, from, 0); // seg2:1FF5: the field the holder leaves
@@ -604,7 +611,7 @@ SDL_Point GameScreen::viewOrigin() const {
 // (seg5:2FB4) while [Setup] Colorcycle is on.
 void GameScreen::cyclePalette(bool on) {
     if (!world_ || !world_->format->palette || world_->format->palette->ncolors < 0x9A) return;
-    const int phase = on ? int((SDL_GetTicks() + cycleOffset_) / 50 % 10) : 0;
+    const int phase = on ? int(cycleNow() / 50 % 10) : 0;
     if (phase == cyclePhase_) return;
     cyclePhase_ = phase;
     SDL_Color colors[10];
@@ -655,7 +662,12 @@ void GameScreen::updateRouteArrows() {
         return;
     }
     const int field = game_.playerField(p);
-    if (p == arrowsPlayer_ && field == arrowsField_ && game_.turnSerial() == arrowsTurn_) return;
+    // The destination too: a network client's window built them for its own title game
+    // before the host's state came (round mp-net-hotseat3: the arrows pointed elsewhere).
+    if (p == arrowsPlayer_ && field == arrowsField_ && game_.turnSerial() == arrowsTurn_
+        && game_.destination() == arrowsDestination_)
+        return;
+    arrowsDestination_ = game_.destination();
     arrowsPlayer_ = p;
     arrowsField_ = field;
     arrowsTurn_ = game_.turnSerial();
@@ -707,9 +719,10 @@ void GameScreen::drawSurroundingsArrows(const SDL_Rect& target, SDL_Point origin
 }
 
 void GameScreen::tickAmbient(bool views) {
-    const Uint32 now = SDL_GetTicks();
+    const Uint32 now = frameClock_ ? frameHostMs_ : SDL_GetTicks(); // network: the host's frame
     // seg8:83B4: without [Setup] Animations nothing moves (the tiles keep their state).
     if (!ambientMap_ || !world_ || settings_.value[Settings::Animations] == 0) { ambientLast_ = now; return; }
+    if (frameClock_) ambientLast_ -= ambientLast_ % kVehicleTickMs; // passes on whole multiples
     int passes = int((now - ambientLast_) / kVehicleTickMs); // one per idle pass of seg2:1C37
     if (passes <= 0) return;
     ambientLast_ += Uint32(passes) * kVehicleTickMs;
@@ -723,6 +736,11 @@ void GameScreen::tickAmbient(bool views) {
     const std::array<int, 4> view{origin.x / WorldMap::kTile, origin.y / WorldMap::kTile, size.width, size.height};
     if (view != ambientView_) {
         ambientView_ = view;
+        // RECOMP (network game): the original draws these numbers from the game's rand at a
+        // rate that depends on waiting (ambient.hpp), the rebuild from a generator of its own;
+        // so that every machine's window shows the same animations, it starts the objects of a
+        // new view from a value of that view (the windows change their view in the same frame).
+        if (frameClock_) ambientRng_.srand(uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]));
         ambient_.setView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
     }
     for (int i = 0; i < passes; ++i) ambient_.tick(*ambientMap_, ambientRng_, changed, sounds);
@@ -762,7 +780,7 @@ void GameScreen::drawMap() {
         } catch (const std::exception&) {
             ambientMap_.reset();
         }
-        ambientLast_ = SDL_GetTicks();
+        ambientLast_ = frameClock_ ? frameHostMs_ : SDL_GetTicks();
         worldSeason_ = season;
         if (world_ && world_->format->palette && world_->format->palette->ncolors >= 0x9A)
             for (int i = 0; i < 10; ++i) cycleBase_[size_t(i)] = world_->format->palette->colors[0x90 + i];

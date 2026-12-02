@@ -42,7 +42,11 @@ void GameWindow::updateComputerSale() {
                 break;
             }
     if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    const ForcedSaleOp op = saleReplay_.poll(replayNow(), d);
+    ForcedSaleOp op = saleReplay_.poll(replayNow(), d);
+    for (int i = 0; op.kind == ForcedSaleOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
+        saleReplay_.expireWait();
+        op = saleReplay_.poll(replayNow(), d);
+    }
     if (op.kind != ForcedSaleOp::None) computerOpDone();
     performSaleOp(op);
 }

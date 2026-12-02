@@ -89,6 +89,12 @@ private:
     bool waitLogo(bool hold);
     static constexpr Uint32 kFrameMs = 16; // recomp frame period (as the former fixed wait)
     static void waitFrame(Uint32 frameStart);
+    static long long wallMs();
+    static void waitWallFrame();                  // --shot-every: frames on the wall clock's grid
+    void shootEvery();                            // --shot-every: numbered screenshot and stamp
+    std::string windowStamp();
+    long long frameWall_ = 0;                     // the current frame's start on the wall clock
+    Uint32 frameTicks_ = 0;                       // the current frame's start (SDL ticks)
     bool swallowLogoSkip(const SDL_Event& event); // the rest of the key / click that ended the logo
     Settings menuSettings();                 // the layout in use (--[no-]widescreen may override the setting)
     void applySettings(const Settings& s);   // saved; the OPTION window shows the same smoothing
@@ -163,6 +169,13 @@ private:
     void dispatchEvent(const SDL_Event& event);
     std::optional<InputMessage> sharedInput(const SDL_Event& event);
     void replayInput(const InputMessage& input);
+    void ownInput(const InputMessage& input);    // a client's own, sent back by the host
+    void followHost(bool eventsPart = false);     // a client: the host's show of the frame shown
+    static SDL_Event eventOf(const InputMessage& input, SDL_Point& mouse);
+    bool windowOverMap();                          // a window over the map takes a point
+    void anchor(InputMessage& input, int x, int y); // a point relative to its window (protocol 12)
+    InputMessage placed(InputMessage input);       // and back through this window's geometry
+    SDL_Point ownMouse_{0, 0};
     void pointOf(InputMessage& input);           // this window's presentation point
     bool pointReached(const InputMessage& input); // this window has reached the owner's
     bool takeReplay(const InputMessage& input);   // a client: now, or held until reached
@@ -172,6 +185,9 @@ private:
     // seg3:4266, forced sale seg1:50D1, card press seg3:4161, target choice) are made by the
     // host's window on its clock; a client makes each only after the host has (ShowState).
     bool computerOpAllowed() const { return !netClient_ || computerOps_ < hostComputerOps_; }
+    // RECOMP (round mp-net-hotseat3): a client makes the computer's next window step when the
+    // host's window has made it (at the host's time), not by its own wait.
+    bool hostOpDue() const { return netClient_ && computerOps_ < hostComputerOps_; }
     void computerOpDone() { ++computerOps_; }
     uint32_t computerOps_ = 0, hostComputerOps_ = 0;
     uint32_t computerCloses_ = 0, hostComputerCloses_ = 0; // seg6:0FB4's closes of a computer's messages
@@ -188,6 +204,8 @@ private:
     void followHostSettings(const ShowState& host);
     std::optional<Settings> localSettings_; // a client's own [Setup] while it shows the host's
     std::string lastTrace_;
+    uint64_t tracedRevision_ = 0;
+    void traceRevision(const char* part); // --net-trace: the revision shown, with the frame's clock
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every
     void scriptedDrive(bool hold); // --press Drive / DriveStop

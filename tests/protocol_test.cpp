@@ -251,7 +251,7 @@ int main() {
         auto badSlot = ProtocolCodec::encode(SlotShowMessage{SlotShow{4, true, 3, -2, false, false}});
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
         badSlot = ProtocolCodec::encode(SlotShowMessage{slot});
-        badSlot.back() = 2; // a flag is 0 or 1
+        badSlot[badSlot.size() - 9] = 2; // a flag is 0 or 1 (the last one before the two times)
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
         // A notice keeps its maker (protocol 9).
         Notice made;
@@ -278,7 +278,21 @@ int main() {
         click.clicks = 2;
         click.x = 838;
         click.y = 710;
+        click.anchor = InputAnchor::Right; // protocol 12: relative to its window
+        click.base = 1024;
         CHECK(roundTrip(click, towns, out) && std::get<InputMessage>(out) == click);
+        { // an unknown anchor or an implausible canvas width is refused
+            auto bad = ProtocolCodec::encode(click);
+            bad[4 + 1 + 1 + 1 + 4 + 2 + 1 + 1 + 1 + 4 + 4] = kInputAnchors;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            InputMessage tiny = click;
+            tiny.base = 10;
+            bad = ProtocolCodec::encode(tiny);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        // The host's frames (protocol 12).
+        CHECK(roundTrip(TickMessage{123456, 7890, 4321, true}, towns, out)
+              && std::get<TickMessage>(out) == (TickMessage{123456, 7890, 4321, true}));
         corpus.push_back(ProtocolCodec::encode(click));
         auto badInput = ProtocolCodec::encode(click);
         badInput[6] = 9; // no such kind

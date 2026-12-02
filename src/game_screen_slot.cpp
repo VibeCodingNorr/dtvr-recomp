@@ -44,6 +44,32 @@ void GameScreen::updateSlotFollow(Uint32 now) {
     if (game_.spinSerial() == seenSpin_ && !game_.spinPending()) t.endFollow(now);
 }
 
+void GameScreen::followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs, uint32_t realMs) {
+    frameHostMs_ = hostMs;
+    clock_.follow(presentationMs, realMs);
+    animClock_.follow(sceneMs, realMs);
+}
+
+AnchorFrame GameScreen::anchorFrame(bool windowOpen) const {
+    AnchorFrame f;
+    f.width = layout_.width;
+    f.height = layout_.height;
+    f.baseWidth = layout_.baseWidth;
+    f.map = layout_.map;
+    const ScreenRect client = layout_.mapClient();
+    f.zoom = zoomFactor();
+    f.view = ScreenRect{client.x + layout_.viewport.x, client.y + layout_.viewport.y, layout_.viewport.w / f.zoom * f.zoom,
+                        layout_.viewport.h / f.zoom * f.zoom};
+    const SDL_Point origin = viewOrigin();
+    f.originX = origin.x;
+    f.originY = origin.y;
+    f.crossOpen = mouseControl_.isOpen();
+    const SDL_Rect box = mouseControl_.box();
+    f.cross = ScreenRect{box.x, box.y, box.w, box.h};
+    f.windowOpen = windowOpen;
+    return f;
+}
+
 GameScreen::MapView GameScreen::mapView() const {
     const int p = game_.currentPlayer();
     return MapView{origin_.x, origin_.y, p >= 0 && p < kPlayerSlots && zoom_[size_t(p)]};

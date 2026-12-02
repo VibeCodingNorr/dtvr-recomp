@@ -28,6 +28,7 @@ public:
     void open(int x, int y);
     void close() { open_ = false; }
     bool isOpen() const { return open_; }
+    SDL_Rect box() const { return box_; }
     // The key to post on release of the left button, SDLK_UNKNOWN otherwise; `closed`
     // tells the caller the window went away (release or right button).
     SDL_Keycode handle(const SDL_Event& event, bool& closed);

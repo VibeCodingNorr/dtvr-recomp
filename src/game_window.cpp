@@ -3,6 +3,9 @@
 // 127, see game_window.hpp): set-up, title, menu commands and the loop.
 #include "game_window.hpp"
 
+#include <fstream>
+#include <sstream>
+
 #include <chrono>
 
 #include "board.hpp"
@@ -274,13 +277,71 @@ void GameWindow::waitFrame(Uint32 frameStart) {
     SDL_Delay(frameWaitMs(SDL_GetTicks() - frameStart, kFrameMs));
 }
 
+long long GameWindow::wallMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+// Developer aid (--shot-every MS, recomp): the frames of every process on this machine start
+// on the wall clock's grid of kFrameMs, so two processes draw at the same instant (unless one
+// overran its frame, which the stamp's `wall` shows).
+void GameWindow::waitWallFrame() {
+    const long long now = wallMs();
+    const long long next = (now / kFrameMs + 1) * kFrameMs;
+    SDL_Delay(Uint32(std::max(1LL, next - now)));
+}
+
+// --shot-every MS: the first frame of every wall-clock period of MS is saved as
+// name-<wall time / MS>.bmp, with name-<...>.txt: the frame's start on the wall clock and the
+// presentation stamp (GameScreen::presentationStamp, GameWindow::windowStamp).
+void GameWindow::shootEvery() {
+    const long long tick = (frameWall_ - options_.shotDelayMs) / options_.shotEveryMs;
+    if (tick == lastShotTick_) return;
+    const bool first = lastShotTick_ < 0;
+    lastShotTick_ = tick;
+    if (first) return;
+    const std::string path = numberedShotPath(options_.screenshot, int(tick % 1000000));
+    displayControl_.screenshot(path);
+    std::ofstream stamp(path.substr(0, path.find_last_of('.')) + ".txt");
+    stamp << "wall=" << frameWall_ << "\n" << windowStamp() << screen_.presentationStamp(SDL_GetTicks());
+}
+
+// The window's part of the stamp: the state shown and the windows open.
+std::string GameWindow::windowStamp() {
+    const Game& g = play_.game();
+    std::ostringstream o;
+    o << "revision=" << (netClient_ ? netClient_->mirrorRevision() : play_.host().revision()) << "\n";
+    // The host frame shown (protocol 12): the host's own, or the one a client took.
+    const TickMessage* hostFrame = netClient_ ? netClient_->frame() : nullptr;
+    o << "hostframe=" << (netClient_ ? (hostFrame ? hostFrame->hostMs : 0) : frameTicks_) << "\n";
+    o << "phase=" << int(g.phase()) << "\ncurrent=" << g.currentPlayer() << "\n";
+    o << "menu=" << (menu_.isOpen() ? menu_.name() : "-") << "\n";
+    o << "windows=" << screen_.estates().isOpen() << cards_.isOpen() << screen_.cardShop().isOpen()
+      << screen_.invest().isOpen() << screen_.statement().isOpen() << (play_.game().phase() == Game::Phase::Risiko)
+      << screen_.announcement().active() << screen_.finish().active() << screen_.balance().active()
+      << screen_.film().active() << screen_.sight().isOpen() << screen_.selectPlayer().isOpen()
+      << screen_.flight().isOpen() << screen_.nails().isOpen() << "\n";
+    return o.str();
+}
+
 int GameWindow::run() {
     if (!waitLogo(options_.logo)) return 0;
     start();
     for (int frame = 1; running_; ++frame) {
         const Uint32 frameStart = SDL_GetTicks();
+        frameTicks_ = frameStart;
+        frameWall_ = wallMs();
         updateFrame(frame);
         releaseRisikoInput(); // the next pump after the CHANCE blink, behind its result's messages
+        // Protocol 12: the input part of the frame (the host's marker, a client's host input).
+        if (netHost_) {
+            netHost_->setShow(hostShow()); // what the frame logic changed goes with it
+            traceRevision("events");
+            netHost_->beginEvents();
+        } else if (netClient_) {
+            followHost(true);
+            traceRevision("events");
+        }
         SDL_Event event;
         while (SDL_PollEvent(&event)) dispatchEvent(event); // STAT first: it is modal
         displayControl_.beginFrame();
@@ -294,17 +355,11 @@ int GameWindow::run() {
         if (!options_.screenshot.empty() && (last || !options_.smokeTest)) displayControl_.screenshot(options_.screenshot);
         if (scripted_.takeShot() && !options_.screenshot.empty()) // --press Shot: name-N.bmp
             displayControl_.screenshot(numberedShotPath(options_.screenshot, ++shots_));
-        if (options_.shotEveryMs && !options_.screenshot.empty()) { // --shot-every: name-<wall time / MS>.bmp
-            const long long tick = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                       std::chrono::system_clock::now().time_since_epoch()).count() / options_.shotEveryMs;
-            if (tick != lastShotTick_) {
-                if (lastShotTick_ >= 0) displayControl_.screenshot(numberedShotPath(options_.screenshot, int(tick % 1000000)));
-                lastShotTick_ = tick;
-            }
-        }
+        if (options_.shotEveryMs && !options_.screenshot.empty()) shootEvery(); // --shot-every
         SDL_RenderPresent(renderer_);
         if (last) break;
-        waitFrame(frameStart);
+        if (options_.shotEveryMs) waitWallFrame(); // the frames of every process on one grid
+        else waitFrame(frameStart);
     }
     // seg5:23A5 (from the main loop's end, seg1:0037 / 00BC): the wait cursor from 23C2
     // while the game shuts down; it stays until the window is gone (SDL frees it at exit).

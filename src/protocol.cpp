@@ -57,11 +57,13 @@ bool readStep(wire::Reader& r, ClockStep& s) {
 void writeSlotShow(std::vector<uint8_t>& o, const SlotShow& s) {
     for (int32_t v : {s.spin, s.pass, s.stopPass}) wire::i32(o, v);
     for (bool b : {s.lever, s.released, s.cancelled}) wire::u8(o, b);
+    wire::u32(o, s.leverAt);
+    wire::u32(o, s.releasedAt);
 }
 
 bool readSlotShow(wire::Reader& r, SlotShow& s) {
     return r.i32(s.spin, 0, kInt) && r.i32(s.pass, 0, kInt) && r.i32(s.stopPass, -1, kInt) && r.flag(s.lever)
-           && r.flag(s.released) && r.flag(s.cancelled);
+           && r.flag(s.released) && r.flag(s.cancelled) && r.u32(s.leverAt) && r.u32(s.releasedAt);
 }
 
 } // namespace
@@ -175,6 +177,8 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u8(o, m->clicks);
         wire::i32(o, m->x);
         wire::i32(o, m->y);
+        wire::u8(o, uint8_t(m->anchor));
+        wire::u16(o, m->base);
         wire::u64(o, m->revision);
         wire::i32(o, m->field);
         wire::u8(o, m->moving);
@@ -185,6 +189,9 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: input slot out of range");
         wire::u8(o, uint8_t(m->slot));
         wire::u64(o, m->revision);
+    } else if (const auto* m = std::get_if<TickMessage>(&message)) {
+        for (uint32_t v : {m->hostMs, m->presentationMs, m->sceneMs}) wire::u32(o, v);
+        wire::u8(o, m->events);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -342,13 +349,15 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::Input: {
         InputMessage m;
-        uint8_t slot = 0, kind = 0;
+        uint8_t slot = 0, kind = 0, anchor = 0;
         ok = r.u8(slot) && slot < kPlayerSlots && r.u8(kind) && kind < kInputKinds && r.i32(m.key, -kInt, kInt)
              && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button) && m.button <= 5 && r.u8(m.clicks)
-             && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536) && r.u64(m.revision)
+             && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536) && r.u8(anchor) && anchor < kInputAnchors
+             && r.u16(m.base) && m.base >= 320 && m.base <= 8192 && r.u64(m.revision)
              && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt);
         m.slot = slot;
         m.kind = InputKind(kind);
+        m.anchor = InputAnchor(anchor);
         put(std::move(m));
         break;
     }
@@ -363,6 +372,12 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         uint8_t slot = 0;
         ok = r.u8(slot) && slot < kPlayerSlots && r.u64(m.revision);
         m.slot = slot;
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Tick: {
+        TickMessage m;
+        ok = r.u32(m.hostMs) && r.u32(m.presentationMs) && r.u32(m.sceneMs) && r.flag(m.events);
         put(std::move(m));
         break;
     }

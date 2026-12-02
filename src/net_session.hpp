@@ -70,9 +70,15 @@ public:
     // network player's machine to the other clients and the hook).
     void shareViewPass(const ViewPassMessage& pass) { relay(-1, pass); }
     void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
+    // RECOMP (protocol 12): the start of the host window's frame with its clocks (sent before
+    // anything else of the frame), and the start of its input part, which begins with the
+    // state the frame logic made. See TickMessage.
+    void beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs);
+    void beginEvents();
 
 private:
     void relay(int except, const Message& m); // to every playing peer but `except`
+    TickMessage tick_;
     void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();
     int slotOf(int peer) const;
@@ -156,8 +162,20 @@ public:
         inputHook_ = std::move(input);
         doneHook_ = std::move(done);
     }
+    // Protocol 12: this client's own input as the host sent it back (in the frame it took it).
+    void setOwnInputHook(std::function<void(const InputMessage&)> hook) { ownHook_ = std::move(hook); }
     void release();
     bool held() const { return held_; }
+    // RECOMP (protocol 12): the host's frames (TickMessage). update() takes at most one host
+    // frame, kPresentationDelayMs after the host made it (on the host clock, estimated from
+    // the ticks' arrival), up to its input part; drainEvents() takes the input part. A client
+    // that has fallen behind takes the older frames whole. Messages before the first tick
+    // are taken at once.
+    static constexpr uint32_t kPresentationDelayMs = 40;
+    void drainEvents();
+    // The host frame the window shows now (none before the first).
+    const TickMessage* frame() const { return frame_ ? &*frame_ : nullptr; }
+    bool frameTaken() const { return frameTaken_; } // a host frame was taken by the last update()
 
 private:
     NetTransport& net_;
@@ -178,13 +196,21 @@ private:
     uint32_t showCount_ = 0;
     std::function<uint32_t()> clock_;
     std::optional<uint32_t> hostOffset_;
-    void drain();
+    enum class Part { Frame, Events };
+    void drain(Part part);
+    void catchUp();
+    bool due(const TickMessage& t) const;
+    void noteTick(const TickMessage& t);
+    std::optional<TickMessage> frame_;
+    bool frameTaken_ = false;
+    std::deque<int32_t> offsets_; // host clock minus this clock at the ticks' arrival (the latest)
     void handle(Message& m);
     std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)
     bool held_ = false;
     std::function<bool(const InputMessage&)> inputHook_;
     std::function<void(const ViewPassMessage&)> viewPassHook_;
     std::function<void(int, uint64_t)> doneHook_;
+    std::function<void(const InputMessage&)> ownHook_;
     bool lost_ = false;
     std::string reason_;
 };

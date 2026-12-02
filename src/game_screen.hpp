@@ -6,6 +6,7 @@
 
 #include "dac_texture.hpp"
 #include "layout.hpp"
+#include "input_anchor.hpp"
 #include "map_scroll.hpp"
 #include "event_scenes.hpp"
 #include "mouse_control_view.hpp"
@@ -185,11 +186,34 @@ public:
     struct MapView { int x = 0, y = 0; bool zoom = false; };
     MapView mapView() const;
     void followView(const MapView& view);
+    // RECOMP (protocol 12): this window's geometry for a point of the input owner
+    // (input_anchor.hpp); `windowOpen`: a window over the map takes the point.
+    AnchorFrame anchorFrame(bool windowOpen) const;
     // The field a player's vehicle is drawn on (protocol 11: the input's presentation point).
     int shownField(int player) const { return player >= 0 && player < kPlayerSlots ? shownField_[size_t(player)] : -1; }
     // RECOMP (protocol 11): the water cycle runs on the host window's clock (`offset` ms
     // added to this window's).
     void setCycleClock(uint32_t offset) { cycleOffset_ = offset; }
+    // RECOMP (protocol 12, a network game): every window's presentation runs on the host
+    // window's frames. The host's and each client's window count the vehicles' and the
+    // ambient animations' 20 ms passes on whole multiples of the presentation clocks (not
+    // from their own first frame), and the water cycle on the frame's host clock; a client
+    // takes the host frame's clocks (followFrame) instead of its own.
+    void setFrameClock(bool network) {
+        frameClock_ = network;
+        if (!network) return;
+        anim_.fill(VehicleAnimation{}); // the first animations from pass 0 (game_screen_map.cpp)
+        worldSeason_ = -1; // the world and its ambient animations afresh, as at every machine
+    }
+    void followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs, uint32_t realMs);
+    void setFrameHostMs(uint32_t hostMs) { frameHostMs_ = hostMs; } // the host's own frames
+    // Developer option --net-trace: a line on stderr whenever a vehicle starts a step.
+    void setTrace(bool trace) { trace_ = trace; }
+    // Developer aid (--shot-every, recomp): the presentation's moving quantities of the frame
+    // drawn last, one `key=value` per line, written beside each numbered screenshot so that a
+    // difference between two machines' pictures can be told from sampling (docs/architecture.md
+    // "Measuring a network game against hotseat").
+    std::string presentationStamp(Uint32 realNow) const;
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -364,6 +388,10 @@ private:
     std::array<SDL_Color, 10> cycleBase_{};        // palette entries 0x90..0x99 as loaded
     int cyclePhase_ = 0;
     uint32_t cycleOffset_ = 0; // setCycleClock
+    bool frameClock_ = false;  // setFrameClock
+    bool trace_ = false;       // setTrace
+    uint32_t frameHostMs_ = 0; // the host window's clock of the frame shown (frameClock_)
+    uint32_t cycleNow() const { return frameClock_ ? frameHostMs_ : SDL_GetTicks() + cycleOffset_; }
     Surface viewRgb_{nullptr, SDL_FreeSurface};    // the visible world area, converted
     Texture viewTexture_{nullptr, SDL_DestroyTexture};
     void cyclePalette(bool on);
@@ -430,7 +458,7 @@ private:
     // seg2:482C / 4A7B: the route arrows of the current vehicle, set when it comes to
     // rest on a field (or a new turn starts there) and cleared when it drives off.
     RouteArrows routeArrows_;
-    int arrowsPlayer_ = -1, arrowsField_ = -1, arrowsTurn_ = -1;
+    int arrowsPlayer_ = -1, arrowsField_ = -1, arrowsTurn_ = -1, arrowsDestination_ = -1;
     void updateRouteArrows();
     void drawRouteArrows(const SDL_Rect& target, SDL_Point origin, int z);
     // Umfeld's blinking edge arrows (seg6:3A14); surroundShownAt_ is their last show.
@@ -518,6 +546,7 @@ struct GameWindowOptions {
     // Developer option --shot-every MS: a screenshot whenever the wall clock passes a multiple
     // of MS, numbered by that multiple, so two processes' pictures of one moment pair up.
     uint32_t shotEveryMs = 0;
+    uint32_t shotDelayMs = 0; // --shot-delay: a client's shots of the host frames it shows
     bool openStages = false;      // tests: open the stage count window at the start
     bool openOverview = false;    // tests: open Übersicht at the start
     bool openSurroundings = false; // tests: start Umfeld

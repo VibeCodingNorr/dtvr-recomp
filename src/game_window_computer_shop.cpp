@@ -37,7 +37,11 @@ void GameWindow::updateComputerShop() {
     d.activeChoice = shop.activeChoice();
     d.entryIndex = g.computerShopIndex();
     if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    const CardShopOp op = shopReplay_.poll(replayNow(), d);
+    CardShopOp op = shopReplay_.poll(replayNow(), d);
+    for (int i = 0; op.kind == CardShopOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
+        shopReplay_.expireWait();
+        op = shopReplay_.poll(replayNow(), d);
+    }
     if (op.kind != CardShopOp::None) computerOpDone();
     performShopOp(op);
 }

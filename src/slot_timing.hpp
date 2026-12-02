@@ -31,9 +31,12 @@ struct SlotShow {
     int32_t stopPass = -1;  // the pass his stop key was taken in (seg2:6AA2), -1 none
     bool released = false;  // he let the window slide out (seg2:6B08)
     bool cancelled = false; // he took the roll back: the window closed at once (seg2:69AD)
+    // Protocol 12: the presentation time (the host window's clock every window runs on) of
+    // the lever and of the slide-out key, 0xFFFFFFFF none: a follower takes them as they are.
+    uint32_t leverAt = 0xFFFFFFFFu, releasedAt = 0xFFFFFFFFu;
     bool operator==(const SlotShow& o) const {
         return spin == o.spin && lever == o.lever && pass == o.pass && stopPass == o.stopPass && released == o.released
-               && cancelled == o.cancelled;
+               && cancelled == o.cancelled && leverAt == o.leverAt && releasedAt == o.releasedAt;
     }
     bool operator!=(const SlotShow& o) const { return !(*this == o); }
 };
