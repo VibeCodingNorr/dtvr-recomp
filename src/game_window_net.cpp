@@ -92,6 +92,8 @@ ShowState GameWindow::hostShow() {
     s.viewZoom = view.zoom;
     s.clockMs = SDL_GetTicks();
     s.computerOps = computerOps_;
+    s.views = screen_.settings().value[Settings::Views] != 0;
+    s.animations = screen_.settings().value[Settings::Animations] != 0;
     return s;
 }
 
@@ -181,6 +183,7 @@ void GameWindow::updateNet() {
             screen_.followSlot(show->slot); // another player's spin as his window plays it
             if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
             hostComputerOps_ = show->computerOps;
+            followHostSettings(*show);
             if (netClient_->showCount() != showSeen_) { // a new one: the host's clock now
                 showSeen_ = netClient_->showCount();
                 screen_.setCycleClock(show->clockMs - SDL_GetTicks());
@@ -198,6 +201,17 @@ void GameWindow::updateNet() {
 // The network game ends (recomp): the client's connection is gone, or host or client left
 // for the title (MAIN1's Neues Spiel, 1060). Nothing of the session survives, so a game
 // loaded or started afterwards is a local game and never reaches the other machines.
+// RECOMP (round mp-net-hotseat): a client's window shows the view points and the map's
+// animations as the host's does ([Setup] Views, Animations); its own come back afterwards.
+void GameWindow::followHostSettings(const ShowState& host) {
+    Settings s = screen_.settings();
+    if ((s.value[Settings::Views] != 0) == host.views && (s.value[Settings::Animations] != 0) == host.animations) return;
+    if (!localSettings_) localSettings_ = s;
+    s.value[Settings::Views] = host.views ? 1 : 0;
+    s.value[Settings::Animations] = host.animations ? 1 : 0;
+    screen_.applySettings(s);
+}
+
 void GameWindow::endNetworkGame() {
     if (!netHost_ && !netClient_) return;
     netHost_.reset();
@@ -215,6 +229,8 @@ void GameWindow::endNetworkGame() {
     ownerAwait_ = 0;
     screen_.setFollowSlots({});
     screen_.setCycleClock(0);
+    if (localSettings_) screen_.applySettings(*localSettings_); // this machine's own again
+    localSettings_.reset();
     showSeen_ = 0;
     lobby_.close();
 }

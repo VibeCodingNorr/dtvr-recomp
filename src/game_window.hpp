@@ -184,6 +184,8 @@ private:
     bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
     uint64_t ownerAwait_ = 0;  // the revision its commands produced
     uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)
+    void followHostSettings(const ShowState& host);
+    std::optional<Settings> localSettings_; // a client's own [Setup] while it shows the host's
     std::string lastTrace_;
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every

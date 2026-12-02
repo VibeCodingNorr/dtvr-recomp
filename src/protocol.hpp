@@ -150,11 +150,17 @@ struct ShowState {
     // The computer's window operations the host's window has made in the network game: a
     // client makes its own only up to this count (the same steps, the host's timing).
     uint32_t computerOps = 0;
+    // The host's [Setup] Views and Animations: the view points stop a human's vehicle
+    // (seg2:1DE2) and the map's animations run as on the one screen (round mp-net-hotseat:
+    // a client with Views off drove past the view point the host's vehicle stopped at, and
+    // the host's Return was refused there for ever).
+    bool views = false, animations = false;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
-               && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps;
+               && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
+               && animations == o.animations;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and
