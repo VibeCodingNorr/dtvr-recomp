@@ -189,7 +189,6 @@ bool GameWindow::takeReplay(const InputMessage& m) {
         return true;
     }
     heldReplay_ = m; // the host's later messages wait behind it (NetClientSession::release)
-    ++heldSerial_;
     return false;
 }
 
@@ -197,16 +196,16 @@ bool GameWindow::takeReplay(const InputMessage& m) {
 // stands without having reached the owner's point, it catches up with the host's state: the
 // vehicles are put where the game has them and the messages the owner had already closed
 // (before his front one, or all when he showed none at that revision) are taken away. The
-// input is replayed only on the owner's point, never on another state; a point still not
-// reached after that is reported on stderr (a bug to fix) and the stream stays held.
+// input is replayed on the owner's point; a point still not reached after that is reported on
+// stderr (a bug to fix), the host's whole state is asked for again and the input is replayed
+// on the state caught up with: the stream is never held for good (tester, round
+// mp-net-hotseat3: a held stream also held the host's Pending, which waited for this window).
 void GameWindow::updateHeldReplay() {
     if (!heldReplay_ || !netClient_) return;
     if (!pointReached(*heldReplay_)) {
         InputMessage here;
         pointOf(here);
         if (here.moving || here.revision < heldReplay_->revision) return; // its drive / the state comes
-        if (resyncs_ == heldSerial_) return; // caught up already: reported below
-        resyncs_ = heldSerial_;
         std::cerr << "Netzwerkspiel: Darstellung holt den Stand des Hosts ein (Feld " << here.field << " statt "
                   << heldReplay_->field << ", Meldung " << here.notice << " statt " << heldReplay_->notice << ")\n";
         screen_.snapVehicles();
@@ -215,8 +214,9 @@ void GameWindow::updateHeldReplay() {
             screen_.messages().dismiss();
         screen_.advanceVehicles(screen_.presentationNow());
         if (!pointReached(*heldReplay_)) {
-            std::cerr << "Netzwerkspiel: FEHLER Darstellungspunkt nach dem Einholen nicht erreicht\n";
-            return;
+            std::cerr << "Netzwerkspiel: FEHLER Darstellungspunkt nach dem Einholen nicht erreicht; "
+                         "Stand des Hosts neu angefordert\n";
+            netClient_->requestSnapshot();
         }
     }
     const InputMessage m = *heldReplay_;

@@ -191,7 +191,6 @@ private:
     void computerOpDone() { ++computerOps_; }
     uint32_t computerOps_ = 0, hostComputerOps_ = 0;
     uint32_t computerCloses_ = 0, hostComputerCloses_ = 0; // seg6:0FB4's closes of a computer's messages
-    uint64_t heldSerial_ = 0, resyncs_ = 0; // held inputs / the last one caught up
     SDL_Point replayMouse_{0, 0}; // the owner's last replayed mouse position
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
