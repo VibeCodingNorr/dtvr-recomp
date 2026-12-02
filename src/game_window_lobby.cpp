@@ -112,6 +112,7 @@ void GameWindow::startNetworkGame() {
     // No question or message of the lobby outlives the start (not only by the modal window).
     screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText; });
     lobbyDialogs_.answered();
+    lobbyDialogs_.removeAnswered();
     host->takeEvents();
     shows_ = ShowState{}; // the presentations are counted from here (recomp)
     startGame(true);

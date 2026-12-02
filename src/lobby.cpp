@@ -99,7 +99,7 @@ void LobbyHost::update(uint32_t nowMs) {
             bool freed = false;
             for (int s = 0; s < kPlayerSlots; ++s)
                 if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == e.peer) {
-                    slots_[size_t(s)] = LobbySlot{LobbySlotKind::Open, 0, names_[size_t(s)]};
+                    slots_[size_t(s)] = LobbySlot{origin_[size_t(s)], 0, names_[size_t(s)]}; // as before him
                     freed = true;
                 }
             if (joined || freed) {
@@ -117,6 +117,10 @@ void LobbyHost::update(uint32_t nowMs) {
             std::string error;
             if (!ProtocolCodec::decode(e.body, board_, towns_, m, error)) {
                 net_->disconnect(e.peer);
+                break;
+            }
+            if (const auto* seat = std::get_if<SeatRequestMessage>(&m)) { // recomp: his own driver
+                requestSeat(e.peer, seat->slot); // refused silently: the next Lobby shows the truth
                 break;
             }
             const auto* hello = std::get_if<HelloMessage>(&m);
@@ -170,14 +174,38 @@ bool LobbyHost::setSlot(int slot, LobbySlotKind kind, int peer) {
     if (kind == LobbySlotKind::Remote) {
         const Peer* p = find(peer);
         if (!p || p->state != Peer::State::Joined) return false;
-        for (LobbySlot& s : slots_) // a peer plays one slot
-            if (s.kind == LobbySlotKind::Remote && s.peer == peer) s = LobbySlot{LobbySlotKind::Open, 0, s.name};
+        for (int i = 0; i < kPlayerSlots; ++i) // a peer plays one slot; his earlier one is as before him
+            if (slots_[size_t(i)].kind == LobbySlotKind::Remote && slots_[size_t(i)].peer == peer && i != slot)
+                slots_[size_t(i)] = LobbySlot{origin_[size_t(i)], 0, names_[size_t(i)]};
+        if (slots_[size_t(slot)].kind != LobbySlotKind::Remote) origin_[size_t(slot)] = slots_[size_t(slot)].kind;
     }
     LobbySlot& s = slots_[size_t(slot)];
     s.kind = kind;
     s.peer = kind == LobbySlotKind::Remote ? peer : 0;
     const Peer* p = kind == LobbySlotKind::Remote ? find(peer) : nullptr;
     s.name = p && !p->name.empty() ? p->name : names_[size_t(slot)];
+    broadcast();
+    return true;
+}
+
+bool LobbyHost::requestSeat(int peer, int slot) {
+    const Peer* p = find(peer);
+    if (!p || p->state != Peer::State::Joined || started_ || slot < 0 || slot >= kPlayerSlots) return false;
+    const LobbySlotKind k = slots_[size_t(slot)].kind;
+    if (k != LobbySlotKind::Open && k != LobbySlotKind::Computer) return false; // not a human's, not another's
+    return setSlot(slot, LobbySlotKind::Remote, peer);
+}
+
+bool LobbyHost::removePeer(int peer, const std::string& reason, uint32_t nowMs) {
+    const Peer* p = find(peer);
+    if (!p || started_) return false;
+    send(peer, JoinResultMessage{false, peer, reason.substr(0, kMaxReasonBytes)});
+    closing_.emplace_back(peer, nowMs + kRefusalLingerMs);
+    peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == peer; }),
+                 peers_.end());
+    for (int s = 0; s < kPlayerSlots; ++s) // his driver is off (user decision 2026-12-02)
+        if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == peer)
+            slots_[size_t(s)] = LobbySlot{LobbySlotKind::Open, 0, names_[size_t(s)]};
     broadcast();
     return true;
 }
@@ -242,6 +270,11 @@ void LobbyHost::broadcast() {
     }
 }
 
+bool LobbyClient::requestSeat(int slot) {
+    if (state_ != State::Joined || slot < 0 || slot >= kPlayerSlots) return false;
+    return net_->send(0, ProtocolCodec::encode(SeatRequestMessage{slot}));
+}
+
 std::unique_ptr<LobbyClient> LobbyClient::join(const std::string& address, uint16_t port, const HelloMessage& mine,
                                                const Board& board, const std::vector<Town>& towns, std::string& error,
                                                const NetOptions& options) {
@@ -282,6 +315,7 @@ void LobbyClient::update() {
             if (const auto* r = std::get_if<JoinResultMessage>(&m)) {
                 if (r->accepted) {
                     state_ = State::Joined;
+                    wasJoined_ = true;
                     peer_ = r->peer;
                 } else {
                     state_ = State::Refused;

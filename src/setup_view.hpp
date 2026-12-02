@@ -58,7 +58,9 @@ public:
     void leaveHost(); // back to PLAYER's own drivers; network drivers become off
     bool hostMode() const { return host_.active; }
     // RECOMP ADDITION: PLAYER as the joiner's window once the join dialog (src/join_view.hpp)
-    // connected: the drivers and names show the host's assignment read-only
+    // connected: the drivers and names show the host's assignment; a driver that is off or
+    // a computer's asks the host for it (SeatRequest, user decision 2026-12-02), the others
+    // answer with sound 7 like a disabled SBBUTTON (seg1:1357)
     // (src/player_lobby.hpp PlayerClientView), the strip the state; Stop / Escape leave.
     void setClientView(const PlayerClientView& view);
     bool clientMode() const { return client_.active; }
@@ -68,7 +70,7 @@ public:
         if (field < 0 || field >= kPlayerSlots) return false;
         return client_.active || (host_.active && host_.network[size_t(field)]);
     }
-    enum class Result { None, Start, Cancel, HostDriver };
+    enum class Result { None, Start, Cancel, HostDriver, SeatRequest }; // SeatRequest: the joiner's driver (resultSlot)
     Result handle(const SDL_Event& event);
     int resultSlot() const { return resultSlot_; } // HostDriver: the slot
     // The SBBUTTON sound of the last handled event for channel 2, -1 none.

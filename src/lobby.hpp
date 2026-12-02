@@ -61,6 +61,16 @@ public:
     // PLAYER's buttons: a slot is open, the host's human, a computer or `peer`'s (joined;
     // a peer plays one slot, an earlier one of his is opened).
     bool setSlot(int slot, LobbySlotKind kind, int peer = 0);
+    // RECOMP (user decision 2026-12-02): a confirmed joiner's own choice of a driver before
+    // the start (SeatRequestMessage): only a slot that is open or a computer's; his earlier
+    // slot goes back to what it was before he took it (open or computer). False otherwise.
+    bool requestSeat(int peer, int slot);
+    // What a network player's slot was before he took it (open or computer).
+    LobbySlotKind origin(int slot) const { return origin_[size_t(slot & 7)]; }
+    // RECOMP: the host's user removes a joiner (Ja to "Soll Mitspieler ... entfernt werden?"):
+    // the joiner hears `reason` (JoinResult refused), the connection ends after it and his
+    // driver is off. False for an unknown peer or after the start.
+    bool removePeer(int peer, const std::string& reason, uint32_t nowMs);
     // At least two players, at least one human, and every joined peer has a slot.
     bool canStart() const;
     // [Player] P0..P7 for the new game: 0 open, 1 human (the host's or a remote one), 2 computer.
@@ -96,6 +106,7 @@ private:
     const std::vector<Town>& towns_;
     std::array<std::string, kPlayerSlots> names_;
     std::array<LobbySlot, kPlayerSlots> slots_{};
+    std::array<LobbySlotKind, kPlayerSlots> origin_{}; // a network player's slot before him
     std::vector<Peer> peers_;
     std::vector<std::pair<int, uint32_t>> closing_; // refused peers: disconnect after the answer
     std::vector<std::string> notes_;
@@ -116,6 +127,9 @@ public:
     State state() const { return state_; }
     const std::string& reason() const { return reason_; } // Refused / Lost: why
     bool everConnected() const { return everConnected_; } // the TCP connection was made
+    bool wasJoined() const { return wasJoined_; }         // the host had accepted him
+    // RECOMP: asks the host for this driver (only once joined, before the start).
+    bool requestSeat(int slot);
     const LobbyMessage& lobby() const { return lobby_; }
     int peer() const { return peer_; }
     NetTransport& transport() { return *net_; }
@@ -128,7 +142,7 @@ private:
     const Board& board_;
     const std::vector<Town>& towns_;
     State state_ = State::Connecting;
-    bool everConnected_ = false;
+    bool everConnected_ = false, wasJoined_ = false;
     std::string reason_;
     LobbyMessage lobby_;
     int peer_ = 0;

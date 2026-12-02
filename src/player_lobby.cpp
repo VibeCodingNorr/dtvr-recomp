@@ -65,10 +65,7 @@ LobbySlotKind cycle(LobbyHost& host, int slot) {
         if (const int peer = next(0)) host.setSlot(slot, LobbySlotKind::Remote, peer);
         else host.setSlot(slot, LobbySlotKind::Open);
         break;
-    case LobbySlotKind::Remote:
-        if (const int peer = next(now.peer)) host.setSlot(slot, LobbySlotKind::Remote, peer);
-        else host.setSlot(slot, LobbySlotKind::Open);
-        break;
+    case LobbySlotKind::Remote: break; // the removal question instead (game window)
     }
     return host.slots()[size_t(slot)].kind;
 }
@@ -139,13 +136,35 @@ std::vector<LobbyDialog> LobbyDialogs::hostEvents(const std::vector<LobbyEvent>&
     return out;
 }
 
+std::optional<LobbyDialog> LobbyDialogs::removeQuestion(const LobbyHost& host, int slot, bool english) {
+    if (slot < 0 || slot >= kPlayerSlots || removing_ != 0) return std::nullopt;
+    const LobbySlot& s = host.slots()[size_t(slot)];
+    if (s.kind != LobbySlotKind::Remote) return std::nullopt;
+    std::string name = "#" + std::to_string(s.peer);
+    for (const LobbyHost::Peer& p : host.peers())
+        if (p.peer == s.peer) name = who(p);
+    removing_ = s.peer;
+    LobbyDialog d{true, s.peer, english ? "Remove player " + name + "?" : "Soll Mitspieler " + name + " entfernt werden?"};
+    d.drago = true; // Dr. Drago's portrait as in the refusal (seg2:BAB5)
+    return d;
+}
+
+bool LobbyDialogs::removeGone(const LobbyHost& host) const {
+    if (removing_ == 0) return false;
+    for (const LobbyHost::Peer& p : host.peers())
+        if (p.peer == removing_) return false;
+    return true;
+}
+
 std::optional<LobbyDialog> LobbyDialogs::clientEnd(const LobbyClient* client, int serial, bool english) {
     if (!client || serial == reported_) return std::nullopt;
     const LobbyClient::State s = client->state();
     if (s != LobbyClient::State::Refused && s != LobbyClient::State::Lost) return std::nullopt;
     reported_ = serial;
     if (s == LobbyClient::State::Refused) { // user decision 2026-12-02: Dr. Drago tells it
-        LobbyDialog refused = notice((english ? "Join refused: " : "Beitritt abgelehnt: ") + client->reason());
+        // Removed after he had joined: the host's words alone ("Der Gastgeber hat dich entfernt.").
+        LobbyDialog refused = notice(client->wasJoined() ? client->reason()
+                                     : (english ? "Join refused: " : "Beitritt abgelehnt: ") + client->reason());
         refused.drago = true;
         return refused;
     }
@@ -168,6 +187,8 @@ PlayerClientView clientView(const LobbyClient* client, bool english) {
         const LobbySlot& slot = client->lobby().slots[size_t(s)];
         v.pictures[size_t(s)] = slot.kind == LobbySlotKind::Open ? 0 : slot.kind == LobbySlotKind::Computer ? 2 : 1;
         v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote;
+        v.selectable[size_t(s)] = state == S::Joined && !v.network[size_t(s)]
+                                  && (slot.kind == LobbySlotKind::Open || slot.kind == LobbySlotKind::Computer);
         if (slot.kind != LobbySlotKind::Open) v.names[size_t(s)] = slot.name;
         if (slot.kind == LobbySlotKind::Remote && slot.peer == client->peer() && client->peer() > 0) {
             v.ownSlot = s;

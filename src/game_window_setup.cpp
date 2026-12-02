@@ -16,6 +16,7 @@ namespace {
 // Notice::variant of the lobby's own questions; a joiner's question carries his peer (> 0).
 constexpr int kCloseQuestion = -1; // "Netzwerkspiel schließen?"
 constexpr int kStartQuestion = -2; // a game runs: end it for the network game?
+constexpr int kRemoveBase = -1000; // kRemoveBase - peer: remove that network player?
 
 } // namespace
 
@@ -74,8 +75,18 @@ void GameWindow::handleSetupEvent(const SDL_Event& event) {
         LobbyHost* host = lobby_.host();
         switch (r) {
         case SetupView::Result::HostDriver:
-            if (host) player_lobby::cycle(*host, setup.resultSlot());
+            if (!host) break;
+            // A network player's driver asks whether he is to be removed (user decision
+            // 2026-12-02); the others cycle.
+            if (const auto q = lobbyDialogs_.removeQuestion(*host, setup.resultSlot(), lobbyEnglish())) {
+                player_lobby::LobbyDialog d = *q;
+                d.peer = kRemoveBase - q->peer; // the question's variant
+                pushLobbyDialog(d);
+            } else {
+                player_lobby::cycle(*host, setup.resultSlot());
+            }
             break;
+        case SetupView::Result::SeatRequest: break;
         case SetupView::Result::Start: // over a running game only after a Yes in the message window
             if (gameRunning_ && !screen_.title())
                 pushLobbyDialog({true, kStartQuestion,
@@ -165,6 +176,13 @@ void GameWindow::updateSetupHost() {
         });
         lobbyDialogs_.answered();
     }
+    if (lobbyDialogs_.removeGone(*host)) { // he left while the host was asked: no question
+        const int variant = kRemoveBase - lobbyDialogs_.removing();
+        screen_.messages().withdraw([variant](const Notice& n) {
+            return n.text == kRecompNoticeText && n.buttons == 4 && n.variant == variant;
+        });
+        lobbyDialogs_.removeAnswered();
+    }
     if (const auto q = lobbyDialogs_.nextQuestion(*host, lobbyEnglish())) pushLobbyDialog(*q);
 }
 
@@ -192,6 +210,15 @@ void GameWindow::answerLobbyQuestion(int variant, bool yes) {
         if (yes && setupHost_) startNetworkGame();
         return;
     }
+    if (variant <= kRemoveBase) { // Ja: the joiner is removed, his driver is off
+        LobbyHost* host = lobby_.host();
+        if (yes && host && setupHost_)
+            host->removePeer(kRemoveBase - variant, player_lobby::LobbyDialogs::removedReason(lobbyEnglish()),
+                             SDL_GetTicks());
+        lobbyDialogs_.removeAnswered();
+        updateSetupHost();
+        return;
+    }
     LobbyHost* host = lobby_.host();
     if (variant > 0 && variant == lobbyDialogs_.asked()) {
         if (host && host->approve(variant, yes, SDL_GetTicks()) && yes) // Ja: annehmen, Nein: ablehnen
@@ -204,6 +231,7 @@ void GameWindow::answerLobbyQuestion(int variant, bool yes) {
 void GameWindow::dropLobbyQuestions() {
     screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText && n.buttons == 4; });
     lobbyDialogs_.answered();
+    lobbyDialogs_.removeAnswered();
 }
 
 void GameWindow::closeSetupHost() {
@@ -295,7 +323,11 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
 }
 
 void GameWindow::handleSetupClient(SetupView::Result r) {
-    if (r != SetupView::Result::Cancel) return; // the drivers are the host's; the host starts
+    if (r == SetupView::Result::SeatRequest) { // recomp: his own driver, the host decides
+        if (LobbyClient* client = lobby_.client()) client->requestSeat(screen_.setup().resultSlot());
+        return;
+    }
+    if (r != SetupView::Result::Cancel) return; // the host starts
     lobby_.close(); // Stop / Escape: the connection ends, back to the choice
     screen_.setup().close();
     setupClient_ = false;

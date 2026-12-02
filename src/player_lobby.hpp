@@ -39,6 +39,7 @@ struct PlayerClientView {
     std::array<bool, kPlayerSlots> network{};
     std::array<std::string, kPlayerSlots> names;   // the host's names, the own driver marked
     int ownSlot = -1;
+    std::array<bool, kPlayerSlots> selectable{}; // recomp: a driver he may ask for (open or computer)
     std::string status, info;                      // the strip's two lines
 };
 
@@ -71,20 +72,32 @@ public:
     // The end of the client's connection number `serial`, once.
     std::optional<LobbyDialog> clientEnd(const LobbyClient* client, int serial, bool english);
     static LobbyDialog notice(const std::string& text) { return LobbyDialog{false, 0, text, false}; }
+    // The host's question for the network player on `slot` (Dr. Drago's portrait): "Soll
+    // Mitspieler <Name> entfernt werden?"; nothing for another slot. Remembered until
+    // removeAnswered(); removeGone() when he left meanwhile.
+    std::optional<LobbyDialog> removeQuestion(const LobbyHost& host, int slot, bool english);
+    int removing() const { return removing_; }
+    bool removeGone(const LobbyHost& host) const;
+    void removeAnswered() { removing_ = 0; }
+    // What the removed joiner hears.
+    static std::string removedReason(bool english) {
+        return english ? "The host has removed you." : "Der Gastgeber hat dich entfernt.";
+    }
 
 private:
     int asked_ = 0;
     int reported_ = -1;
+    int removing_ = 0;
 };
 
 // The host's slots from PLAYER's status bytes (0 open, 1 the host's human, 2 computer).
 void seat(LobbyHost& host, const std::array<uint8_t, kPlayerSlots>& status);
 
 // A driver button in host mode: off -> human -> computer -> network player -> off. The
-// network state takes the earliest confirmed joiner (join order) without a slot; on a network
-// slot the next press takes the next confirmed joiner without a slot after the seated one in
-// join order, so the button cycles through them, and goes to off after the last. Without a
-// free confirmed joiner the network state is skipped (computer -> off). Returns the new kind.
+// network state takes the earliest confirmed joiner (join order) without a slot; without a
+// free confirmed joiner it is skipped (computer -> off). A network player's driver does not
+// cycle (user decision 2026-12-02): the game window asks whether he is to be removed
+// (removeQuestion); cycle leaves it unchanged. Returns the new kind.
 LobbySlotKind cycle(LobbyHost& host, int slot);
 
 // A joiner the host's user accepted (Ja) gets the first driver that is off (slot order 0-7)

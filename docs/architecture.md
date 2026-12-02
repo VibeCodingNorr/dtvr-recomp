@@ -461,8 +461,12 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   slots start from [Player] P0-P7. A driver button cycles off → human → computer → network
   player → off (rally.exe's cycle 0 → 1 → 2 → 0, seg1:0A79, is unchanged outside host
   mode). The network state takes the earliest confirmed joiner (join order) without a
-  driver; pressed again on a network driver it takes the next such joiner after the seated
-  one, after the last it goes off; without a free confirmed joiner the state is skipped. A
+  driver; without a free confirmed joiner the state is skipped. A network player's driver
+  does not cycle (user decision 2026-12-02): the message window asks with Dr. Drago's
+  portrait "Soll Mitspieler <Name> entfernt werden?" ("Remove player <name>?"); Ja removes
+  him (`LobbyHost::removePeer`: he hears "Der Gastgeber hat dich entfernt." as a refused
+  JoinResult, the connection ends, his driver is off), Nein changes nothing; the question
+  is withdrawn when he leaves meanwhile. A
   network driver shows the human picture with our own small network symbol (three nodes,
   SDL primitives, no original art) and his name in the name field, read-only (no text, no
   on-screen keyboard). The strip between stop and star shows only static information:
@@ -512,8 +516,15 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   connection are messages; Nein / Escape returns to the choice's second level. The last
   address, port and name come back.
 - *PLAYER as the joiner's window* (client mode, the mirror of host mode): once connected,
-  PLAYER shows the host's Lobby message read-only (network drivers with the marker, the own
-  one "(du)"), the star disabled (the host starts), the strip only the state
+  PLAYER shows the host's Lobby message (network drivers with the marker, the own one
+  "(du)"), the star disabled (the host starts), the strip only the state. A driver that is
+  off or a computer's can be chosen (user decision 2026-12-02: a click, Space on the
+  SBBUTTON focus or the pad's A): the client sends `SeatRequestMessage` (protocol version
+  7) and the host's `LobbyHost::requestSeat` moves him there only when he is a confirmed
+  joiner, the game has not started and the slot is off or a computer's; his earlier driver
+  goes back to what it was before him (`LobbyHost::origin`: off or computer, also when he
+  leaves). The host's humans and other network players' drivers answer with sound 7 like a
+  disabled SBBUTTON (seg1:1357); the host's own buttons still decide
   (connecting, waiting for the host, joined); Stop / Escape ends the connection and returns
   to the choice's second level. A refusal or a lost connection is a message (see above)
   and the join dialog opens again. When the host starts, the client's game window starts as
