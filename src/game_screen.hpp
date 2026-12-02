@@ -153,6 +153,9 @@ public:
     // 4 pixels per 20 ms tick (seg2:1CB0: DS:19EA / 19F4 = 2, shifted by DS:34 = 1).
     // `now` is presentation time.
     void advanceVehicles(Uint32 now);
+    // RECOMP (network game): every vehicle is put where the game has it at the next
+    // advance (a client catching up with the host's state, game_window_share.cpp).
+    void snapVehicles() { shownField_.fill(-1); }
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
     // The players of a message of the player change while it is open or waiting, else

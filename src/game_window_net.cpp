@@ -144,7 +144,7 @@ void GameWindow::traceNet() {
     const Game& g = play_.game();
     std::ostringstream o;
     o << (netHost_ ? "HOST" : "CLIENT") << " phase=" << int(g.phase()) << " cur=" << g.currentPlayer()
-      << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " spin=" << g.spinPending() << "/" << g.spinSerial()
+      << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " bar=" << (g.barrierStopCell().x >= 0) << " spin=" << g.spinPending() << "/" << g.spinSerial()
       << " slot=" << screen_.slotActive(screen_.presentationNow()) << " menu=" << (menu_.isOpen() ? menu_.name() : "-")
       << " msg=" << (screen_.messages().open() ? screen_.messages().frontText() : 0)
       << " town=" << screen_.estates().isOpen() << " cards=" << cards_.isOpen() << " invest=" << screen_.invest().isOpen()

@@ -115,18 +115,36 @@ bool GameWindow::takeReplay(const InputMessage& m) {
         return true;
     }
     heldReplay_ = m; // the host's later messages wait behind it (NetClientSession::release)
-    heldSince_ = SDL_GetTicks();
+    ++heldSerial_;
     return false;
 }
 
-// Recomp guard, not a rule: a point this window does not reach in 5 s (a presentation it
-// skipped) is given up and the input replayed, so the stream never stops (--net-trace
-// reports it).
+// A held input waits while this window's drive still goes on (it gets there). Once it
+// stands without having reached the owner's point, it catches up with the host's state: the
+// vehicles are put where the game has them and the messages the owner had already closed
+// (before his front one, or all when he showed none at that revision) are taken away. The
+// input is replayed only on the owner's point, never on another state; a point still not
+// reached after that is reported on stderr (a bug to fix) and the stream stays held.
 void GameWindow::updateHeldReplay() {
     if (!heldReplay_ || !netClient_) return;
-    const bool reached = pointReached(*heldReplay_);
-    if (!reached && SDL_GetTicks() - heldSince_ < 5000) return;
-    if (!reached && options_.netTrace) std::cerr << "TRACE replay point not reached, replayed\n";
+    if (!pointReached(*heldReplay_)) {
+        InputMessage here;
+        pointOf(here);
+        if (here.moving || here.revision < heldReplay_->revision) return; // its drive / the state comes
+        if (resyncs_ == heldSerial_) return; // caught up already: reported below
+        resyncs_ = heldSerial_;
+        std::cerr << "Netzwerkspiel: Darstellung holt den Stand des Hosts ein (Feld " << here.field << " statt "
+                  << heldReplay_->field << ", Meldung " << here.notice << " statt " << heldReplay_->notice << ")\n";
+        screen_.snapVehicles();
+        while (screen_.messages().open() && screen_.messages().front()
+               && (heldReplay_->notice < 0 || screen_.messages().front()->seq < heldReplay_->notice))
+            screen_.messages().dismiss();
+        screen_.advanceVehicles(screen_.presentationNow());
+        if (!pointReached(*heldReplay_)) {
+            std::cerr << "Netzwerkspiel: FEHLER Darstellungspunkt nach dem Einholen nicht erreicht\n";
+            return;
+        }
+    }
     const InputMessage m = *heldReplay_;
     heldReplay_.reset();
     replayInput(m);

@@ -825,8 +825,11 @@ input now carries the owner window's point — the revision it showed, the field
 vehicle was drawn on and whether it moved, the message in front (`InputMessage`,
 `inputPointReached`) — and a client replays it only once its own presentation has reached
 that point; meanwhile the host's later messages wait in order (`NetClientSession::release`).
-The host's window leads and replays at once. A point not reached within 5 s is given up and
-the input replayed (a guard against a stopped stream, reported by `--net-trace`; not a rule).
+The host's window leads and replays at once. A client whose window stands without having
+reached the point catches up with the host's state (its vehicles put where the game has
+them, the messages the owner had already closed taken away; reported on stderr) and then
+replays it; an input is never replayed on another state (a point still not reached is
+reported as an error and the stream stays held).
 
 A computer's window operations (its town plan seg1:49D4, the shop seg3:4266, the forced sale
 seg1:50D1, the card press seg3:4161 with the target choice, the closing of its ONFIELD) are

@@ -461,12 +461,23 @@ void GameWindow::scriptedDrive(bool hold) {
     scriptedDriveKey_ = SDLK_UNKNOWN;
     const Game& g = play_.game();
     if (!hold || g.phase() != Game::Phase::Move || g.currentPlayer() < 0) return;
-    if (g.lastFieldPending() || g.stepsTaken() >= g.allowance()) return; // the last field: let it settle
+    // In front of a barrier (seg2:2246) the vehicle never arrives (seg2:0D38): only the
+    // reversing key goes on, so the helper holds it there.
+    const bool barrier = g.barrierStopCell().x >= 0;
+    if (!barrier && (g.lastFieldPending() || g.stepsTaken() >= g.allowance())) return; // the last field: let it settle
     static const SDL_Keycode kKeys[5] = {SDLK_UNKNOWN, SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT};
     const Direction facing = Direction(g.facing(g.currentPlayer()) & 7);
     // The field visited least often in this turn first (a dead end is not taken twice),
     // straight on before the others, back last.
     if (driveTurn_ != g.turnSerial()) driveTurn_ = g.turnSerial(), driveVisits_.clear();
+    if (barrier) {
+        const Direction back = opposite(facing);
+        if (back != Direction::None && int(back) <= 4) {
+            scriptedDriveKey_ = kKeys[int(back)];
+            post(scriptedDriveKey_, true);
+        }
+        return;
+    }
     const int at = g.playerField(g.currentPlayer());
     const std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
     Direction best = Direction::None;
