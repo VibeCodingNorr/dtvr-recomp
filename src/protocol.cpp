@@ -151,11 +151,29 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (int32_t v : {s.announceSerial, s.finishSerial, s.balanceSerial}) wire::i32(o, v);
         for (bool b : {s.announceActive, s.finishActive, s.balanceActive}) wire::u8(o, b);
         writeSlotShow(o, s.slot);
+        wire::i32(o, s.viewX);
+        wire::i32(o, s.viewY);
+        wire::u8(o, s.viewZoom);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
     } else if (const auto* m = std::get_if<SlotShowMessage>(&message)) {
         writeSlotShow(o, m->slot);
+    } else if (const auto* m = std::get_if<InputMessage>(&message)) {
+        if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: input slot out of range");
+        wire::u8(o, uint8_t(m->slot));
+        wire::u8(o, uint8_t(m->kind));
+        wire::i32(o, m->key);
+        wire::u16(o, m->mod);
+        wire::u8(o, m->repeat);
+        wire::u8(o, m->button);
+        wire::u8(o, m->clicks);
+        wire::i32(o, m->x);
+        wire::i32(o, m->y);
+    } else if (const auto* m = std::get_if<InputDoneMessage>(&message)) {
+        if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: input slot out of range");
+        wire::u8(o, uint8_t(m->slot));
+        wire::u64(o, m->revision);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -305,7 +323,27 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ShowState& s = m.show;
         ok = r.i32(s.announceSerial, 0, kInt) && r.i32(s.finishSerial, 0, kInt) && r.i32(s.balanceSerial, 0, kInt)
              && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive)
-             && readSlotShow(r, s.slot);
+             && readSlotShow(r, s.slot) && r.i32(s.viewX, -65536, 65536) && r.i32(s.viewY, -65536, 65536)
+             && r.flag(s.viewZoom);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Input: {
+        InputMessage m;
+        uint8_t slot = 0, kind = 0;
+        ok = r.u8(slot) && slot < kPlayerSlots && r.u8(kind) && kind < kInputKinds && r.i32(m.key, -kInt, kInt)
+             && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button) && m.button <= 5 && r.u8(m.clicks)
+             && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536);
+        m.slot = slot;
+        m.kind = InputKind(kind);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::InputDone: {
+        InputDoneMessage m;
+        uint8_t slot = 0;
+        ok = r.u8(slot) && slot < kPlayerSlots && r.u64(m.revision);
+        m.slot = slot;
         put(std::move(m));
         break;
     }

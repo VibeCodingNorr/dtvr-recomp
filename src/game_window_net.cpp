@@ -14,15 +14,9 @@ bool GameWindow::elsewhere(int slot) const {
     // not this window's (like a human's input on a computer's turn, seg1:00D2), its
     // dialogs are not opened here and its messages close by themselves.
     if (play_.game().isComputer(slot)) return true;
+    if (slot == replaySlot_) return false; // its owner's input replayed here (protocol 11)
     if (remoteSlot_ >= 0) return slot != remoteSlot_; // a client: every slot but its own
     return netHost_ && slot >= 0 && slot < kPlayerSlots // the host: a network player's slot
-           && play_.host().control(slot).controller == Controller::RemoteHuman;
-}
-
-// RECOMP: at the host, a network player's slot: his windows are shown, never answered by
-// a timeout here (he answers at his machine; the host's game follows his commands).
-bool GameWindow::networkPlayer(int slot) const {
-    return netHost_ && slot >= 0 && slot < kPlayerSlots
            && play_.host().control(slot).controller == Controller::RemoteHuman;
 }
 
@@ -39,6 +33,10 @@ void GameWindow::startHostSession(LobbyHost& host) {
                                                 play_.board(), towns_, std::move(seats));
     netHost_->setEnglish(lobbyEnglish());
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
+    netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
+                            [this](int, uint64_t revision) { ownerInputDone(revision); });
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
 }
 
 void GameWindow::startClientSession(LobbyClient& client) {
@@ -49,6 +47,10 @@ void GameWindow::startClientSession(LobbyClient& client) {
     if (slot < 0) return; // not seated: nothing to play (spectators come later)
     netClient_ = std::make_unique<NetClientSession>(client.transport(), client.peer(), slot, play_.board(), towns_);
     netClient_->setMirror(&play_.game());
+    netClient_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
+                              [this](int, uint64_t revision) { ownerInputDone(revision); });
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
     remoteSlot_ = slot;
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
@@ -77,6 +79,10 @@ ShowState GameWindow::hostShow() {
     s.finishActive = screen_.finish().active();
     s.balanceActive = screen_.balance().active();
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
+    const GameScreen::MapView view = screen_.mapView(); // the one screen's view (protocol 11)
+    s.viewX = view.x;
+    s.viewY = view.y;
+    s.viewZoom = view.zoom;
     return s;
 }
 
@@ -163,6 +169,7 @@ void GameWindow::updateNet() {
         if (const ShowState* show = netClient_->show()) {
             followHostShow(*show);
             screen_.followSlot(show->slot); // another player's spin as his window plays it
+            if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         }
         const Game& g = play_.game(); // this player's own spin: its events for the others
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
@@ -185,6 +192,9 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
     remoteSlot_ = -1;
+    replaySlot_ = -1;
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
     screen_.setFollowSlots({});
     lobby_.close();
 }

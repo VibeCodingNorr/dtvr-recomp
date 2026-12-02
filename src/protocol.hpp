@@ -23,12 +23,13 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 10; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 11; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
                                          //    Notice.actor,
-                                         // 10: Show.slot, SlotShow (a human's slot window)
+                                         // 10: Show.slot, SlotShow (a human's slot window),
+                                         // 11: Input, InputDone (the input owner's window input)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -50,6 +51,8 @@ enum class MessageType : uint8_t {
     Show = 14,
     SeatRequest = 15,
     SlotShow = 16,
+    Input = 17,
+    InputDone = 18,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -137,10 +140,15 @@ struct ShowState {
     int32_t announceSerial = 0, finishSerial = 0, balanceSerial = 0;
     bool announceActive = false, finishActive = false, balanceActive = false;
     SlotShow slot;
+    // Protocol 11: the map view of the host's window (DS:956A / 9568, the current player's
+    // zoom +0x15): the one screen's view, which every client's window shows.
+    int32_t viewX = 0, viewY = 0;
+    bool viewZoom = false;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
-               && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot;
+               && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
+               && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and
@@ -166,11 +174,37 @@ struct SeatRequestMessage { int slot = 0; };
 // RECOMP: a network player's slot window of his own spin (its events, SlotShow), sent to
 // the host when they change and before a CancelRoll, so the host's view has them.
 struct SlotShowMessage { SlotShow slot; };
+// RECOMP (protocol 11, user goal 2026-12-02: the network game is the hotseat screen): one
+// key or button of the input owner — the human whose input rally.exe takes at that moment
+// (seg1:00D2 drops everyone else's) — into the game window, sent before his window handles
+// it; the host relays it to every other machine, whose windows handle it the same way.
+// Coordinates are canvas pixels (the same resolution on every machine).
+enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel };
+constexpr uint8_t kInputKinds = 5;
+struct InputMessage {
+    int slot = 0;              // the owner's slot
+    InputKind kind = InputKind::KeyDown;
+    int32_t key = 0;           // SDL keycode (keys)
+    uint16_t mod = 0;          // key modifiers
+    bool repeat = false;       // an auto-repeated key
+    uint8_t button = 0, clicks = 0; // mouse button and click count
+    int32_t x = 0, y = 0;      // canvas pixels (buttons); the wheel's steps
+    bool operator==(const InputMessage& o) const {
+        return slot == o.slot && kind == o.kind && key == o.key && mod == o.mod && repeat == o.repeat
+               && button == o.button && clicks == o.clicks && x == o.x && y == o.y;
+    }
+};
+// The owner's window has handled the input before it (and sent its commands): the other
+// windows wait until their game has `revision` (the host's, filled in when it relays).
+struct InputDoneMessage {
+    int slot = 0;
+    uint64_t revision = 0;
+};
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
-                             SeatRequestMessage, SlotShowMessage>;
+                             SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage>;
 
 class ProtocolCodec {
 public:

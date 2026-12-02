@@ -282,8 +282,7 @@ int GameWindow::run() {
         updateFrame(frame);
         releaseRisikoInput(); // the next pump after the CHANCE blink, behind its result's messages
         SDL_Event event;
-        while (SDL_PollEvent(&event))
-            if (!swallowLogoSkip(event) && !handleStatementEvent(event)) handleEvent(event); // STAT first: it is modal
+        while (SDL_PollEvent(&event)) dispatchEvent(event); // STAT first: it is modal
         displayControl_.beginFrame();
         screen_.draw();
         lobby_.draw();
@@ -364,9 +363,11 @@ bool GameWindow::computerTurnMenuDue() {
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
     // Recomp: a network client waits for the host's answer to its own command first (its
-    // mirror still shows the state before the Würfeln it chose).
-    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer())
-           && !(netClient_ && netClient_->awaitingHost());
+    // mirror still shows the state before the Würfeln it chose), every window for the
+    // state of another owner's input it replayed (awaitingOwner). A network player's menu
+    // opens on every machine, as on the one hotseat screen (protocol 11).
+    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer())
+           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner();
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN

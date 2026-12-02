@@ -52,8 +52,19 @@ public:
     // handed to the window at once, before any later command of his is taken (his
     // CancelRoll reads the host's view of the reels). Only the acting slot's player's.
     void setSlotHook(std::function<void(const SlotShow&)> hook) { slotHook_ = std::move(hook); }
+    // RECOMP (protocol 11): the input owner's window input. A network player's (only for his
+    // own seat) is handed to the window at once, in the order of his messages (before the
+    // commands it produced), and relayed to every other client; InputDone goes out with the
+    // host's revision after his commands. shareInput / shareInputDone send the host's own.
+    void setInputHooks(std::function<void(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
+        inputHook_ = std::move(input);
+        doneHook_ = std::move(done);
+    }
+    void shareInput(const InputMessage& input) { relay(-1, input); }
+    void shareInputDone(int slot) { relay(-1, InputDoneMessage{slot, authority_.revision()}); }
 
 private:
+    void relay(int except, const Message& m); // to every playing peer but `except`
     void publish();
     void announcePending();
     int slotOf(int peer) const;
@@ -79,6 +90,8 @@ private:
     ShowState show_;
     std::optional<ShowState> sentShow_;
     std::function<void(const SlotShow&)> slotHook_;
+    std::function<void(const InputMessage&)> inputHook_;
+    std::function<void(int, uint64_t)> doneHook_;
 };
 
 class NetClientSession {
@@ -117,6 +130,15 @@ public:
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
     // RECOMP: this client's slot window of its own spin, sent when it changed.
     void sendSlotShow(const SlotShow& slot);
+    // RECOMP (protocol 11): this client's player's window input (before it is handled) and
+    // its end (after); another owner's, relayed by the host, reaches the hooks at once, in
+    // order with the mirrors.
+    void sendInput(const InputMessage& input);
+    void sendInputDone();
+    void setInputHooks(std::function<void(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
+        inputHook_ = std::move(input);
+        doneHook_ = std::move(done);
+    }
 
 private:
     NetTransport& net_;
@@ -134,6 +156,8 @@ private:
     uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;
+    std::function<void(const InputMessage&)> inputHook_;
+    std::function<void(int, uint64_t)> doneHook_;
     bool lost_ = false;
     std::string reason_;
 };

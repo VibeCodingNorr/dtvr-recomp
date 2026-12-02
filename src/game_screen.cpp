@@ -880,6 +880,7 @@ void GameScreen::draw() {
                     p >= 0 && game_.isComputer(p) ? SlotTiming::Mode::Automatic
                     : p >= 0 && followSlots_[size_t(p & 7)] ? SlotTiming::Mode::Follow : SlotTiming::Mode::Keys);
         reelsPending_ = true; // the reels turn once the window has slid in
+        slotOutSound_ = true;
     }
     updateSlotFollow(slotNow);
     if (reelsPending_ && slot_.running(slotNow)) {
@@ -893,6 +894,13 @@ void GameScreen::draw() {
             sound_->stop(3);
             sound_->play(4, 6);
         }
+    }
+    // seg2:6B08: the key after the count plays seg1:2C9B(1, 2, 0) — sound 2 on channel 1,
+    // as the lever (6A97) and the stop key (6AF7) — before the slide-out (67B8); a
+    // computer's key posted after its hold (seg2:664E) takes the same path.
+    if (slotOutSound_ && slot_.timing().released(slotNow)) {
+        slotOutSound_ = false;
+        if (sound_) sound_->play(1, 2);
     }
     slot_.draw(layout_.mapClient(), slotNow); // a child of the map window: client coordinates
     if (estates_.isOpen()) {

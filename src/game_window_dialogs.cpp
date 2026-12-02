@@ -4,7 +4,6 @@
 // town dialog ESTATES. Each returns true when it took the event.
 #include "game_window.hpp"
 
-#include "client_view.hpp"
 
 #include "board.hpp"
 #include "card_window_choice.hpp"
@@ -28,8 +27,7 @@ void GameWindow::updateInvest() {
     // inside nextPlayer before its autosave, seg2:07EF -> 0837) gets its window again;
     // the text's random(2) variant is not saved, so the first text of the pair is shown.
     if (!screen_.title() && !invest.isOpen() && g.investmentOffer() != EventKind::None && !g.hasNotices()
-        && !moving_ && !screen_.carrying() && !screen_.messages().open() && p >= 0
-        && client_view::offerShown(-1, p, remoteSlot_)) { // recomp: a client opens only its own offer
+        && !moving_ && !screen_.carrying() && !screen_.messages().open() && p >= 0) {
         const bool professor = g.investmentOffer() == EventKind::Professor;
         Notice n;
         n.text = professor ? 5321 : 5401;
@@ -47,11 +45,7 @@ void GameWindow::updateInvest() {
     // VK_BACK and seg8:73B9 -> 714C declines. The wait starts when the window is in front
     // (the rebuild's message window can still show the change's messages); the recomp menu
     // holds it.
-    if (!invest.isOpen() || p < 0 || !elsewhere(p)) return;
-    if (networkPlayer(p)) { // recomp: he answers at his machine; the window closes with his answer
-        if (g.investmentOffer() == EventKind::None) invest.close();
-        return;
-    }
+    if (!invest.isOpen() || p < 0 || !g.isComputer(p)) return; // a human's: his key (replayed elsewhere)
     if (screen_.messages().open() || screen_.film().active() || recompMenu_.isOpen()) {
         invest.restartWait(SDL_GetTicks());
         return;

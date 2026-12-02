@@ -26,9 +26,7 @@ void GameWindow::updateStatement() {
     // WM_KEYDOWN VK_BACK, which destroys STAT (seg1:98E2).
     if (statementShown_ && stat.isOpen()) {
         const int p = g.statementPlayer();
-        if (networkPlayer(p)) { // recomp: he closes it at his machine; shown until the game goes on
-            if (g.phase() != Game::Phase::Statement || g.statementSerial() != statementSeen_) stat.close();
-        } else if (p >= 0 && elsewhere(p)) {
+        if (p >= 0 && g.isComputer(p)) { // a human's closes with his key (replayed elsewhere)
             const Uint32 wait = g.demoEnding() ? 2 * 100
                                                : 2 * Uint32(2500 * screen_.settings().pauseFactor())
                                                      / Uint32(screen_.settings().computerTempo); // recomp: Computerzüge

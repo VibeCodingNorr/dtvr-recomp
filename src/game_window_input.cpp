@@ -69,7 +69,7 @@ PumpMessage pumpMessage(const SDL_Event& event) {
 void GameWindow::handleEvent(const SDL_Event& event) {
     SaveView& saveDialog = screen_.saveDialog();
     if (event.type == SDL_QUIT) { desktopClose(); return; }
-    controller_.handleEvent(event);
+    if (!replaying_) controller_.handleEvent(event);
     // The held arrow ends with its key-up whichever window is in front (pad release,
     // keyboard), and with the focus (recomp: no key-up arrives while unfocused).
     if (event.type == SDL_KEYUP && event.key.keysym.sym == heldArrow_) heldArrow_ = SDLK_UNKNOWN;
@@ -85,7 +85,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
     { // F11 / Alt+Enter, F12 and the window size (recomp, [Display])
         Settings s = screen_.settings();
         bool changed = false;
-        if (displayControl_.handle(event, s, changed)) {
+        if (!replaying_ && displayControl_.handle(event, s, changed)) {
             if (changed) applySettings(s);
             heldArrow_ = SDLK_UNKNOWN;
             return;
@@ -93,12 +93,12 @@ void GameWindow::handleEvent(const SDL_Event& event) {
     }
     // Recomp: the quit question of a desktop close is drawn over every window
     // (GameScreen::draw) and takes the input before the modal ones (film, sight, MCTRL).
-    if (quitAsked_ && screen_.messages().question() && screen_.messages().frontText() == 700) {
+    if (!replaying_ && quitAsked_ && screen_.messages().question() && screen_.messages().frontText() == 700) {
         handleQuestion(event);
         return;
     }
-    if (lobbyKeyboard_ && handleKeyboard(event)) return; // the lobby's name by the on-screen keyboard
-    if (lobby_.isOpen() && !recompMenu_.isOpen()) { handleLobbyEvent(event); return; } // modal (recomp, B3)
+    if (!replaying_ && lobbyKeyboard_ && handleKeyboard(event)) return; // the lobby's name by the on-screen keyboard
+    if (!replaying_ && lobby_.isOpen() && !recompMenu_.isOpen()) { handleLobbyEvent(event); return; } // modal (recomp, B3)
     if (queueRisikoInput(event)) return;   // no pump during the CHANCE blink (seg7:6A76)
     if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump
     if (screen_.film().active() && (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN))
@@ -125,14 +125,14 @@ void GameWindow::handleEvent(const SDL_Event& event) {
     }
     // F8: Audio of the recomp menu, except where rally.exe's button windows use F1-F8
     // (OPTION seg1:B60A, PLAYER); the options window has its own entry for it.
-    if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_F8
+    if (!replaying_ && event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_F8
         && (recompMenu_.isOpen() || (!screen_.options().isOpen() && !screen_.setup().isOpen()))) {
         if (event.key.repeat) {} else if (recompMenu_.isOpen()) recompMenu_.menu().close();
         else recompMenu_.menu().openAt(menuSettings(), !screen_.title(), "Audio");
         heldArrow_ = SDLK_UNKNOWN;
         return;
     }
-    if (recompMenu_.isOpen()) { handleRecompMenu(event); return; }
+    if (recompMenu_.isOpen() && !replaying_) { handleRecompMenu(event); return; }
     if (screen_.carrying()) return; // seg3:2940: DS:96A0 = 0 while the balloon flies
     if (handleKeyboard(event)) return; // the recomp on-screen keyboard over PLAYER
     const bool click = event.type == SDL_MOUSEBUTTONDOWN;
@@ -339,7 +339,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
 // are filtered like the keys; its recomp-only actions on original windows are gated in
 // padContext, and Start (the recomp menu) stays. STAT filters itself (handleStatementEvent).
 bool GameWindow::computerTurnFilter(const SDL_Event& event) {
-    if (recompMenu_.isOpen()) return false;
+    if (recompMenu_.isOpen() || replaying_) return false; // a replayed input passed its owner's filter
     const PumpMessage message = pumpMessage(event);
     if (!filterDrops(message) && message != PumpMessage::SysKey) return false;
     if (!computerInputFiltered()) return false;
@@ -389,9 +389,13 @@ bool GameWindow::computerInputFiltered() {
     w.announcement = screen_.announcement().active();
     w.victory = screen_.victory().active();
     w.balance = screen_.balance().active();
-    const Notice* shown = screen_.messages().open() ? screen_.messages().front() : nullptr;
-    const int p = shown && shown->candidate >= 0 ? shown->candidate : g.escapePlayer();
+    const int p = inputOwner();
     return filterApplies(w, p >= 0 && elsewhere(p));
+}
+
+int GameWindow::inputOwner() {
+    const Notice* shown = screen_.messages().open() ? screen_.messages().front() : nullptr;
+    return shown && shown->candidate >= 0 ? shown->candidate : play_.game().escapePlayer();
 }
 
 // The Yes / No message window: obstacle question (seg2:2404, text 600) or the quit

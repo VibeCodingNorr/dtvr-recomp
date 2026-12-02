@@ -152,13 +152,24 @@ private:
     HelloMessage lobbyHello() const;
     // game_window_net.cpp: the running network game (recomp, stage B4b)
     bool elsewhere(int slot) const;
-    bool networkPlayer(int slot) const; // recomp: the host's view of a network player's slot
     void startHostSession(LobbyHost& host);
     void startClientSession(LobbyClient& client);
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
     void endNetworkGame(); // recomp: the session ends (title, lost connection)
     void traceNet();       // developer option --net-trace
+    // Recomp (protocol 11, the network game as the hotseat screen): the input owner's
+    // window input goes to every machine; the others replay it (game_window_share.cpp).
+    void dispatchEvent(const SDL_Event& event);
+    std::optional<InputMessage> sharedInput(const SDL_Event& event);
+    void replayInput(const InputMessage& input);
+    void ownerInputDone(uint64_t revision);
+    bool awaitingOwner() const;
+    int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)
+    int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
+    bool replaying_ = false;
+    bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
+    uint64_t ownerAwait_ = 0;  // the revision its commands produced
     std::string lastTrace_;
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every

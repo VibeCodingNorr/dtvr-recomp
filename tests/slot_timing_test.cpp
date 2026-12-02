@@ -58,7 +58,9 @@ int main() {
         CHECK(t.key(in + uint32_t(stop + 1) * T) == 0); // state 3: a further key does nothing
         uint32_t now = in + uint32_t(stop) * T;
         while (!t.stopped(now)) now += T;
+        CHECK(!t.released(now));
         CHECK(t.active(now) && t.key(now) == 2);
+        CHECK(t.released(now)); // seg2:6B08: its sound 2, then the slide-out
         CHECK(t.show(4).released);
         CHECK(t.active(now + SlotTiming::kSlideTime - 1) && !t.active(now + SlotTiming::kSlideTime));
     }
@@ -69,6 +71,7 @@ int main() {
         CHECK(t.leverPulled(in) && !t.leverPulled(in - 1));
         uint32_t now = in;
         while (!t.stopped(now)) now += T;
+        CHECK(!t.released(now + SlotTiming::kComputerHold - 1) && t.released(now + SlotTiming::kComputerHold));
         CHECK(t.active(now + SlotTiming::kComputerHold + SlotTiming::kSlideTime - 1));
         CHECK(!t.active(now + SlotTiming::kComputerHold + SlotTiming::kSlideTime + T));
     }

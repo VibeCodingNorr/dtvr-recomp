@@ -172,6 +172,11 @@ public:
     bool slotPlayedHere() const { return slot_.timing().mode() == SlotTiming::Mode::Keys; }
     // RECOMP: the events of the player's window (taken for the spin they name).
     void followSlot(const SlotShow& show);
+    // RECOMP (protocol 11): the map view (origin, the current player's zoom) of the host's
+    // window, which a client's window takes (the one screen's view).
+    struct MapView { int x = 0, y = 0; bool zoom = false; };
+    MapView mapView() const;
+    void followView(const MapView& view);
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -202,7 +207,7 @@ public:
     // play sound 2 on channel 1 (seg2:6A97, seg2:6AF7).
     bool slotKey(Uint32 now) {
         const int r = slot_.key(now);
-        if ((r == 1 || r == 3) && sound_) sound_->play(1, 2);
+        if ((r == 1 || r == 3) && sound_) sound_->play(1, 2); // the slide-out's: draw() (slotOutSound_)
         return r != 0;
     }
     // seg2:69AD for a human's Würfeln: the window closes at once with sound 7 on channel
@@ -323,6 +328,7 @@ private:
     TextRenderer text_;
     std::array<bool, kPlayerSlots> followSlots_{};
     SlotShow followed_;      // the last events of a remote player's slot window (recomp)
+    bool slotOutSound_ = false; // seg2:6B08's sound 2 is still due for this spin
     void updateSlotFollow(Uint32 now); // applies them to a following slot window
     SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)

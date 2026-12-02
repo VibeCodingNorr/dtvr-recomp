@@ -66,6 +66,11 @@ public:
     bool active(uint32_t now) const;
     bool running(uint32_t now) const { return !reels_.empty() && reelStart() != kNever && now >= reelStart(); }
     bool stopped(uint32_t now) const;
+    // The slide-out has begun (seg2:6B08 -> 67B8: a human's key, a computer's posted key
+    // after its hold, or a followed player's).
+    bool released(uint32_t now) const {
+        return !reels_.empty() && releaseTime() != kNever && now >= releaseTime();
+    }
     bool leverPulled(uint32_t now) const { return lever_ != kNever && now >= lever_; }
     int passAt(uint32_t now) const { return int((now - lever_) / kTickMs); } // the lever's pass is 0
     int stopKeyPass() const { return stopKeyPass_; }

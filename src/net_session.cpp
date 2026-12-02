@@ -66,6 +66,19 @@ void NetHostSession::update() {
         } else if (std::get_if<SnapshotRequestMessage>(&m)) {
             published_ = ~0ull; // sent again below
             sentShow_.reset();
+        } else if (auto* in = std::get_if<InputMessage>(&m)) {
+            // Only his own seat's input (the owner's rule is his window's: seg1:00D2 there).
+            const SlotControl& c = authority_.control(slot);
+            if (in->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (inputHook_) inputHook_(*in);
+                relay(e.peer, *in);
+            }
+        } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
+            const SlotControl& c = authority_.control(slot);
+            if (d->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (doneHook_) doneHook_(slot, authority_.revision());
+                relay(e.peer, InputDoneMessage{slot, authority_.revision()});
+            }
         } else if (auto* sl = std::get_if<SlotShowMessage>(&m)) {
             // Only the player of the spin: the acting slot is this peer's network seat.
             const int acting = Authority::actingSlot(game_);
@@ -76,6 +89,12 @@ void NetHostSession::update() {
     }
     announcePending();
     publish();
+}
+
+void NetHostSession::relay(int except, const Message& m) {
+    const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
+    for (const auto& [peer, seat] : seats_)
+        if (peer != except && !lost_.count(seat)) net_.send(peer, frame);
 }
 
 void NetHostSession::announcePending() {
@@ -196,6 +215,10 @@ void NetClientSession::update() {
             }
         } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
             show_ = sh->show;
+        } else if (auto* in = std::get_if<InputMessage>(&m)) {
+            if (inputHook_ && in->slot != slot_) inputHook_(*in);
+        } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
+            if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());
@@ -275,6 +298,14 @@ void NetClientSession::sendSlotShow(const SlotShow& slot) {
     if (sentSlot_ && *sentSlot_ == slot) return;
     sentSlot_ = slot;
     net_.send(0, ProtocolCodec::encode(SlotShowMessage{slot}));
+}
+
+void NetClientSession::sendInput(const InputMessage& input) {
+    net_.send(0, ProtocolCodec::encode(input));
+}
+
+void NetClientSession::sendInputDone() {
+    net_.send(0, ProtocolCodec::encode(InputDoneMessage{slot_, 0}));
 }
 
 void NetClientSession::presentationDone(uint64_t pending) {

@@ -714,7 +714,7 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
   offer reaches its own turn.
 
 `tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror;
-`tests/protocol_test.cpp` the actor on the wire and `client_view`.
+`tests/protocol_test.cpp` the actor on the wire (`client_view` was removed again in round mp-net-hotseat: the network game is the hotseat screen).
 
 ### Network game: alternating turns and the same spin everywhere (2026-12-02; recomp)
 
@@ -735,8 +735,9 @@ gains `Drive` / `DriveStop`, an arrow the vehicle can take without turning back,
   waits for his window's answer, given after his own stop windows (message, town dialog,
   card window) have closed.
 - *The host's wait for an obsolete step.* The network player held an arrow onto his last
-  field; his window sent `Step` (seg2:1CB0 / 3620: a reversing direction passes the field,
-  another settles it), which the host took, while the host's `SettleLastField` for the same
+  field; his window sent `Step` (seg2:1CB0: the pass that aligns on the last field takes the
+  held key; seg2:3620 is the MoveCounter — the reverse table DS:19E4, DS:9D40 decremented,
+  DS:9488 = 1 — for a reversing key), which the host took, while the host's `SettleLastField` for the same
   field waited for an answer that never came (the client's mirror no longer had a last
   field pending): 10 s of nothing, every later step queued behind it. A queued step whose
   state the game has left (`HostClock::applies`: the spin taken back or finished, the last
@@ -768,7 +769,7 @@ frames, catch-up, cancel, end), `tests/host_clock_test.cpp` (no timeout,
 release, obsolete steps dropped),
 `tests/protocol_test.cpp` (SlotShow in Show and SlotShowMessage, bad values).
 
-### Network game equal to hotseat: audit (user goal 2026-12-02; open)
+### Network game equal to hotseat: audit (user goal 2026-12-02)
 
 User goal of 2026-12-02: "Baue einen Multiplayer-Modus, der ingame dem eines
 Hot-Seat-Spieles entspricht, keinerlei Improvisationen." Every window shows at every
@@ -782,24 +783,39 @@ in the game area. The network code's deviations from hotseat, and what becomes o
 | Deviation (where) | Evidence / decision | Verdict |
 |---|---|---|
 | seg1:00D2 drops another machine's keys (`elsewhere`, `computerTurnFilter`) | the goal's input rule | kept |
-| A network human's stop windows (town dialog, card shop, forced sale, discard card window, Risiko window) are not opened at the other machines (`elsewhere` in game_window_frame.cpp / dialogs) | none: hotseat shows them | to remove: open everywhere, the owner's window input replayed |
-| A network human's messages close by themselves after 2500 ms at the other machines (seg6:0FB4's computer rule applied to `elsewhere`) — seen in the run: the snow message closed at the host, open at the client | seg6:0FB4 asks for a computer (seg2:5C02) only | to remove: closed by the owner's key |
-| `client_view::askedPlayer` (a message of another turn closes by itself at a client) | none (recomp) | to remove with the row above |
-| `client_view::offerShown` (a client opens only its own investment offer) | none (recomp) | to remove: shown everywhere, a computer's declined by seg6:0FB4 at the same moment |
-| STAT / offer of a network player shown until the game moves on (`networkPlayer`) | closes with his answer: the same as hotseat apart from latency | kept, closed by his answer's event |
-| The zoom, scroll, Umfeld and overview of the player on turn are this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | to remove: the active player's view commands replayed |
+| A network human's stop windows (town dialog, card shop, forced sale, discard card window, ONFIELD) were not opened at the other machines (`elsewhere` in game_window_frame.cpp / dialogs) | none: hotseat shows them | removed (protocol 11): they open for every human (`!isComputer`), their keys are the owner's, replayed |
+| A network human's messages closed by themselves after 2500 ms at the other machines (seg6:0FB4's computer rule applied to `elsewhere`) — seen in the run: the snow message closed at the host, open at the client | seg6:0FB4 asks for a computer (seg2:5C02) only | removed: the timeout asks `isComputer`; the owner's key closes them everywhere |
+| `client_view::askedPlayer` (a message of another turn closes by itself at a client) | none (recomp) | removed (src/client_view.hpp deleted) |
+| `client_view::offerShown` (a client opens only its own investment offer) | none (recomp) | removed: shown everywhere; a computer's declines by seg6:0FB4 on every machine |
+| STAT / offer of a network player closed when the game moved on (`networkPlayer`) | none | removed: closed by his replayed key, as a human's in hotseat |
+| The zoom, scroll, Umfeld and overview of the player on turn were this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | removed for what keys and buttons do (menu Zoom, Umfeld, Übersicht, the keys); the map's edge scrolling by the mouse's position is not shared (mouse movement is not sent) |
+| The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | kept as each machine's own; to be confirmed by the user |
 | `ShowState` skip-follow (stage announcement, finish, year balance) | user decision 2026-12-01: only the host skips, for all | kept |
 | `awaitingHost` (no ONFIELD / held-arrow step on a mirror older than the own command's answer) | technical: the hotseat window acts on the state its command produced | kept |
 | HostClock's 10 s timeout | none | removed (round mp-net-turn2) |
 | A remote human's slot machine run by itself | none | removed (round mp-net-turn2: `SlotTiming::Mode::Follow`) |
 | No AutoEndTurn for a network player at the host | none (a bug) | removed (round mp-net-turn2) |
 
-Direction (to be decided with the evidence of the next round): instead of separately
-rebuilt views, every window runs the same windows from the same authoritative events — the
-host's game events and the owner's window input (keys and clicks into the window that has
-his focus: menu, town dialog, card shop, card window, messages, view commands), sent to the
-host and relayed to all, each window applying them at the same point of its presentation;
-PresentationDone only from the owner of the input.
+Implemented (round mp-net-hotseat, protocol 11, `src/game_window_share.cpp`): every window
+runs the same windows from the same authoritative events — the host's game state and the
+input owner's window input. The input owner is the player seg1:00D2 asks
+(`GameWindow::inputOwner`: a shown message's candidate, else DS:94E2; STAT's player); a
+machine whose own human that is sends each key, button and wheel step (`InputMessage`)
+before its window handles it and `InputDone` after; the host relays both, the network
+player's in the order of his stream (before the commands his input produced) and InputDone
+with its revision after them. Every other window replays the input as the owner's
+(`GameWindow::replayInput`: `elsewhere` is false for the owner's slot meanwhile, so
+seg1:00D2's filter and the input guards let it through) — menus, town dialog, card shop,
+card window, messages, Risiko, STAT, the offer and the view keys move as at the owner's
+machine. Its commands are not sent: a client sends only its own slot's, the host's
+`LocalInput` takes a network player's slot's commands from his machine alone
+(`LocalInput::act`), and the card window's immediate opening (seg2:0B08) is predicted the
+same everywhere. Until the replayed input's commands are in its game a window opens nothing
+by itself (`awaitingOwner`, like `awaitingHost` for a client's own commands). Coordinates are
+canvas pixels: all machines need the same resolution (not yet enforced by the lobby).
+Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
+`tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
+refused, InputDone carries the host's revision, the host's input reaches the client).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

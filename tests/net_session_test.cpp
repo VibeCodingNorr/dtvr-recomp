@@ -335,6 +335,34 @@ void pendingOrder(bool windowFirst) {
     host.setShow(show);
     CHECK(pump([&] { return client.show() && !client.show()->announceActive; }));
     CHECK(ShowState::passed(client.show()->announceSerial, client.show()->announceActive, 1));
+    // The input owner's window input (protocol 11): the client's own reaches the host's hook
+    // in order and InputDone with the host's revision; another slot's is refused; the host's
+    // own reaches the client's hook, never the client's own slot's echo.
+    std::vector<InputMessage> atHost, atClient;
+    std::vector<uint64_t> doneAtHost, doneAtClient;
+    host.setInputHooks([&](const InputMessage& m) { atHost.push_back(m); },
+                       [&](int, uint64_t r) { doneAtHost.push_back(r); });
+    client.setInputHooks([&](const InputMessage& m) { atClient.push_back(m); },
+                         [&](int, uint64_t r) { doneAtClient.push_back(r); });
+    InputMessage key;
+    key.slot = me;
+    key.key = 13;
+    client.sendInput(key);
+    InputMessage forged = key;
+    forged.slot = 1; // the computer's slot: not his
+    client.sendInput(forged);
+    client.sendInputDone();
+    CHECK(pump([&] { return !doneAtHost.empty(); }));
+    CHECK(atHost.size() == 1 && atHost[0] == key && doneAtHost[0] == au.revision());
+    InputMessage hostKey;
+    hostKey.slot = 1;
+    hostKey.kind = InputKind::ButtonDown;
+    hostKey.button = 1;
+    hostKey.x = 5;
+    host.shareInput(hostKey);
+    host.shareInputDone(1);
+    CHECK(pump([&] { return !doneAtClient.empty(); }));
+    CHECK(atClient.size() == 1 && atClient[0] == hostKey && doneAtClient[0] == au.revision());
 }
 
 } // namespace

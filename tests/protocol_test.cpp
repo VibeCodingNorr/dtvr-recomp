@@ -3,7 +3,6 @@
 // codec and a byte-wise frame reader, a viewer's PublicState over the wire, Hello
 // matching, bounds, and fuzzed frames (mutated, cut, extended, random) that must be
 // refused or decode to valid fields, never crash.
-#include "client_view.hpp"
 #include "protocol.hpp"
 #include "save.hpp"
 #include "snapshot.hpp"
@@ -254,7 +253,7 @@ int main() {
         badSlot = ProtocolCodec::encode(SlotShowMessage{slot});
         badSlot.back() = 2; // a flag is 0 or 1
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
-        // A notice keeps its maker (protocol 9): the client's window needs it (client_view).
+        // A notice keeps its maker (protocol 9).
         Notice made;
         made.text = 5321;
         made.actor = 2;
@@ -264,13 +263,31 @@ int main() {
         bool refused = false;
         try { refused = !roundTrip(NoticesMessage{{made}}, towns, out); } catch (const std::exception&) { refused = true; }
         CHECK(refused);
-        // The client's view of other players' messages and offers (recomp).
-        CHECK(client_view::askedPlayer(3, 1, 0, 2) == 3);  // a sleeper's own (candidate)
-        CHECK(client_view::askedPlayer(-1, 1, 2, 2) == 1); // another player's message in my turn
-        CHECK(client_view::askedPlayer(-1, 1, 2, -1) == 2); // local play: the current player (rally.exe)
-        CHECK(client_view::askedPlayer(-1, -1, 2, 2) == 2);
-        CHECK(client_view::offerShown(1, 1, -1) && client_view::offerShown(2, 0, 2) && !client_view::offerShown(1, 2, 2));
-        CHECK(!client_view::offerShown(-1, 1, 2) && client_view::offerShown(-1, 2, 2));
+        // The input owner's window input (protocol 11).
+        InputMessage key;
+        key.slot = 3;
+        key.kind = InputKind::KeyDown;
+        key.key = 13;
+        key.mod = 0x40;
+        key.repeat = true;
+        CHECK(roundTrip(key, towns, out) && std::get<InputMessage>(out) == key);
+        InputMessage click;
+        click.slot = 1;
+        click.kind = InputKind::ButtonDown;
+        click.button = 1;
+        click.clicks = 2;
+        click.x = 838;
+        click.y = 710;
+        CHECK(roundTrip(click, towns, out) && std::get<InputMessage>(out) == click);
+        corpus.push_back(ProtocolCodec::encode(click));
+        auto badInput = ProtocolCodec::encode(click);
+        badInput[6] = 9; // no such kind
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
+        badInput = ProtocolCodec::encode(click);
+        badInput[5] = 8; // no such slot
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
+        CHECK(roundTrip(InputDoneMessage{2, 77}, towns, out) && std::get<InputDoneMessage>(out).revision == 77
+              && std::get<InputDoneMessage>(out).slot == 2);
         // The lobby (protocol 8: a reopened game's waiting slots and the resumed flag).
         LobbyMessage lobby;
         lobby.you = 3;

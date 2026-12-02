@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// RECOMP (protocol 11, user goal 2026-12-02: the network game is rally.exe's hotseat
+// screen, "keinerlei Improvisationen"): the input owner's window input on every machine.
+//
+// rally.exe has one screen and one keyboard; seg1:00D2 drops keys and buttons while the
+// player it asks (seg2:5C02(DS:94E2)) is a computer. In a network game each machine's
+// keyboard belongs to its own player: a machine takes its keys and buttons only while the
+// player asked is its own (GameWindow::elsewhere, the same filter), and then sends each one
+// to all others before its window handles it, and InputDone after it. The others replay it
+// in their windows at that point of their stream (the host relays it before it takes the
+// commands that input produced), so every window opens, moves and closes its menus,
+// dialogs and messages as the owner's does. Commands come from the owner's machine alone:
+// a replayed window's command is not sent (LocalInput). Until the replayed input's
+// commands are in the window's game, it opens nothing new by itself (awaitingOwner).
+//
+// Not shared: the display keys and F8 (each machine's own window), the recomp menu, the
+// stage announcement, finish and year balance (only the host skips them, for all: user
+// decision 2026-12-01, ShowState), the mouse's movement (no window of the game window
+// reacts to it before a button) and the main menu MAIN1 with what it opens (save dialog,
+// options, the quit question): a session's own (saving, a new game or the end leave the
+// network game, B4b; to be confirmed by the user) — another machine closes it at once.
+#include "game_window.hpp"
+
+namespace dtvr {
+
+void GameWindow::dispatchEvent(const SDL_Event& event) {
+    if (swallowLogoSkip(event)) return;
+    const std::optional<InputMessage> shared = sharedInput(event);
+    if (shared) {
+        if (netHost_) netHost_->shareInput(*shared);
+        else if (netClient_) netClient_->sendInput(*shared);
+    }
+    if (!handleStatementEvent(event)) handleEvent(event);
+    if (shared) {
+        if (netHost_) netHost_->shareInputDone(shared->slot);
+        else if (netClient_) netClient_->sendInputDone();
+    }
+}
+
+std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
+    if ((!netHost_ && !netClient_) || screen_.title() || lobby_.isOpen() || recompMenu_.isOpen() || quitAsked_)
+        return std::nullopt;
+    if ((menu_.isOpen() && (menu_.name() == "MAIN1" || menu_.name() == "MAIN")) || screen_.saveDialog().isOpen()
+        || screen_.options().isOpen() || screen_.messages().question())
+        return std::nullopt; // this machine's own session windows
+    if (screen_.announcement().active() || screen_.finish().active() || screen_.balance().active()
+        || screen_.victory().active())
+        return std::nullopt; // the host's shows (ShowState)
+    InputMessage m;
+    switch (event.type) {
+    case SDL_KEYDOWN:
+    case SDL_KEYUP: {
+        const SDL_Keycode k = event.key.keysym.sym;
+        if (k == SDLK_F11 || k == SDLK_F12 || k == SDLK_F8 || (event.key.keysym.mod & KMOD_ALT)) return std::nullopt;
+        m.kind = event.type == SDL_KEYDOWN ? InputKind::KeyDown : InputKind::KeyUp;
+        m.key = int32_t(k);
+        m.mod = uint16_t(event.key.keysym.mod);
+        m.repeat = event.key.repeat != 0;
+        break;
+    }
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:
+        m.kind = event.type == SDL_MOUSEBUTTONDOWN ? InputKind::ButtonDown : InputKind::ButtonUp;
+        m.button = event.button.button;
+        m.clicks = event.button.clicks;
+        m.x = event.button.x;
+        m.y = event.button.y;
+        break;
+    case SDL_MOUSEWHEEL:
+        m.kind = InputKind::Wheel;
+        m.x = event.wheel.x;
+        m.y = event.wheel.y;
+        break;
+    default:
+        return std::nullopt;
+    }
+    const Game& g = play_.game();
+    const bool statement = statementShown_ && screen_.statement().isOpen();
+    const int p = statement ? g.statementPlayer() : inputOwner();
+    if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
+    m.slot = p;
+    return m;
+}
+
+void GameWindow::replayInput(const InputMessage& m) {
+    SDL_Event e{};
+    switch (m.kind) {
+    case InputKind::KeyDown:
+    case InputKind::KeyUp:
+        e.type = m.kind == InputKind::KeyDown ? SDL_KEYDOWN : SDL_KEYUP;
+        e.key.state = m.kind == InputKind::KeyDown ? SDL_PRESSED : SDL_RELEASED;
+        e.key.repeat = m.repeat ? 1 : 0;
+        e.key.keysym.sym = SDL_Keycode(m.key);
+        e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+        e.key.keysym.mod = m.mod;
+        break;
+    case InputKind::ButtonDown:
+    case InputKind::ButtonUp:
+        e.type = m.kind == InputKind::ButtonDown ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+        e.button.state = m.kind == InputKind::ButtonDown ? SDL_PRESSED : SDL_RELEASED;
+        e.button.button = m.button;
+        e.button.clicks = m.clicks;
+        e.button.x = m.x;
+        e.button.y = m.y;
+        break;
+    case InputKind::Wheel:
+        e.type = SDL_MOUSEWHEEL;
+        e.wheel.x = m.x;
+        e.wheel.y = m.y;
+        break;
+    }
+    const bool menuWasOpen = recompMenu_.isOpen();
+    replaySlot_ = m.slot;
+    replaying_ = true;
+    ownerBusy_ = true;
+    if (!handleStatementEvent(e)) handleEvent(e);
+    replaying_ = false;
+    replaySlot_ = -1;
+    // The owner's Escape that opened his recomp menu (where rally.exe does nothing) is his,
+    // and so is his main menu (Hauptmenü, 1033).
+    if (!menuWasOpen && recompMenu_.isOpen()) recompMenu_.menu().close();
+    if (menu_.isOpen() && (menu_.name() == "MAIN1" || menu_.name() == "MAIN")) menu_.close();
+    if (m.kind == InputKind::KeyUp && SDL_Keycode(m.key) == heldArrow_) heldArrow_ = SDLK_UNKNOWN;
+}
+
+void GameWindow::ownerInputDone(uint64_t revision) {
+    ownerBusy_ = false;
+    ownerAwait_ = std::max(ownerAwait_, revision);
+}
+
+bool GameWindow::awaitingOwner() const {
+    if (ownerBusy_) return true;
+    return netClient_ && netClient_->mirrorRevision() < ownerAwait_;
+}
+
+} // namespace dtvr

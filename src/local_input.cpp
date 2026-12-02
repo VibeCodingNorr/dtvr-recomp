@@ -17,17 +17,25 @@ CommandResult LocalInput::submit(CommandKind kind, int a, int b) {
 }
 
 bool LocalInput::act(CommandKind kind, int a, int b) {
-    if (remote_) {
-        const Game& g = authority_.game();
-        const int acting = Authority::actingSlot(g);
-        if (acting != remoteSlot_ || g.isComputer(acting)) return false; // not this client's to say
-        remote_(kind, a, b);
-        // The card window opens at once unless the cards are blocked (seg2:0B08); every
-        // other result comes with the host's next mirror.
-        return kind == CommandKind::OpenCardWindow && !(g.players()[size_t(acting)].flags & kFlagCardsBlocked);
-    }
-    const bool escape = kind == CommandKind::TakeOverComputer || kind == CommandKind::RequestDemoEnd;
     const Game& g = authority_.game();
+    const int acting = Authority::actingSlot(g);
+    // A network game: the card window opens at once unless the cards are blocked
+    // (seg2:0B08); every other result of a command sent elsewhere comes with the state.
+    const auto predicted = [&] {
+        return kind == CommandKind::OpenCardWindow && acting >= 0
+               && !(g.players()[size_t(acting)].flags & kFlagCardsBlocked);
+    };
+    if (remote_) {
+        if (acting < 0 || g.isComputer(acting)) return false; // not this client's to say
+        if (acting != remoteSlot_) return predicted(); // recomp: another owner's input replayed here
+        remote_(kind, a, b);
+        return predicted();
+    }
+    // Recomp: at the host, a network player's input replayed in this window (his own command
+    // reached the authority from his machine): nothing is sent, the window goes on as his.
+    if (acting >= 0 && acting < kPlayerSlots && authority_.control(acting).controller == Controller::RemoteHuman)
+        return predicted();
+    const bool escape = kind == CommandKind::TakeOverComputer || kind == CommandKind::RequestDemoEnd;
     if (!escape && g.isComputer(Authority::actingSlot(g))) {
         return authority_.clock(ClockStep{ClockKind::ComputerCall, kind, a, b}).result != 0;
     }

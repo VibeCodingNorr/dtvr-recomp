@@ -27,7 +27,8 @@ public:
     Authority& authority() { return authority_; }
     // A network client's window (stage B4b): commands of its own slot go to the host
     // through `send`; nothing is applied here (the mirror follows the host). Other slots'
-    // inputs are dropped like a human's input on a computer's turn.
+    // inputs are not sent: the window replays their owner's input (recomp, protocol 11), and
+    // at the host a network player's slot's commands come from his machine alone.
     void setRemote(std::function<void(CommandKind, int, int)> send, int slot) {
         remote_ = std::move(send);
         remoteSlot_ = slot;
