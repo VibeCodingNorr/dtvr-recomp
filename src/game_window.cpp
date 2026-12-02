@@ -355,6 +355,7 @@ bool GameWindow::turnMenuDue() {
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
+    endNetworkGame(); // recomp: the title ends a network game (no load into it)
     screen_.setTitle(true);
     gameRunning_ = false; // the game behind the title is no game of the user's (no autosave)
     stopMusic_ = StopMusic{}; // seg4:075B: no seg1:275E of the game follows (the music goes on)

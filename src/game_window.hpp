@@ -154,6 +154,7 @@ private:
     void startClientSession(LobbyClient& client);
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
+    void endNetworkGame(); // recomp: the session ends (title, lost connection)
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);

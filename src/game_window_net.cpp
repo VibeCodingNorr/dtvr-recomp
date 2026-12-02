@@ -22,6 +22,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     for (int s = 0; s < kPlayerSlots; ++s)
         if (host.slots()[size_t(s)].kind == LobbySlotKind::Remote) seats.emplace_back(host.slots()[size_t(s)].peer, s);
     play_.hostClock().setPolicy(AckPolicy::Network); // wait for a network player's view
+    play_.host().setNetworkGame(true); // no takeover, no Mitspieler, the start's rules (recomp)
     std::array<bool, kPlayerSlots> automatic{};
     for (const auto& seat : seats) automatic[size_t(seat.second)] = true;
     screen_.setAutomaticSlots(automatic);
@@ -68,16 +69,26 @@ void GameWindow::updateNet() {
         netClient_->update();
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
-            netClient_.reset();
-            play_.input().setRemote({}, -1);
-            play_.hostClock().setPolicy(AckPolicy::Local);
-            remoteSlot_ = -1;
-            screen_.setHiddenHands(-1);
-            screen_.setAutomaticSlots({});
-            lobby_.close();
-            openTitle();
+            openTitle(); // ends the network game (endNetworkGame)
         }
     }
+}
+
+// The network game ends (recomp): the client's connection is gone, or host or client left
+// for the title (MAIN1's Neues Spiel, 1060). Nothing of the session survives, so a game
+// loaded or started afterwards is a local game and never reaches the other machines.
+void GameWindow::endNetworkGame() {
+    if (!netHost_ && !netClient_) return;
+    netHost_.reset();
+    netClient_.reset();
+    play_.input().setRemote({}, -1);
+    play_.hostClock().setPolicy(AckPolicy::Local);
+    play_.hostClock().setMirrorHook({});
+    play_.host().setNetworkGame(false);
+    remoteSlot_ = -1;
+    screen_.setHiddenHands(-1);
+    screen_.setAutomaticSlots({});
+    lobby_.close();
 }
 
 void GameWindow::answerPause(const LobbyScreen::Result& r) {

@@ -358,6 +358,7 @@ bool GameWindow::computerTurnFilter(const SDL_Event& event) {
         openTitle();
         return true;
     case Game::EscapeAction::TakeOver:
+        if (play_.host().networkGame()) return true; // recomp: no takeover in a network game
         sound_.play(0, 16); // seg1:0259: seg1:2C9B(0, 0x10, 0), Elefant, before the status
         if (play_.input().act(CommandKind::TakeOverComputer)) {
             heldArrow_ = SDLK_UNKNOWN; // seg1:0272: DS:A77A = 0

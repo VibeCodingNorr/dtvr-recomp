@@ -601,6 +601,41 @@ int main() {
         CHECK(t.accepted && !g.isComputer(me) && au.control(me).controller == Controller::LocalHuman);
         CHECK(au.revision() == 3);
     }
+    // A network game (recomp): no Mitspieler, no takeover, no demo end, no rule change;
+    // the remote's slot stays his, the host's commands for it are refused.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 2, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer(), other = (me + 1) % 2;
+        CHECK(au.assignRemote(other, 4));
+        au.setNetworkGame(true);
+        const CommandResult sw = au.submit(make(au, CommandKind::SwitchDriver, other));
+        CHECK(!sw.accepted && sw.reason == Rejection::NetworkRule && !g.isComputer(other));
+        CHECK(au.submit(make(au, CommandKind::SwitchDriver, 2)).reason == Rejection::NetworkRule);
+        CHECK(au.submit(make(au, CommandKind::SwitchDriver, me)).reason == Rejection::NetworkRule);
+        CHECK(au.control(other).controller == Controller::RemoteHuman && au.control(other).client == 4);
+        CHECK(au.revision() == 0);
+        Command forged = make(au, CommandKind::TakeOverComputer);
+        forged.client = 4;
+        CHECK(au.submit(forged).reason == Rejection::HostOnly); // a client never sends it
+        const bool before = au.rules().timeLimit;
+        CHECK(!au.setRule(RuleKind::TimeLimit, !before) && au.rules().timeLimit == before);
+        CHECK(!au.setRule(RuleKind::ComputerExtraCards, 1) && !au.setRule(RuleKind::Colorcycle, 0));
+        CHECK(au.revision() == 0 && std::string(rejectionName(Rejection::NetworkRule)) == "NetworkRule");
+        au.setNetworkGame(false); // after the session: local rules again
+        CHECK(au.setRule(RuleKind::TimeLimit, !before));
+    }
+    // The takeover of a computer in a network game (seg1:01D7 refused).
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        Authority au(g, kSession);
+        const int me = g.currentPlayer();
+        CHECK(au.submit(make(au, CommandKind::SwitchDriver, me)).accepted && g.isComputer(me));
+        au.setNetworkGame(true);
+        const CommandResult t = au.submit(make(au, CommandKind::TakeOverComputer));
+        CHECK(!t.accepted && t.reason == Rejection::NetworkRule && g.isComputer(me));
+        CHECK(au.submit(make(au, CommandKind::RequestDemoEnd)).reason == Rejection::NetworkRule);
+    }
     // Names for reports.
     CHECK(std::string(commandKindName(CommandKind::TakeOverComputer)) == "TakeOverComputer");
     CHECK(std::string(rejectionName(Rejection::RefusedByRules)) == "RefusedByRules");

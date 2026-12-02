@@ -572,6 +572,46 @@ version / type, port 0, too many drivers, invalid UTF-8, oversized and foreign d
 mismatch and labels; a loopback query and answer between a LanBrowser and a LobbyHost,
 another edition's browser (not joinable), a started game dropping out, the rate limit.
 
+### Network game: no cheats (2026-12-02, user decision; recomp)
+
+Audit of what could change a network game's outcome beyond the session rules agreed at its
+start, and the decisions.
+
+- *rally.exe itself.* No cheat or secret key sequence was found. Method: the key
+  dispatchers of the window procedures (`sub ax,0x100` / `cmp ax,0x100` at seg1:0CE7,
+  1231, 2333, 5D4A, AB3F, B696, seg2:6BB1, 9100, seg3:4CAF, seg5:4432, seg6:0CAD, 1A2F,
+  seg7:25EF, 50D6, 6278, 66F0, 718A, 83EE, seg8:0715, 66F6, A834, B658, the main window's
+  switch seg4:0259-02C3) handle only the keys documented in docs/formats.md (arrows,
+  Return, Space, Escape, Backspace, Tab, Insert / Delete, 1-4, C, Q, F1-F10); the only
+  comparisons of wParam with letter or function key codes are VK_F4 (seg4:0048) and VK_F10
+  (seg1:0F4B); the WM_CHAR handler seg1:234F is SBINPUT's name input; the data segment holds
+  no cheat words. A hidden sequence through a jump table cannot be excluded completely
+  without reading every table entry; none of the traced handlers keeps a key history.
+- *Refused by the host's authority from the network game's start*
+  (`Authority::setNetworkGame`, `Rejection::NetworkRule`, protocol version 6): Mitspieler
+  (SwitchDriver: a remote driver would become the host's, a computer a second host
+  driver), the takeover of a computer (Escape / right button, seg1:01D7; the window no
+  longer plays its Elefant sound then) and the demo end. Every session rule change
+  (`setRule`: [Setup] TimeOut, ComputerExtraCards, random events, Colorcycle, the map
+  canvas of Tschüss / Flugzeug) is refused: the rules are those of the start. A client
+  cannot send any of these (HostOnly before NetworkRule); the host's local commands for a
+  network player's slot were already refused (NotOwner, stage A2), as are a client's
+  commands for other slots.
+- *Leaving to the title* (MAIN1's Neues Spiel 1060, a lost connection) ends the network
+  game (`GameWindow::endNetworkGame`): a save loaded or a game started afterwards is
+  local and never reaches the other machines.
+- *Allowed (presentation or the original rules of the acting player):* the Würfeln taken
+  back before the reels stop (seg2:69AD, the acting human's own roll; the result is not
+  known then), the pause length keys 1-4, the animation tempo and Computerzüge (the host
+  is the timing source; they change waits, not draws), zoom, overview, sound, music,
+  display and controller options, the recomp menu's pages, saving at the host (the save
+  is a local game when loaded). Startup options of the developer (`--press`, `--frames`,
+  `--seed`, `--computer-cards`, `--net-port` ...) act before a network game exists or as
+  local input, which passes the authority like any key.
+- *Open for the user's confirmation:* whether saving at the host during a network game
+  shall stay allowed, and whether the take-back of the Würfeln shall stay for network
+  players.
+
 ### Stand B4a (2026-12-01): the network session (no window yet)
 
 Stage B4 is split: B4a is the running game over the network without SDL

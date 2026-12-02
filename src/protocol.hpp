@@ -21,7 +21,8 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 5; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b)
+constexpr uint16_t kProtocolVersion = 6; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+                                         // 6: Rejection::NetworkRule
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
