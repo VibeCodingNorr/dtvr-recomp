@@ -3,6 +3,8 @@
 // 127, see game_window.hpp): set-up, title, menu commands and the loop.
 #include "game_window.hpp"
 
+#include <chrono>
+
 #include "board.hpp"
 #include "music_menu.hpp"
 #include "ne_strings.hpp"
@@ -291,6 +293,16 @@ int GameWindow::run() {
         displayControl_.endFrame();
         const bool last = options_.smokeTest && frame >= options_.frames;
         if (!options_.screenshot.empty() && (last || !options_.smokeTest)) displayControl_.screenshot(options_.screenshot);
+        if (scripted_.takeShot() && !options_.screenshot.empty()) // --press Shot: name-N.bmp
+            displayControl_.screenshot(numberedShotPath(options_.screenshot, ++shots_));
+        if (options_.shotEveryMs && !options_.screenshot.empty()) { // --shot-every: name-<wall time / MS>.bmp
+            const long long tick = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch()).count() / options_.shotEveryMs;
+            if (tick != lastShotTick_) {
+                if (lastShotTick_ >= 0) displayControl_.screenshot(numberedShotPath(options_.screenshot, int(tick % 1000000)));
+                lastShotTick_ = tick;
+            }
+        }
         SDL_RenderPresent(renderer_);
         if (last) break;
         waitFrame(frameStart);

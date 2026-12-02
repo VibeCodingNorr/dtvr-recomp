@@ -255,9 +255,11 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             // seg2:69AD: only the Würfeln of a human (DS:9AD8, seg2:5C02) is taken back.
             Game& g = play_.game();
             bool reelsDrawn = false;
-            if (g.rollCancellable() && !elsewhere(g.currentPlayer()) && screen_.slotCancel(now, reelsDrawn)
-                && play_.input().act(CommandKind::CancelRoll, reelsDrawn))
-                report(); // the turn menu opens again (seg2:068F)
+            if (g.rollCancellable() && !elsewhere(g.currentPlayer()) && screen_.slotCancel(now, reelsDrawn)) {
+                // Recomp: a network player's window tells the host first (its view of the reels).
+                if (netClient_) netClient_->sendSlotShow(screen_.slotShow());
+                if (play_.input().act(CommandKind::CancelRoll, reelsDrawn)) report(); // the turn menu opens again (seg2:068F)
+            }
         }
         if (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN) return;
     }

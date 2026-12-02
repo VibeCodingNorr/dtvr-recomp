@@ -19,13 +19,16 @@
 #include <variant>
 #include <vector>
 
+#include "slot_timing.hpp"
+
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 9; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 10; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
-                                         //    Notice.actor
+                                         //    Notice.actor,
+                                         // 10: Show.slot, SlotShow (a human's slot window)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -46,6 +49,7 @@ enum class MessageType : uint8_t {
     Cues = 13,
     Show = 14,
     SeatRequest = 15,
+    SlotShow = 16,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -125,13 +129,18 @@ constexpr size_t kMaxCues = 256;
 // still runs. The host's window is the timing source: a client ends its own
 // one the host has passed (skipped or ended), and does not start it then (skipping is the
 // host's and applies to all, user decision 2026-12-01).
+//
+// RECOMP (protocol 10): `slot` is the slot window of the current spin as its player's
+// window plays it (src/slot_timing.hpp): the host's own, or the one a network player
+// reported (SlotShowMessage), so every window shows the same spin.
 struct ShowState {
     int32_t announceSerial = 0, finishSerial = 0, balanceSerial = 0;
     bool announceActive = false, finishActive = false, balanceActive = false;
+    SlotShow slot;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
-               && finishActive == o.finishActive && balanceActive == o.balanceActive;
+               && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and
@@ -154,11 +163,14 @@ struct ShowMessage { ShowState show; };
 // RECOMP: a confirmed joiner asks the host for a driver in the lobby (user decision
 // 2026-12-02); the host's LobbyHost decides (an open or computer slot, before the start).
 struct SeatRequestMessage { int slot = 0; };
+// RECOMP: a network player's slot window of his own spin (its events, SlotShow), sent to
+// the host when they change and before a CancelRoll, so the host's view has them.
+struct SlotShowMessage { SlotShow slot; };
 
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
-                             SeatRequestMessage>;
+                             SeatRequestMessage, SlotShowMessage>;
 
 class ProtocolCodec {
 public:

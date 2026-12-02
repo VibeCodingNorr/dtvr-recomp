@@ -66,6 +66,12 @@ void NetHostSession::update() {
         } else if (std::get_if<SnapshotRequestMessage>(&m)) {
             published_ = ~0ull; // sent again below
             sentShow_.reset();
+        } else if (auto* sl = std::get_if<SlotShowMessage>(&m)) {
+            // Only the player of the spin: the acting slot is this peer's network seat.
+            const int acting = Authority::actingSlot(game_);
+            if (slotHook_ && acting == slot && authority_.control(slot).controller == Controller::RemoteHuman
+                && authority_.control(slot).client == e.peer && sl->slot.spin == game_.spinSerial())
+                slotHook_(sl->slot);
         }
     }
     announcePending();
@@ -127,14 +133,18 @@ bool NetHostSession::giveToComputer(int slot) {
     // A computer takes a turn over only at its start (seg2:5E93 works from ONFIELD alone):
     // inside the lost player's own move the host plays it on (giveToHost).
     if (slot == game_.currentPlayer() && (game_.phase() != Game::Phase::Roll || game_.spinPending())) return false;
+    const int client = authority_.control(slot).client;
     if (!authority_.assignComputer(slot)) return false;
     lost_.erase(slot);
+    clock_.release(client); // his steps no longer wait (recomp)
     return true;
 }
 
 bool NetHostSession::giveToHost(int slot) {
+    const int client = authority_.control(slot).client;
     if (!lost_.count(slot) || !authority_.assignLocal(slot)) return false;
     lost_.erase(slot);
+    clock_.release(client); // his steps no longer wait: the host's window answers them (recomp)
     return true;
 }
 
@@ -259,6 +269,12 @@ void NetClientSession::proposed(ClockKind kind) {
             return;
         }
     reached_[kind] = std::max(revision_, mirrorRevision_); // answered when its Pending comes
+}
+
+void NetClientSession::sendSlotShow(const SlotShow& slot) {
+    if (sentSlot_ && *sentSlot_ == slot) return;
+    sentSlot_ = slot;
+    net_.send(0, ProtocolCodec::encode(SlotShowMessage{slot}));
 }
 
 void NetClientSession::presentationDone(uint64_t pending) {

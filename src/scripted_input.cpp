@@ -24,6 +24,14 @@ bool padState(const std::string& name, PadRaw& state) {
 
 } // namespace
 
+std::string numberedShotPath(const std::string& path, int n) {
+    const size_t slash = path.find_last_of('/');
+    const size_t dot = path.find_last_of('.');
+    const bool ext = dot != std::string::npos && (slash == std::string::npos || dot > slash);
+    const std::string number = "-" + std::to_string(n);
+    return ext ? path.substr(0, dot) + number + path.substr(dot) : path + number;
+}
+
 ScriptedInput::ScriptedInput(const std::string& keys) {
     std::istringstream in(keys);
     std::string name;
@@ -48,6 +56,12 @@ ScriptedInput::ScriptedInput(const std::string& keys) {
                 throw std::invalid_argument("--press: leerer oder zu langer Text " + name);
         } else if (name == "Wait") { // nothing in this interval
             e.phase = Entry::Phase::None;
+        } else if (name == "Drive" || name == "DriveStop") { // the game window holds a usable arrow / lets go
+            e.phase = Entry::Phase::None;
+            e.drive = name == "Drive" ? 1 : 2;
+        } else if (name == "Shot") { // a numbered screenshot of this frame (--screenshot name-N)
+            e.phase = Entry::Phase::None;
+            e.shot = true;
         } else {
             // Hold:<key> only presses (a held arrow drives, seg4:01F2), Release:<key> lets go.
             std::string key = name;
@@ -69,6 +83,18 @@ bool ScriptedInput::takeText(SDL_Event& event) {
     return true;
 }
 
+bool ScriptedInput::takeShot() {
+    if (!shotPending_) return false;
+    shotPending_ = false;
+    return true;
+}
+
+int ScriptedInput::takeDrive() {
+    const int d = drive_;
+    drive_ = 0;
+    return d;
+}
+
 bool ScriptedInput::takePad(PadRaw& state) {
     if (!padPending_) return false;
     padPending_ = false;
@@ -79,6 +105,8 @@ bool ScriptedInput::takePad(PadRaw& state) {
 void ScriptedInput::pump(int frame, int interval) {
     if (done() || interval <= 0 || frame < interval || frame % interval != 0) return;
     const Entry& entry = entries_[next_++];
+    if (entry.shot) shotPending_ = true;
+    if (entry.drive) drive_ = entry.drive;
     if (entry.pad) {
         pad_ = entry.state;
         padPending_ = true;

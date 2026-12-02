@@ -400,7 +400,9 @@ void GameWindow::updateFrame(int frame) {
         const int p = g.currentPlayer();
         // A follow-up of the stop (Game::endTurn false) runs first: its message, the
         // announcement and Dr. Drago's placement are shown before the next call.
-        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !elsewhere(p) && g.phase() == Game::Phase::Arrived
+        // Recomp (round mp-net-turn2): at the host also a network player's stop; the step
+        // waits for his window's answer (HostClock), which proposes it after his windows.
+        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && (!elsewhere(p) || networkPlayer(p)) && g.phase() == Game::Phase::Arrived
             && !estates.isOpen() && !townDialogDue && !g.hasNotices() && stopSequencesDone(stopSequences())
             && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && play_.hostClock().propose(ClockKind::AutoEndTurn).event.result)
             report();
@@ -442,6 +444,34 @@ void GameWindow::updateFrame(int frame) {
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)
     scripted_.pump(frame);
     if (SDL_Event typed; scripted_.takeText(typed)) handleEvent(typed); // --press Text:…
+    if (const int drive = scripted_.takeDrive()) scriptedDrive(drive == 1);
+}
+
+// --press Drive / DriveStop (smoke tests): lets go of the arrow the last Drive held and,
+// for Drive, holds the first arrow the current vehicle can step along without turning
+// back (straight on first), as a player would keep a key down.
+void GameWindow::scriptedDrive(bool hold) {
+    auto post = [](SDL_Keycode key, bool down) {
+        SDL_Event e{};
+        e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+        e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+        e.key.keysym.sym = key;
+        e.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+        SDL_PushEvent(&e);
+    };
+    if (scriptedDriveKey_ != SDLK_UNKNOWN) post(scriptedDriveKey_, false);
+    scriptedDriveKey_ = SDLK_UNKNOWN;
+    const Game& g = play_.game();
+    if (!hold || g.phase() != Game::Phase::Move || g.currentPlayer() < 0) return;
+    static const SDL_Keycode kKeys[5] = {SDLK_UNKNOWN, SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT};
+    const Direction facing = Direction(g.facing(g.currentPlayer()) & 7);
+    std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
+    for (const Direction d : order) {
+        if (d == Direction::None || int(d) > 4 || d == opposite(facing) || g.stepRefusedQuietly(d)) continue;
+        scriptedDriveKey_ = kKeys[int(d)];
+        post(scriptedDriveKey_, true);
+        return;
+    }
 }
 
 StopSequences GameWindow::stopSequences() {

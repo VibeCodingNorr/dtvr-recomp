@@ -602,8 +602,12 @@ python3 tools/inspect_game.py /path/to/extracted > /path/to/artifacts/game-analy
 The smoke test renders one frame (`--frames N`: N frames) and exits, including without a
 desktop session. `--press` posts SDL key names, one every 10 frames, so interactive
 flows can be checked with the dummy driver (`Hold:Right` / `Release:Right` keep an arrow
-held for driving, `Wait` skips an interval, `Text:127.0.0.1` types text into a field; `--net-port N` moves the network game's TCP and
-UDP port for two processes beside another network game); `--window-size WxH` and `--aspect W:H`
+held for driving, `Drive` holds an arrow the current vehicle can take without turning back
+and `DriveStop` lets it go, `Wait` skips an interval, `Shot` writes a numbered screenshot
+(`--screenshot name.bmp` gives `name-1.bmp`, …), `Text:127.0.0.1` types text into a field; `--net-port N` moves the network game's TCP and
+UDP port for two processes beside another network game, `--net-trace` prints a line per change
+of the network game's state on stderr, `--shot-every MS` writes a screenshot whenever the wall
+clock passes a multiple of MS, numbered by it, so two processes' pictures of one moment pair up); `--window-size WxH` and `--aspect W:H`
 reproduce display sizes.
 Screenshots use BMP format. The analysis reports file counts, the executable hash,
 NE segments, imported modules and the entry point. It never executes Windows code.

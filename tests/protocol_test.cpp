@@ -243,6 +243,17 @@ int main() {
         badShow[8] = 0xFF;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         CHECK(roundTrip(SeatRequestMessage{7}, towns, out) && std::get<SeatRequestMessage>(out).slot == 7);
+        // A human's slot window (protocol 10): in the host's Show and from a network player.
+        show.slot = SlotShow{9, true, 41, 37, true, false};
+        CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
+        SlotShow slot{4, true, 3, -1, false, true};
+        CHECK(roundTrip(SlotShowMessage{slot}, towns, out) && std::get<SlotShowMessage>(out).slot == slot);
+        corpus.push_back(ProtocolCodec::encode(SlotShowMessage{slot}));
+        auto badSlot = ProtocolCodec::encode(SlotShowMessage{SlotShow{4, true, 3, -2, false, false}});
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
+        badSlot = ProtocolCodec::encode(SlotShowMessage{slot});
+        badSlot.back() = 2; // a flag is 0 or 1
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
         // A notice keeps its maker (protocol 9): the client's window needs it (client_view).
         Notice made;
         made.text = 5321;

@@ -54,6 +54,16 @@ bool readStep(wire::Reader& r, ClockStep& s) {
     return true;
 }
 
+void writeSlotShow(std::vector<uint8_t>& o, const SlotShow& s) {
+    for (int32_t v : {s.spin, s.pass, s.stopPass}) wire::i32(o, v);
+    for (bool b : {s.lever, s.released, s.cancelled}) wire::u8(o, b);
+}
+
+bool readSlotShow(wire::Reader& r, SlotShow& s) {
+    return r.i32(s.spin, 0, kInt) && r.i32(s.pass, 0, kInt) && r.i32(s.stopPass, -1, kInt) && r.flag(s.lever)
+           && r.flag(s.released) && r.flag(s.cancelled);
+}
+
 } // namespace
 
 std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
@@ -140,9 +150,12 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         const ShowState& s = m->show;
         for (int32_t v : {s.announceSerial, s.finishSerial, s.balanceSerial}) wire::i32(o, v);
         for (bool b : {s.announceActive, s.finishActive, s.balanceActive}) wire::u8(o, b);
+        writeSlotShow(o, s.slot);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
+    } else if (const auto* m = std::get_if<SlotShowMessage>(&message)) {
+        writeSlotShow(o, m->slot);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -291,7 +304,14 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ShowMessage m;
         ShowState& s = m.show;
         ok = r.i32(s.announceSerial, 0, kInt) && r.i32(s.finishSerial, 0, kInt) && r.i32(s.balanceSerial, 0, kInt)
-             && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive);
+             && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive)
+             && readSlotShow(r, s.slot);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::SlotShow: {
+        SlotShowMessage m;
+        ok = readSlotShow(r, m.slot);
         put(std::move(m));
         break;
     }

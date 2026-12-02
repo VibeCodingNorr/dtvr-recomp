@@ -152,7 +152,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order, with
   `src/input_filter.{hpp,cpp}` (no SDL) the message filter seg1:00D2 of a computer's turn) and
   `src/game_window_dialogs.cpp` (game dialogs) and `src/game_window_computer.cpp` (the computer's presses in the windows) with `src/game_window_computer_town.cpp` (its town dialog), `src/game_window_computer_shop.cpp` (its card shop) and `src/game_window_computer_sale.cpp` (its forced sale);
-  `src/slot_view.{hpp,cpp}`: the slot machine over the map with `src/slot_records.{hpp,cpp}` (no SDL) its animation records; `src/message_view.{hpp,cpp}`: the
+  `src/slot_view.{hpp,cpp}`: the slot machine over the map with `src/slot_records.{hpp,cpp}` (no SDL) its animation records, `src/slot_timing.{hpp,cpp}` (no SDL) its timing and the network follower and `src/game_screen_slot.cpp` its network part; `src/message_view.{hpp,cpp}`: the
   message window (texts from `Game::takeNotices`); `src/menu_view.{hpp,cpp}`: the menu window
   (menu resources of the language file); `src/card_view.{hpp,cpp}`: the card window and `src/card_window_choice.{hpp,cpp}` (no SDL) its play path;
   `src/estates.{hpp,cpp}` (no SDL) and `src/estates_view.{hpp,cpp}`: the town dialog;

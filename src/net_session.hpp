@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -47,6 +48,10 @@ public:
     // RECOMP: the host window's skippable presentations (ShowState); sent to the clients
     // with the next update when it changed, after the state of that update.
     void setShow(const ShowState& show) { show_ = show; }
+    // RECOMP: the slot window a network player reports of his own spin (SlotShowMessage),
+    // handed to the window at once, before any later command of his is taken (his
+    // CancelRoll reads the host's view of the reels). Only the acting slot's player's.
+    void setSlotHook(std::function<void(const SlotShow&)> hook) { slotHook_ = std::move(hook); }
 
 private:
     void publish();
@@ -73,6 +78,7 @@ private:
     bool english_ = false;
     ShowState show_;
     std::optional<ShowState> sentShow_;
+    std::function<void(const SlotShow&)> slotHook_;
 };
 
 class NetClientSession {
@@ -109,6 +115,8 @@ public:
     void requestSnapshot();
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
+    // RECOMP: this client's slot window of its own spin, sent when it changed.
+    void sendSlotShow(const SlotShow& slot);
 
 private:
     NetTransport& net_;
@@ -125,6 +133,7 @@ private:
     uint64_t mirrorRevision_ = 0;
     uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
+    std::optional<SlotShow> sentSlot_;
     bool lost_ = false;
     std::string reason_;
 };

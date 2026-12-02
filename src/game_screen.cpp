@@ -877,9 +877,11 @@ void GameScreen::draw() {
         seenSpin_ = game_.spinSerial();
         const int p = game_.currentPlayer();
         slot_.start(game_.lastReels(), slotNow,
-                    p >= 0 && (game_.isComputer(p) || automaticSlots_[size_t(p & 7)]));
+                    p >= 0 && game_.isComputer(p) ? SlotTiming::Mode::Automatic
+                    : p >= 0 && followSlots_[size_t(p & 7)] ? SlotTiming::Mode::Follow : SlotTiming::Mode::Keys);
         reelsPending_ = true; // the reels turn once the window has slid in
     }
+    updateSlotFollow(slotNow);
     if (reelsPending_ && slot_.running(slotNow)) {
         reelsPending_ = false;
         if (sound_) sound_->play(3, 5, 0xFFFF); // Walze10 endless while the reels turn (seg2:78B1)

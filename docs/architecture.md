@@ -263,7 +263,11 @@ from it. The window proposes each clock step where it called it before; `advance
   balloon), `AutoEndTurn` (the windows of his stop) — waits for `PresentationDone{id}`
   from that player's client only, or for the timeout (`kDefaultAckTimeoutMs` = 10 s, not
   an original value, to be confirmed with the user). Later steps queue behind it and are
-  made in order; a step proposed again while queued is not queued twice.
+  made in order; a step proposed again while queued is not queued twice. Since round
+  mp-net-turn2 there is no timeout at all (user goal 2026-12-02: a hotseat screen waits for
+  the player; a lost client's steps are released when a computer or the host takes his
+  slot), and a step whose state the game has left is dropped unmade (see "alternating
+  turns" below).
 - Skipping: the year balance's show and the scenes run on the host's window; their steps
   wait for no client, and no command lets a remote client end them (only the host
   skips, user decision).
@@ -670,7 +674,7 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
   opened ONFIELD again in the next frame. Its Return chose Würfeln once more (refused,
   WrongPhase) and the menu kept the keys the client's slot window needed.
 - *The slot machine at the host but not at the client*: the host runs a network player's
-  slot window by itself as a spectator (`GameScreen::setAutomaticSlots`; the host waits
+  slot window by itself as a spectator (then `GameScreen::setAutomaticSlots`; the host waits
   for the client's FinishSpin, `HostClock`), while the client's own interactive slot window
   lay under the reopened ONFIELD.
 - Fix: `NetClientSession::awaitingHost()` — the client's last command has no answer yet or
@@ -711,6 +715,91 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
 
 `tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror;
 `tests/protocol_test.cpp` the actor on the wire and `client_view`.
+
+### Network game: alternating turns and the same spin everywhere (2026-12-02; recomp)
+
+User play test of 7798eac: after a full turn of the network player nothing could be
+clicked any more, and the slot machine's spin was seen only at the roller's window.
+Reproduced with two processes alternating host and network player over several full turns
+(`--net-trace` prints a line per change of the network state on each side; `--press`
+gains `Drive` / `DriveStop`, an arrow the vehicle can take without turning back, and
+`Shot`, a numbered screenshot):
+
+- *The turn of a network player never ended.* `AutoEndTurn` (seg2:1618: after the stop's
+  windows nextPlayer follows at once) was proposed only by the window whose player's stop
+  it is (`!elsewhere(p)`, since B4b2). At the host a network player's slot is elsewhere, so
+  the host never proposed it; the client's window proposes it only to answer the host's
+  Pending, which never came. The game stayed in Arrived for good (trace: host `phase=2
+  cur=1 pending=` empty from the arrival on, client `phase=2` with every key refused).
+  Now the host also proposes it for a network player's stop (`networkPlayer(p)`), and it
+  waits for his window's answer, given after his own stop windows (message, town dialog,
+  card window) have closed.
+- *The host's wait for an obsolete step.* The network player held an arrow onto his last
+  field; his window sent `Step` (seg2:1CB0 / 3620: a reversing direction passes the field,
+  another settles it), which the host took, while the host's `SettleLastField` for the same
+  field waited for an answer that never came (the client's mirror no longer had a last
+  field pending): 10 s of nothing, every later step queued behind it. A queued step whose
+  state the game has left (`HostClock::applies`: the spin taken back or finished, the last
+  field settled, the balloon landed, the turn ended) is now dropped unmade.
+- *No timeout.* The host ended a network player's spin or stop 10 s after its own view
+  (`kDefaultAckTimeoutMs`, not an original value) while he was still choosing. By the user's
+  goal of 2026-12-02 (multiplayer exactly as hotseat, no improvisations) the timeout is
+  removed: every step waits for its client's answer. When his client is lost the game waits
+  anyway; a computer taking over or the host's user driving on releases his steps
+  (`HostClock::release`).
+- *The spin at the other windows.* The other windows ran a remote human's slot machine by
+  itself like a computer's (seg2:65B2 / 664E: the lever at once, out after 30 passes): it
+  turned and stopped long before the roller pulled his lever, then waited closed. Now the
+  roller's window reports its events (`SlotShow`: the lever, the pass of his stop key, the
+  slide-out, a cancel; protocol version 10) — a client to the host (`SlotShowMessage`,
+  before its CancelRoll, so the host's view of the reels has it), the host to every client
+  with its presentations (`ShowState::slot`, the host's own spin or the one it follows).
+  The other windows follow them (`SlotTiming::Mode::Follow`, src/slot_timing.hpp): the same
+  lever, the same stop pass and thus the same frames, a late message caught up by its pass,
+  sound 2 at his lever and stop key, the window closed at once for a cancelled roll, slid
+  out after the count when the game has finished the spin without the slide-out. The host
+  driving on for a lost player takes the window's keys (`SlotTiming::takeOver`). A
+  computer's spin still runs by itself everywhere.
+
+Single player and hotseat are unchanged: a local window is never a follower, the
+`AutoEndTurn` condition is the old one without a network game, and the local clock policy
+makes every step at once. `tests/slot_timing_test.cpp` (keys, automatic, follower: same
+frames, catch-up, cancel, end), `tests/host_clock_test.cpp` (no timeout,
+release, obsolete steps dropped),
+`tests/protocol_test.cpp` (SlotShow in Show and SlotShowMessage, bad values).
+
+### Network game equal to hotseat: audit (user goal 2026-12-02; open)
+
+User goal of 2026-12-02: "Baue einen Multiplayer-Modus, der ingame dem eines
+Hot-Seat-Spieles entspricht, keinerlei Improvisationen." Every window shows at every
+moment what rally.exe's hotseat screen shows; the only difference is whose input a machine
+takes (the owner's of the slot rally.exe asks; for everything else seg1:00D2's drop). A
+three-round run (host human, network human, a computer; `--shot-every 1000` on both
+sides, pictures of one second paired) after round mp-net-turn2: the turns go round
+(months 1 to 4, nothing dead), the spin is the same, but 190 of 317 paired seconds differ
+in the game area. The network code's deviations from hotseat, and what becomes of them:
+
+| Deviation (where) | Evidence / decision | Verdict |
+|---|---|---|
+| seg1:00D2 drops another machine's keys (`elsewhere`, `computerTurnFilter`) | the goal's input rule | kept |
+| A network human's stop windows (town dialog, card shop, forced sale, discard card window, Risiko window) are not opened at the other machines (`elsewhere` in game_window_frame.cpp / dialogs) | none: hotseat shows them | to remove: open everywhere, the owner's window input replayed |
+| A network human's messages close by themselves after 2500 ms at the other machines (seg6:0FB4's computer rule applied to `elsewhere`) — seen in the run: the snow message closed at the host, open at the client | seg6:0FB4 asks for a computer (seg2:5C02) only | to remove: closed by the owner's key |
+| `client_view::askedPlayer` (a message of another turn closes by itself at a client) | none (recomp) | to remove with the row above |
+| `client_view::offerShown` (a client opens only its own investment offer) | none (recomp) | to remove: shown everywhere, a computer's declined by seg6:0FB4 at the same moment |
+| STAT / offer of a network player shown until the game moves on (`networkPlayer`) | closes with his answer: the same as hotseat apart from latency | kept, closed by his answer's event |
+| The zoom, scroll, Umfeld and overview of the player on turn are this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | to remove: the active player's view commands replayed |
+| `ShowState` skip-follow (stage announcement, finish, year balance) | user decision 2026-12-01: only the host skips, for all | kept |
+| `awaitingHost` (no ONFIELD / held-arrow step on a mirror older than the own command's answer) | technical: the hotseat window acts on the state its command produced | kept |
+| HostClock's 10 s timeout | none | removed (round mp-net-turn2) |
+| A remote human's slot machine run by itself | none | removed (round mp-net-turn2: `SlotTiming::Mode::Follow`) |
+| No AutoEndTurn for a network player at the host | none (a bug) | removed (round mp-net-turn2) |
+
+Direction (to be decided with the evidence of the next round): instead of separately
+rebuilt views, every window runs the same windows from the same authoritative events — the
+host's game events and the owner's window input (keys and clicks into the window that has
+his focus: menu, town dialog, card shop, card window, messages, view commands), sent to the
+host and relayed to all, each window applying them at the same point of its presentation;
+PresentationDone only from the owner of the input.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
@@ -824,13 +913,14 @@ a deck of the offer's size and another generator, and that messages and sounds a
   host's Pending for it, the game never steps itself). Every slot but the own one counts
   as played elsewhere (`GameWindow::elsewhere`, where the window asked
   `Game::isComputer` before): no input, no dialogs of their stops, their messages close
-  by themselves, their slot machine runs by itself (`GameScreen::setAutomaticSlots`)
+  by themselves, their slot machine follows their player's window
+  (`GameScreen::setFollowSlots`, since round mp-net-turn2; a computer's runs by itself)
   (their hand stack was drawn as card backs until the user's decision of 2026-12-02 made
   the hands public again). A client
   saves nothing. A lost connection returns to the title.
 - Host: the clock runs with the Network policy, `NetHostSession` runs every frame, the
-  network players' slots count as played elsewhere and their slot machines run by
-  themselves (the keys are pressed at the client, whose view the host waits for). A lost
+  network players' slots count as played elsewhere and their slot machines follow the
+  client's (the keys are pressed at the client, whose view the host waits for). A lost
   client opens the question in the lobby window's style: "Ein Computer fährt weiter"
   (only at the start of a turn) or "Ich fahre für ihn weiter"; the game waits meanwhile.
 - Bandwidth, measured with the German retail data (700 fields, 115 towns, a computer
