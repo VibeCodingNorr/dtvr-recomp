@@ -39,7 +39,8 @@ trip. Records may appear in any order after the header; `end` closes the save.
 | `stages` | total number of stages DS:A106 (format 4; older saves use the stages left) |
 | `extensions` | 1 when computers also play the cards rally.exe never picks (recomp extension, format 5; older saves: 0) |
 | `colorcycle` | 1 or 0, `[Setup] Colorcycle` ("Wellen und Jahreszeiten", DS:B5DC) as a rule input: off, the tile directory stays 1 and the event trigger never skips for a new season (format 9, rules revision 52; older saves: 1) |
-| `network` | slot, the network player's name as hexadecimal UTF-8 bytes (no control characters, at most 64 bytes); one line per slot a network player played when a network game was saved at its host (format 10, recomp; none in older saves and in local games). The slot must be in play |
+| `name` | slot, the driver's name as hexadecimal UTF-8 bytes (valid UTF-8 without control characters, at most PLAYER's 18 characters, seg1:0BB7); one line per slot with a name (format 10). rally.exe saves the names too: seg8:AA3D writes the player block DS:56 (0x2910 bytes, 8 records of 0x522, the name at +1, read so by seg2:6361) after the 0x48-byte header (seg8:AA18), and the loader reads it back (seg8:AD2B, size check seg8:AD4D). Older saves keep the names the game has (the drivers' texts) |
+| `network` | slot, the network player's name as hexadecimal UTF-8 bytes (valid UTF-8 without control characters, at most 64 bytes); one line per slot a network player played when a network game was saved at its host (format 10, recomp; none in older saves and in local games). The slot must be in play |
 | `turn` | phase (0 spin, 1 drive, 2 arrived, 3 game over, 4 Risiko), current slot, stage origin, destination, stages left |
 | `end` | — |
 
@@ -249,5 +250,8 @@ Netzwerkspiel eröffnen?" ("Host as a network game?"). Nein, and every load in t
 terminal mode, continues locally as before: the network players' slots are human slots
 played at this machine. Ja opens PLAYER as the host's lobby for the loaded game
 (docs/architecture.md, "Reopening a saved network game"). Saves without `network` records
-load exactly as before, without the question. Loading never applies the name codes of
-slot 7 again (they belong to a new game, seg4:0E71).
+load exactly as before, without the question; after Nein the game no longer counts as a
+network game (its later saves have no `network` records and do not ask). Loading never
+applies the name codes of
+slot 7 again (they belong to a new game: seg2:6332 has its only caller at seg4:0E71; the
+loader seg8:AC9A does not call it).

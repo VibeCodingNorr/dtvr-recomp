@@ -243,8 +243,12 @@ void GameWindow::openSetupHostResume() {
 
 void GameWindow::answerLobbyQuestion(int variant, bool yes) {
     if (variant == kResumeQuestion) { // Ja: the host's lobby for it; Nein: on locally as before
-        if (yes) openSetupHostResume();
-        else startGame();
+        if (yes) {
+            openSetupHostResume();
+        } else { // a local game from now on: its later saves carry no network players
+            play_.game().setNetworkSeats({});
+            startGame();
+        }
         return;
     }
     if (variant == kCloseQuestion) {

@@ -50,6 +50,48 @@ bool parseDouble(const std::string& token, double& out, double lo, double hi) {
     return end && *end == '\0' && !token.empty() && std::isfinite(out) && out >= lo && out <= hi;
 }
 
+// Format 10: a name as hexadecimal UTF-8 bytes (names may hold spaces).
+std::string hexText(const std::string& text) {
+    static const char* const hex = "0123456789abcdef";
+    std::string out;
+    for (unsigned char c : text) {
+        out += hex[c >> 4];
+        out += hex[c & 15];
+    }
+    return out;
+}
+
+// The text of `hex`, valid UTF-8 without control characters, at most `maxBytes` bytes and
+// `maxChars` characters; false otherwise.
+bool textOfHex(const std::string& hex, std::string& out, size_t maxBytes, size_t maxChars) {
+    out.clear();
+    if (hex.empty() || hex.size() % 2 || hex.size() > 2 * maxBytes) return false;
+    const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        const int hi = digit(hex[i]), lo = digit(hex[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out += char(hi * 16 + lo);
+    }
+    size_t chars = 0;
+    for (size_t i = 0; i < out.size(); ++chars) { // UTF-8, shortest forms, no surrogates, no controls
+        const unsigned char c = static_cast<unsigned char>(out[i]);
+        const size_t n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+        if (n == 0 || i + n > out.size()) return false;
+        uint32_t cp = n == 1 ? c : n == 2 ? (c & 0x1F) : n == 3 ? (c & 0x0F) : (c & 0x07);
+        for (size_t k = 1; k < n; ++k) {
+            const unsigned char d = static_cast<unsigned char>(out[i + k]);
+            if ((d & 0xC0) != 0x80) return false;
+            cp = cp << 6 | (d & 0x3F);
+        }
+        static const uint32_t lowest[5] = {0, 0, 0x80, 0x800, 0x10000};
+        if (cp < lowest[n] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) || cp < 0x20 || cp == 0x7F
+            || (cp >= 0x80 && cp <= 0x9F))
+            return false;
+        i += n;
+    }
+    return chars <= maxChars;
+}
+
 // Reads whitespace-separated integers / doubles from one record.
 class Record {
 public:
@@ -185,13 +227,10 @@ std::string SaveCodec::encode(const Game& g) {
     o << "extensions " << int(g.computerExtraCards_) << '\n';
     o << "stages " << g.totalStages_ << '\n';
     o << "colorcycle " << int(g.colorcycle_) << '\n';
-    for (int p = 0; p < kPlayerSlots; ++p) // format 10: the network players' names, hex of the UTF-8
-        if (!g.networkSeats_[size_t(p)].empty()) {
-            static const char* const hex = "0123456789abcdef";
-            o << "network " << p << ' ';
-            for (unsigned char c : g.networkSeats_[size_t(p)]) o << hex[c >> 4] << hex[c & 15];
-            o << '\n';
-        }
+    for (int p = 0; p < kPlayerSlots; ++p) { // format 10: the names, as rally.exe saves them
+        if (!g.names_[size_t(p)].empty()) o << "name " << p << ' ' << hexText(g.names_[size_t(p)]) << '\n';
+        if (!g.networkSeats_[size_t(p)].empty()) o << "network " << p << ' ' << hexText(g.networkSeats_[size_t(p)]) << '\n';
+    }
     o << "turn " << int(g.phase_) << ' ' << g.current_ << ' ' << g.origin_ << ' ' << g.destination_ << ' '
       << g.remaining_ << '\n';
     o << "end\n";
@@ -266,6 +305,8 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     int totalStages = -1;
     int colorcycle = 1; // format 9: [Setup] Colorcycle (on in older saves)
     std::array<std::string, kPlayerSlots> networkSeats; // format 10: none in older saves
+    std::array<std::string, kPlayerSlots> names;        // format 10: the names (older: unchanged)
+    std::array<bool, kPlayerSlots> named{};
     std::map<std::string, int> seen;
     bool ended = false;
     while (std::getline(in, line)) {
@@ -382,22 +423,26 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
         } else if (key == "colorcycle") {
             if (version < 9) return fail("Eintrag 'colorcycle' erst ab Format 9");
             ok = r.get(colorcycle, 0, 1);
-        } else if (key == "network") {
-            if (version < 10) return fail("Eintrag 'network' erst ab Format 10");
+        } else if (key == "network" || key == "name") {
+            if (version < 10) return fail("Eintrag '" + key + "' erst ab Format 10");
+            const bool network = key == "network";
             int slot = 0;
             const std::string rest = space == std::string::npos ? "" : line.substr(space + 1);
             const size_t gap = rest.find(' ');
             Record head(rest.substr(0, gap));
             const std::string hex = gap == std::string::npos ? "" : rest.substr(gap + 1);
-            ok = head.get(slot, 0, kPlayerSlots - 1) && head.done() && !hex.empty() && hex.size() % 2 == 0
-                 && hex.size() <= 2 * 64 && networkSeats[size_t(slot)].empty();
-            for (size_t i = 0; ok && i < hex.size(); i += 2) {
-                const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
-                const int hi = digit(hex[i]), lo = digit(hex[i + 1]);
-                ok = hi >= 0 && lo >= 0 && (hi * 16 + lo) >= 0x20 && (hi * 16 + lo) != 0x7F;
-                if (ok) networkSeats[size_t(slot)] += char(hi * 16 + lo);
+            std::string text;
+            // A network player's name: the protocol's bound (64 bytes); a driver's name: PLAYER's
+            // 18 characters (GetWindowText(..., 0x13), seg1:0BB7) in at most 4 bytes each.
+            ok = head.get(slot, 0, kPlayerSlots - 1) && head.done()
+                 && textOfHex(hex, text, network ? 64 : 4 * 18, network ? 64 : 18)
+                 && (network ? networkSeats[size_t(slot)].empty() : !named[size_t(slot)]);
+            if (!ok) return fail("fehlerhafter Eintrag '" + key + "'");
+            if (network) networkSeats[size_t(slot)] = text;
+            else {
+                names[size_t(slot)] = text;
+                named[size_t(slot)] = true;
             }
-            if (!ok) return fail("fehlerhafter Eintrag 'network'");
             continue;
         } else if (key == "turn") {
             ok = r.get(phase, 0, int(Game::Phase::Risiko)) && r.get(current, 0, kPlayerSlots - 1)
@@ -474,6 +519,11 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     g.loadedSeason_ = season;
     g.colorcycle_ = colorcycle != 0;
     g.networkSeats_ = networkSeats;
+    // The names as rally.exe's loader reads them with the player block (seg8:AD2B: DS:56,
+    // 0x2910 bytes, the name at +1); it does not run the name codes (seg2:6332 is called only
+    // at a new game's start, seg4:0E71).
+    for (int p = 0; p < kPlayerSlots; ++p)
+        if (named[size_t(p)]) g.names_[size_t(p)] = names[size_t(p)];
     g.westValue_ = west;
     g.lastDirection_ = facing;
     g.deck_ = deck;
