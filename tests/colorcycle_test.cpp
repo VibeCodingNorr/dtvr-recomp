@@ -152,7 +152,7 @@ int main() {
 
         // Format 8: no colorcycle record.
         std::string old = text;
-        old.replace(old.find(" 9\n"), 3, " 8\n");
+        old.replace(0, old.find('\n'), "DTVR-RECOMP-SAVE 8");
         old.erase(old.find("colorcycle 0\n"), std::string("colorcycle 0\n").size());
         Game legacy(board, towns, 3, 40, 1, 1, nullptr, nullptr, false);
         legacy.setColorcycle(false);
@@ -163,7 +163,7 @@ int main() {
 
         // A format 8 save with the record, a format 9 save without it, a bad value.
         std::string early = text;
-        early.replace(early.find(" 9\n"), 3, " 8\n");
+        early.replace(0, early.find('\n'), "DTVR-RECOMP-SAVE 8");
         CHECK(!SaveCodec::decode(legacy, early, error));
         std::string missing = text;
         missing.erase(missing.find("colorcycle 0\n"), std::string("colorcycle 0\n").size());

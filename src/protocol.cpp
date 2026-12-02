@@ -113,6 +113,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
             wire::str(o, s.name, kMaxNameBytes);
         }
         wire::u8(o, m->started);
+        wire::u8(o, m->resumed);
     } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
         wire::u64(o, m->pending);
         wire::u8(o, uint8_t(m->kind));
@@ -243,11 +244,11 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ok = r.i32(m.you, 0, kMaxClient);
         for (LobbySlot& s : m.slots) {
             uint8_t kind = 0;
-            ok = ok && r.u8(kind) && kind <= uint8_t(LobbySlotKind::Computer) && r.i32(s.peer, 0, kMaxClient)
+            ok = ok && r.u8(kind) && kind <= uint8_t(LobbySlotKind::Waiting) && r.i32(s.peer, 0, kMaxClient)
                  && r.str(s.name, kMaxNameBytes) && validUtf8(s.name);
             s.kind = LobbySlotKind(kind);
         }
-        ok = ok && r.flag(m.started);
+        ok = ok && r.flag(m.started) && r.flag(m.resumed);
         put(std::move(m));
         break;
     }

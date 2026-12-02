@@ -583,6 +583,36 @@ version / type, port 0, too many drivers, invalid UTF-8, oversized and foreign d
 mismatch and labels; a loopback query and answer between a LanBrowser and a LobbyHost,
 another edition's browser (not joinable), a started game dropping out, the rate limit.
 
+### Reopening a saved network game (2026-12-02, user decision; recomp)
+
+- *Save*: the host records the network players' slots and names with the game (save format
+  10, `network` records, docs/save-format.md); a slot handed to a computer or to the host
+  after a lost connection is no network player's any more.
+- *Reopen*: a save with network players, loaded by Spiel laden or Spiel fortsetzen, asks
+  "Als Netzwerkspiel eröffnen?" in the message window. Ja: PLAYER as the host's lobby for
+  the loaded game (`LobbyHost::resume`): every slot as saved and fixed (human at the host,
+  computer, off), the network players' slots waiting (`LobbySlotKind::Waiting`, protocol
+  version 8, drawn with the network symbol and "wartet auf <Name>"). A joiner is asked as
+  in a new lobby; on Ja he is placed on the waiting slot saved under his name, compared as
+  rally.exe compares the name codes (seg10:22CA: A-Z folded, other bytes as they are;
+  `LobbyHost::namesMatch`); without such a slot he waits for the host. The host's button on
+  a waiting slot cycles through: a confirmed joiner without a driver, the host's own human,
+  a computer, waiting again; on a seated network player it asks whether he is to be
+  removed (his slot waits again). A joiner's own seat request only takes his saved slot.
+  The star starts when no slot waits: the loaded game goes on (no new game, no start
+  announcement, `startGame(false)` at host and clients, `LobbyMessage::resumed`) with
+  the waiting slots as the host placed them (`Game::setComputer` for a computer); the
+  clients get the state through the snapshot as always, the edition and data checks stay,
+  and all network rules hold (no cheats, NetworkRule; the name codes are not applied again).
+- *LAN*: such a lobby answers with `LanAnswer::resumed` (discovery format version 2) and
+  its waiting drivers as the free ones: "Helmut Pohl – fortgesetztes Spiel, 1 Fahrer wartet".
+- Tests: `tests/save_test.cpp` (round trip, format 9 without the records, refusals),
+  `tests/player_lobby_test.cpp` (waiting slots, matching by name in lower case, cycling,
+  removal, the start condition, a leaver), `tests/protocol_test.cpp` (Lobby with Waiting
+  and resumed), `tests/lan_discovery_test.cpp` (resumed flag and label). Smoke: a saved
+  network game loaded by the host, Ja, Bert rejoins by name, the game goes on at the saved
+  state on both machines.
+
 ### Network game: synchronous presentations, view-only windows (2026-12-02; recomp)
 
 Divergences found between host and client (two processes on loopback, `--net-port`,

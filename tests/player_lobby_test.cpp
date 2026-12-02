@@ -305,6 +305,62 @@ int main() {
         }
     }
 
+    // A reopened network game (recomp, save format 10): the saved network players' slots wait.
+    {
+        auto h = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");
+        CHECK(h != nullptr);
+        if (h) {
+            std::array<std::string, kPlayerSlots> seats;
+            seats[1] = "Bert";
+            seats[3] = "Carla";
+            seats[5] = "Gone"; // a free slot in the save: no seat
+            h->resume({1, 1, 2, 1, 0, 0, 0, 0}, seats);
+            CHECK(h->resumed() && h->slots()[1].kind == LobbySlotKind::Waiting && h->slots()[1].name == "Bert");
+            CHECK(h->slots()[3].kind == LobbySlotKind::Waiting && h->slots()[0].kind == LobbySlotKind::HostHuman);
+            CHECK(h->slots()[2].kind == LobbySlotKind::Computer && h->slots()[5].kind == LobbySlotKind::Open);
+            CHECK(h->savedSeat(5).empty() && !h->canStart()); // waiting slots block the start
+            CHECK(h->discoveryAnswer().resumed && h->discoveryAnswer().freeDrivers == 2);
+            PlayerHostView hv = player_lobby::view(*h, false);
+            CHECK(hv.network[1] && hv.remote[1] == "wartet auf Bert" && hv.info.find("Wartet auf Bert, Carla") == 0);
+            // Fixed slots do not cycle.
+            CHECK(player_lobby::cycle(*h, 0) == LobbySlotKind::HostHuman && player_lobby::cycle(*h, 2) == LobbySlotKind::Computer);
+            CHECK(player_lobby::cycle(*h, 5) == LobbySlotKind::Open);
+            // "bert" (lower case, as seg10:22CA compares) is placed on Bert's slot on Ja.
+            HelloMessage bertLower = mine, dora = mine;
+            bertLower.name = "bert";
+            dora.name = "Dora";
+            auto b = LobbyClient::join("127.0.0.1", h->port(), bertLower, board, towns, error);
+            CHECK(pump(*h, {b.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int bp = player_lobby::waiting(*h)->peer;
+            CHECK(h->approve(bp, true, now()) && player_lobby::seatAccepted(*h, bp) == 1);
+            CHECK(pump(*h, {b.get()}, [&] { return b->state() == LobbyClient::State::Joined && b->lobby().resumed; }));
+            PlayerClientView cv = player_lobby::clientView(b.get(), false);
+            CHECK(cv.names[3] == "wartet: Carla" && cv.network[3] && !cv.selectable[3] && !cv.selectable[5]);
+            // Dora matches nobody: she waits; the host may put her on Carla's slot.
+            auto d = LobbyClient::join("127.0.0.1", h->port(), dora, board, towns, error);
+            CHECK(pump(*h, {b.get(), d.get()}, [&] { return player_lobby::waiting(*h) != nullptr; }));
+            const int dp = player_lobby::waiting(*h)->peer;
+            CHECK(h->approve(dp, true, now()) && player_lobby::seatAccepted(*h, dp) == -1);
+            CHECK(!h->requestSeat(dp, 3)); // not her saved slot
+            CHECK(player_lobby::cycle(*h, 3) == LobbySlotKind::Remote && h->slots()[3].peer == dp);
+            // Removed: Carla's slot waits again (not off).
+            CHECK(h->removePeer(dp, "x", now()) && h->slots()[3].kind == LobbySlotKind::Waiting && h->slots()[3].name == "Carla");
+            // The host plays it himself or gives it to a computer, or lets it wait again.
+            CHECK(player_lobby::cycle(*h, 3) == LobbySlotKind::HostHuman);
+            CHECK(player_lobby::cycle(*h, 3) == LobbySlotKind::Computer);
+            CHECK(player_lobby::cycle(*h, 3) == LobbySlotKind::Waiting);
+            player_lobby::cycle(*h, 3);
+            player_lobby::cycle(*h, 3); // computer
+            CHECK(h->canStart()); // every saved player placed or given away
+            // Bert leaves: his slot waits again and the start waits for him.
+            b.reset();
+            CHECK(pump(*h, {}, [&] { return h->slots()[1].kind == LobbySlotKind::Waiting; }));
+            CHECK(!h->canStart() && h->slots()[1].name == "Bert");
+            CHECK(LobbyHost::namesMatch("Armin", "aRMIN") && !LobbyHost::namesMatch("Armin", "Armin ")
+                  && !LobbyHost::namesMatch("", ""));
+        }
+    }
+
     // Accepted (Ja): the first driver that is off becomes the joiner's; without one he waits.
     {
         auto h = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");

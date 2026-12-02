@@ -94,17 +94,24 @@ void GameWindow::startNetworkGame() {
     const bool player = setupHost_ && screen_.setup().isOpen();
     const std::array<std::string, kPlayerSlots> names =
         player_lobby::gameNames(*host, player ? screen_.setup().names() : driverNames());
-    if (player && screen_.setup().extraCards() != screen_.settings().computerExtraCards) {
-        Settings s = screen_.settings();
-        s.computerExtraCards = screen_.setup().extraCards();
-        screen_.applySettings(s);
+    if (host->resumed()) { // recomp: the loaded game goes on; its waiting slots as the host placed them
+        Game& g = play_.game();
+        for (int s = 0; s < kPlayerSlots; ++s)
+            if (!host->savedSeat(s).empty()) g.setComputer(s, host->slots()[size_t(s)].kind == LobbySlotKind::Computer);
+        g.setPlayerNames(names);
+    } else {
+        if (player && screen_.setup().extraCards() != screen_.settings().computerExtraCards) {
+            Settings s = screen_.settings();
+            s.computerExtraCards = screen_.setup().extraCards();
+            screen_.applySettings(s);
+        }
+        std::string error;
+        if (!play_.newGame(host->statuses(), names, error, 0, true)) { // true: no name codes (recomp)
+            lobby_.screen().note(error);
+            return;
+        }
+        play_.host().setComputerExtraCards(screen_.settings().computerExtraCards); // as TEMP's start
     }
-    std::string error;
-    if (!play_.newGame(host->statuses(), names, error, 0, true)) { // true: no name codes (recomp)
-        lobby_.screen().note(error);
-        return;
-    }
-    play_.host().setComputerExtraCards(screen_.settings().computerExtraCards); // as TEMP's start
     host->start();
     menu_.close();
     screen_.setup().close();
@@ -115,9 +122,14 @@ void GameWindow::startNetworkGame() {
     lobbyDialogs_.removeAnswered();
     host->takeEvents();
     shows_ = ShowState{}; // the presentations are counted from here (recomp)
-    startGame(true);
+    const bool resumed = host->resumed();
+    startGame(!resumed); // a reopened game goes on without the start's announcement
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);
+    std::array<std::string, kPlayerSlots> seats; // recomp: saved with the game (format 10)
+    for (int s = 0; s < kPlayerSlots; ++s)
+        if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) seats[size_t(s)] = host->slots()[size_t(s)].name;
+    play_.game().setNetworkSeats(seats);
     startHostSession(*host);
     lobby_.screen().close(); // the network side stays for the game (B4)
 }

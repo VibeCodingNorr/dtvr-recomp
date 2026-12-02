@@ -14,7 +14,7 @@ trip. Records may appear in any order after the header; `end` closes the save.
 
 | Record | Fields |
 | --- | --- |
-| `DTVR-RECOMP-SAVE` | format version (currently 9; 8 is read without `colorcycle`, 7 also without `edition`, 6 also without `flow`, 5 also without `worth`, 4 also without `extensions`, 3 also without `stages`, 2 also without `demo`, 1 also without `risiko`); always the first line |
+| `DTVR-RECOMP-SAVE` | format version (currently 10; 9 is read without `network`, 8 also without `colorcycle`, 7 also without `edition`, 6 also without `flow`, 5 also without `worth`, 4 also without `extensions`, 3 also without `stages`, 2 also without `demo`, 1 also without `risiko`); always the first line |
 | `edition` | edition id of the original data (`de-retail`, `en-us-retail`; `src/edition.hpp`), written as the second line (format 8; older saves are German) |
 | `rules` | rule revision of the reconstruction (`kRulesRevision`); newer ones are refused |
 | `data` | 64-bit FNV-1a fingerprint of the board and town records (hex) |
@@ -39,6 +39,7 @@ trip. Records may appear in any order after the header; `end` closes the save.
 | `stages` | total number of stages DS:A106 (format 4; older saves use the stages left) |
 | `extensions` | 1 when computers also play the cards rally.exe never picks (recomp extension, format 5; older saves: 0) |
 | `colorcycle` | 1 or 0, `[Setup] Colorcycle` ("Wellen und Jahreszeiten", DS:B5DC) as a rule input: off, the tile directory stays 1 and the event trigger never skips for a new season (format 9, rules revision 52; older saves: 1) |
+| `network` | slot, the network player's name as hexadecimal UTF-8 bytes (no control characters, at most 64 bytes); one line per slot a network player played when a network game was saved at its host (format 10, recomp; none in older saves and in local games). The slot must be in play |
 | `turn` | phase (0 spin, 1 drive, 2 arrived, 3 game over, 4 Risiko), current slot, stage origin, destination, stages left |
 | `end` | — |
 
@@ -238,3 +239,15 @@ the edition's own directory (`SaveSlots::continueCandidates` / `loadNewest`):
   skipped for the next newest; the reasons go to stderr. Without any loadable
   candidate the title stays and the running state is unchanged.
 - The menu item is grayed only while there is no candidate (see Editions).
+
+## Network games (format 10, recomp)
+
+The host's saves of a network game (MAIN1's Spiel speichern, the autosave) carry the
+`network` records: which slots network players played and their names. Loading such a
+save by Spiel laden (1021) or Spiel fortsetzen (1022) asks in the message window "Als
+Netzwerkspiel eröffnen?" ("Host as a network game?"). Nein, and every load in the
+terminal mode, continues locally as before: the network players' slots are human slots
+played at this machine. Ja opens PLAYER as the host's lobby for the loaded game
+(docs/architecture.md, "Reopening a saved network game"). Saves without `network` records
+load exactly as before, without the question. Loading never applies the name codes of
+slot 7 again (they belong to a new game, seg4:0E71).

@@ -51,6 +51,7 @@ std::string LobbyScreen::kindText(const LobbySlot& slot, const LobbyHost* host) 
     case LobbySlotKind::Open: return english_ ? "open" : "offen";
     case LobbySlotKind::HostHuman: return english_ ? "player at the host" : "Spieler am Gastgeber";
     case LobbySlotKind::Computer: return english_ ? "computer" : "Computer";
+    case LobbySlotKind::Waiting: return (english_ ? "waiting for " : "wartet auf ") + slot.name;
     case LobbySlotKind::Remote: {
         std::string who = "#" + std::to_string(slot.peer);
         if (host)

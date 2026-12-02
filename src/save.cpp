@@ -185,6 +185,13 @@ std::string SaveCodec::encode(const Game& g) {
     o << "extensions " << int(g.computerExtraCards_) << '\n';
     o << "stages " << g.totalStages_ << '\n';
     o << "colorcycle " << int(g.colorcycle_) << '\n';
+    for (int p = 0; p < kPlayerSlots; ++p) // format 10: the network players' names, hex of the UTF-8
+        if (!g.networkSeats_[size_t(p)].empty()) {
+            static const char* const hex = "0123456789abcdef";
+            o << "network " << p << ' ';
+            for (unsigned char c : g.networkSeats_[size_t(p)]) o << hex[c >> 4] << hex[c & 15];
+            o << '\n';
+        }
     o << "turn " << int(g.phase_) << ' ' << g.current_ << ' ' << g.origin_ << ' ' << g.destination_ << ' '
       << g.remaining_ << '\n';
     o << "end\n";
@@ -258,6 +265,7 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     int extraCards = 0; // format 5: recomp extensions (0 in older saves)
     int totalStages = -1;
     int colorcycle = 1; // format 9: [Setup] Colorcycle (on in older saves)
+    std::array<std::string, kPlayerSlots> networkSeats; // format 10: none in older saves
     std::map<std::string, int> seen;
     bool ended = false;
     while (std::getline(in, line)) {
@@ -374,6 +382,23 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
         } else if (key == "colorcycle") {
             if (version < 9) return fail("Eintrag 'colorcycle' erst ab Format 9");
             ok = r.get(colorcycle, 0, 1);
+        } else if (key == "network") {
+            if (version < 10) return fail("Eintrag 'network' erst ab Format 10");
+            int slot = 0;
+            const std::string rest = space == std::string::npos ? "" : line.substr(space + 1);
+            const size_t gap = rest.find(' ');
+            Record head(rest.substr(0, gap));
+            const std::string hex = gap == std::string::npos ? "" : rest.substr(gap + 1);
+            ok = head.get(slot, 0, kPlayerSlots - 1) && head.done() && !hex.empty() && hex.size() % 2 == 0
+                 && hex.size() <= 2 * 64 && networkSeats[size_t(slot)].empty();
+            for (size_t i = 0; ok && i < hex.size(); i += 2) {
+                const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+                const int hi = digit(hex[i]), lo = digit(hex[i + 1]);
+                ok = hi >= 0 && lo >= 0 && (hi * 16 + lo) >= 0x20 && (hi * 16 + lo) != 0x7F;
+                if (ok) networkSeats[size_t(slot)] += char(hi * 16 + lo);
+            }
+            if (!ok) return fail("fehlerhafter Eintrag 'network'");
+            continue;
         } else if (key == "turn") {
             ok = r.get(phase, 0, int(Game::Phase::Risiko)) && r.get(current, 0, kPlayerSlots - 1)
                  && r.get(origin, -1, fields - 1) && r.get(destination, -1, fields - 1) && r.get(remaining, 0, 1 << 20);
@@ -389,6 +414,9 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     if (version >= 3 && seen["demo"] != 1) return fail("Eintrag 'demo' fehlt oder ist doppelt");
     if (version >= 4 && seen["stages"] != 1) return fail("Eintrag 'stages' fehlt oder ist doppelt");
     if (version >= 9 && seen["colorcycle"] != 1) return fail("Eintrag 'colorcycle' fehlt oder ist doppelt");
+    for (int p = 0; p < kPlayerSlots; ++p) // a network player's slot is one in play
+        if (!networkSeats[size_t(p)].empty() && players[size_t(p)].status == 0)
+            return fail("Eintrag 'network' fuer einen freien Platz");
     if (version >= 5 && seen["extensions"] != 1) return fail("Eintrag 'extensions' fehlt oder ist doppelt");
     if (version >= 6 ? seen["worth"] != int(money.size()) : seen["worth"] != 0)
         return fail("Eintraege 'worth' unvollstaendig");
@@ -445,6 +473,7 @@ bool SaveCodec::decode(Game& g, const std::string& text, std::string& error, Ran
     g.yellowPending_ = yellow;
     g.loadedSeason_ = season;
     g.colorcycle_ = colorcycle != 0;
+    g.networkSeats_ = networkSeats;
     g.westValue_ = west;
     g.lastDirection_ = facing;
     g.deck_ = deck;

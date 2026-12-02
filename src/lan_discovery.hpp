@@ -32,7 +32,7 @@ namespace dtvr {
 constexpr uint16_t kDiscoveryPort = 41997;
 constexpr size_t kMaxPacketBytes = 256;
 constexpr size_t kMaxVersionBytes = 16;
-constexpr uint8_t kDiscoveryVersion = 1;
+constexpr uint8_t kDiscoveryVersion = 2; // 2: LanAnswer::resumed
 
 struct LanQuery {
     uint32_t nonce = 0; // echoed by the answer (answers to another query are dropped)
@@ -43,7 +43,8 @@ struct LanAnswer {
     std::array<uint8_t, 32> exeSha256{};
     uint64_t dataFingerprint = 0;
     uint16_t tcpPort = 0;
-    uint8_t freeDrivers = 0; // the lobby's open driver slots
+    uint8_t freeDrivers = 0; // the lobby's open driver slots (a reopened game: its waiting ones)
+    bool resumed = false;    // a saved network game reopened (format version 2)
     std::string name;        // the host's name, UTF-8, at most kMaxNameBytes
     std::string version;     // the program version (VERSION), at most kMaxVersionBytes
 };

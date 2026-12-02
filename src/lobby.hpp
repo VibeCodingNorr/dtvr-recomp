@@ -61,6 +61,18 @@ public:
     // PLAYER's buttons: a slot is open, the host's human, a computer or `peer`'s (joined;
     // a peer plays one slot, an earlier one of his is opened).
     bool setSlot(int slot, LobbySlotKind kind, int peer = 0);
+    // RECOMP (user decision 2026-12-02): a saved network game reopened by the host. Its
+    // slots are fixed by the save (status 0 open, 2 computer, 1 the host's human) except the
+    // network players' (their names in `seats`): those wait (LobbySlotKind::Waiting) for the
+    // joiner of that name (namesMatch) or for the host's choice.
+    void resume(const std::array<uint8_t, kPlayerSlots>& status, const std::array<std::string, kPlayerSlots>& seats);
+    bool resumed() const { return resumed_; }
+    // The saved network player's name of a slot that was one (empty otherwise).
+    const std::string& savedSeat(int slot) const { return seats_[size_t(slot & 7)]; }
+    // The waiting slot saved for `name` (the name codes' comparison, A-Z folded), -1 none.
+    int waitingSlotFor(const std::string& name) const;
+    // Names compared as seg10:22CA does (A-Z folded to a-z, other bytes as they are).
+    static bool namesMatch(const std::string& a, const std::string& b);
     // RECOMP (user decision 2026-12-02): a confirmed joiner's own choice of a driver before
     // the start (SeatRequestMessage): only a slot that is open or a computer's; his earlier
     // slot goes back to what it was before he took it (open or computer). False otherwise.
@@ -95,6 +107,7 @@ private:
     LobbyHost(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
               const std::vector<Town>& towns, const std::array<std::string, kPlayerSlots>& names);
     Peer* find(int peer);
+    std::string nameOf(int slot, LobbySlotKind kind) const; // a waiting slot: the saved name
     void broadcast();
     void send(int peer, const Message& m);
     void note(const std::string& german, const std::string& english) { notes_.push_back(english_ ? english : german); }
@@ -107,6 +120,8 @@ private:
     std::array<std::string, kPlayerSlots> names_;
     std::array<LobbySlot, kPlayerSlots> slots_{};
     std::array<LobbySlotKind, kPlayerSlots> origin_{}; // a network player's slot before him
+    std::array<std::string, kPlayerSlots> seats_;      // a reopened game's saved network players
+    bool resumed_ = false;
     std::vector<Peer> peers_;
     std::vector<std::pair<int, uint32_t>> closing_; // refused peers: disconnect after the answer
     std::vector<std::string> notes_;

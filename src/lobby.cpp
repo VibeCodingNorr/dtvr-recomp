@@ -64,7 +64,9 @@ LanAnswer LobbyHost::discoveryAnswer() const {
     a.exeSha256 = mine_.exeSha256;
     a.dataFingerprint = mine_.dataFingerprint;
     a.tcpPort = net_->port();
-    for (const LobbySlot& s : slots_) a.freeDrivers = uint8_t(a.freeDrivers + (s.kind == LobbySlotKind::Open));
+    a.resumed = resumed_; // a reopened game: its waiting drivers count
+    const LobbySlotKind free = resumed_ ? LobbySlotKind::Waiting : LobbySlotKind::Open;
+    for (const LobbySlot& s : slots_) a.freeDrivers = uint8_t(a.freeDrivers + (s.kind == free));
     a.name = names_[0].empty() ? mine_.name : names_[0];
     a.version = programVersion_.substr(0, kMaxVersionBytes);
     return a;
@@ -99,7 +101,7 @@ void LobbyHost::update(uint32_t nowMs) {
             bool freed = false;
             for (int s = 0; s < kPlayerSlots; ++s)
                 if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == e.peer) {
-                    slots_[size_t(s)] = LobbySlot{origin_[size_t(s)], 0, names_[size_t(s)]}; // as before him
+                    slots_[size_t(s)] = LobbySlot{origin_[size_t(s)], 0, nameOf(s, origin_[size_t(s)])}; // as before him
                     freed = true;
                 }
             if (joined || freed) {
@@ -176,7 +178,7 @@ bool LobbyHost::setSlot(int slot, LobbySlotKind kind, int peer) {
         if (!p || p->state != Peer::State::Joined) return false;
         for (int i = 0; i < kPlayerSlots; ++i) // a peer plays one slot; his earlier one is as before him
             if (slots_[size_t(i)].kind == LobbySlotKind::Remote && slots_[size_t(i)].peer == peer && i != slot)
-                slots_[size_t(i)] = LobbySlot{origin_[size_t(i)], 0, names_[size_t(i)]};
+                slots_[size_t(i)] = LobbySlot{origin_[size_t(i)], 0, nameOf(i, origin_[size_t(i)])};
         if (slots_[size_t(slot)].kind != LobbySlotKind::Remote) origin_[size_t(slot)] = slots_[size_t(slot)].kind;
     }
     LobbySlot& s = slots_[size_t(slot)];
@@ -188,9 +190,48 @@ bool LobbyHost::setSlot(int slot, LobbySlotKind kind, int peer) {
     return true;
 }
 
+std::string LobbyHost::nameOf(int slot, LobbySlotKind kind) const {
+    return kind == LobbySlotKind::Waiting ? seats_[size_t(slot)] : names_[size_t(slot)];
+}
+
+bool LobbyHost::namesMatch(const std::string& a, const std::string& b) {
+    if (a.size() != b.size() || a.empty()) return false;
+    const auto fold = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? char(c + 0x20) : char(c); };
+    for (size_t i = 0; i < a.size(); ++i)
+        if (fold(static_cast<unsigned char>(a[i])) != fold(static_cast<unsigned char>(b[i]))) return false;
+    return true;
+}
+
+int LobbyHost::waitingSlotFor(const std::string& name) const {
+    for (int s = 0; s < kPlayerSlots; ++s)
+        if (slots_[size_t(s)].kind == LobbySlotKind::Waiting && namesMatch(seats_[size_t(s)], name)) return s;
+    return -1;
+}
+
+void LobbyHost::resume(const std::array<uint8_t, kPlayerSlots>& status, const std::array<std::string, kPlayerSlots>& seats) {
+    if (started_) return;
+    resumed_ = true;
+    seats_ = seats;
+    for (int s = 0; s < kPlayerSlots; ++s) {
+        const uint8_t v = status[size_t(s)];
+        if (v != 0 && !seats[size_t(s)].empty()) {
+            slots_[size_t(s)] = LobbySlot{LobbySlotKind::Waiting, 0, seats[size_t(s)]};
+            origin_[size_t(s)] = LobbySlotKind::Waiting;
+            continue;
+        }
+        seats_[size_t(s)].clear();
+        const LobbySlotKind k = v == 1 ? LobbySlotKind::HostHuman : v == 2 ? LobbySlotKind::Computer : LobbySlotKind::Open;
+        slots_[size_t(s)] = LobbySlot{k, 0, names_[size_t(s)]};
+    }
+    broadcast();
+}
+
 bool LobbyHost::requestSeat(int peer, int slot) {
     const Peer* p = find(peer);
     if (!p || p->state != Peer::State::Joined || started_ || slot < 0 || slot >= kPlayerSlots) return false;
+    if (resumed_) // a reopened game: only the waiting slot saved for him (his name)
+        return slots_[size_t(slot)].kind == LobbySlotKind::Waiting && namesMatch(seats_[size_t(slot)], p->name)
+               && setSlot(slot, LobbySlotKind::Remote, peer);
     const LobbySlotKind k = slots_[size_t(slot)].kind;
     if (k != LobbySlotKind::Open && k != LobbySlotKind::Computer) return false; // not a human's, not another's
     return setSlot(slot, LobbySlotKind::Remote, peer);
@@ -203,9 +244,11 @@ bool LobbyHost::removePeer(int peer, const std::string& reason, uint32_t nowMs) 
     closing_.emplace_back(peer, nowMs + kRefusalLingerMs);
     peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer& q) { return q.peer == peer; }),
                  peers_.end());
-    for (int s = 0; s < kPlayerSlots; ++s) // his driver is off (user decision 2026-12-02)
-        if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == peer)
-            slots_[size_t(s)] = LobbySlot{LobbySlotKind::Open, 0, names_[size_t(s)]};
+    for (int s = 0; s < kPlayerSlots; ++s) // his driver is off (user decision 2026-12-02); a
+        if (slots_[size_t(s)].kind == LobbySlotKind::Remote && slots_[size_t(s)].peer == peer) { // reopened
+            const LobbySlotKind k = resumed_ ? origin_[size_t(s)] : LobbySlotKind::Open;      // game's waits
+            slots_[size_t(s)] = LobbySlot{k, 0, nameOf(s, k)};
+        }
     broadcast();
     return true;
 }
@@ -213,6 +256,7 @@ bool LobbyHost::removePeer(int peer, const std::string& reason, uint32_t nowMs) 
 bool LobbyHost::canStart() const {
     int players = 0, humans = 0;
     for (const LobbySlot& s : slots_) {
+        if (s.kind == LobbySlotKind::Waiting) return false; // a reopened game: every saved player placed
         players += s.kind != LobbySlotKind::Open;
         humans += s.kind == LobbySlotKind::HostHuman || s.kind == LobbySlotKind::Remote;
     }
@@ -266,6 +310,7 @@ void LobbyHost::broadcast() {
         m.you = p.peer;
         m.slots = slots_;
         m.started = started_;
+        m.resumed = resumed_;
         send(p.peer, m);
     }
 }

@@ -62,7 +62,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     screen_.setup().close(); // PLAYER as the joiner's window (recomp)
     setupClient_ = false;
     menu_.close();
-    startGame(true);
+    startGame(!client.lobby().resumed); // a reopened game goes on without the start's announcement
 }
 
 // RECOMP: the host window's skippable presentations for the clients (ShowState): how many
@@ -159,6 +159,9 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
     const bool done = r.kind == LobbyScreen::Result::Kind::GiveComputer ? netHost_->giveToComputer(r.slot)
                                                                        : netHost_->giveToHost(r.slot);
     if (done) {
+        std::array<std::string, kPlayerSlots> seats = play_.game().networkSeats(); // no longer a network
+        seats[size_t(r.slot & 7)].clear();                                          // player's slot
+        play_.game().setNetworkSeats(seats);
         if (r.kind == LobbyScreen::Result::Kind::GiveHost) { // the host's keys drive that slot now
             std::array<bool, kPlayerSlots> automatic{};
             for (int s = 0; s < kPlayerSlots; ++s)

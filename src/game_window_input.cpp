@@ -285,7 +285,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         if (r == SaveView::Result::Confirm && !saveDialog.saving()) { // load (title)
             std::string error;
             saveDialog.close();
-            if (screen_.saveSlots().load(saveDialog.slot(), play_.game(), error)) startGame();
+            if (screen_.saveSlots().load(saveDialog.slot(), play_.game(), error)) startLoaded(); // recomp: asks for a network game
             else { // seg8:B3F9: Zaehler2
                 sound_.play(2, 7);
                 std::cerr << "Laden fehlgeschlagen: " << error << "\n";

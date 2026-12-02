@@ -9,6 +9,7 @@
 // opens PLAYER as the joiner's window (PlayerClientView below).
 #pragma once
 
+#include "lan_discovery.hpp"
 #include "lobby.hpp"
 
 #include <array>

@@ -40,6 +40,13 @@ int seatAccepted(LobbyHost& host, int peer) {
     for (const LobbyHost::Peer& p : host.peers())
         joined = joined || (p.peer == peer && p.state == LobbyHost::Peer::State::Joined);
     if (!joined || seated(host, peer)) return -1;
+    if (host.resumed()) { // a reopened game: the waiting slot saved under his name, else he waits
+        std::string name;
+        for (const LobbyHost::Peer& p : host.peers())
+            if (p.peer == peer) name = p.name;
+        const int s = host.waitingSlotFor(name);
+        return s >= 0 && host.setSlot(s, LobbySlotKind::Remote, peer) ? s : -1;
+    }
     for (int s = 0; s < kPlayerSlots; ++s)
         if (host.slots()[size_t(s)].kind == LobbySlotKind::Open)
             return host.setSlot(s, LobbySlotKind::Remote, peer) ? s : -1;
@@ -58,7 +65,21 @@ LobbySlotKind cycle(LobbyHost& host, int slot) {
         }
         return 0;
     };
+    if (host.resumed()) { // a reopened game: only a saved network player's slot moves
+        if (host.savedSeat(slot).empty()) return now.kind; // fixed by the save
+        switch (now.kind) { // waiting -> a confirmed joiner -> the host's human -> computer -> waiting
+        case LobbySlotKind::Waiting:
+            if (const int peer = next(0)) host.setSlot(slot, LobbySlotKind::Remote, peer);
+            else host.setSlot(slot, LobbySlotKind::HostHuman);
+            break;
+        case LobbySlotKind::HostHuman: host.setSlot(slot, LobbySlotKind::Computer); break;
+        case LobbySlotKind::Computer: host.setSlot(slot, LobbySlotKind::Waiting); break;
+        default: break; // Remote: the removal question (game window); Open never
+        }
+        return host.slots()[size_t(slot)].kind;
+    }
     switch (now.kind) {
+    case LobbySlotKind::Waiting: break; // only in a reopened game
     case LobbySlotKind::Open: host.setSlot(slot, LobbySlotKind::HostHuman); break;
     case LobbySlotKind::HostHuman: host.setSlot(slot, LobbySlotKind::Computer); break;
     case LobbySlotKind::Computer:
@@ -89,12 +110,14 @@ PlayerHostView view(const LobbyHost& host, bool english) {
     for (int s = 0; s < kPlayerSlots; ++s) {
         const LobbySlot& slot = host.slots()[size_t(s)];
         v.pictures[size_t(s)] = slot.kind == LobbySlotKind::Open ? 0 : slot.kind == LobbySlotKind::Computer ? 2 : 1;
-        v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote;
-        if (v.network[size_t(s)]) {
+        v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote || slot.kind == LobbySlotKind::Waiting;
+        if (slot.kind == LobbySlotKind::Remote) {
             std::string name = "#" + std::to_string(slot.peer);
             for (const LobbyHost::Peer& p : host.peers())
                 if (p.peer == slot.peer) name = who(p);
             v.remote[size_t(s)] = name;
+        } else if (slot.kind == LobbySlotKind::Waiting) {
+            v.remote[size_t(s)] = (english ? "waiting for " : "wartet auf ") + lanPrintable(slot.name);
         }
     }
     v.canStart = host.canStart();
@@ -102,11 +125,20 @@ PlayerHostView view(const LobbyHost& host, bool english) {
     v.status = english ? "Hosting on port " + port + " (recomp). Stop closes the game."
                        : "Spiel eröffnet an Port " + port + " (Ergänzung). Stop schließt es.";
     const auto free = unseated(host);
+    std::string waits;
+    for (const LobbySlot& slot : host.slots())
+        if (slot.kind == LobbySlotKind::Waiting) waits += (waits.empty() ? "" : ", ") + lanPrintable(slot.name);
+    if (host.resumed())
+        v.status = english ? "Reopened game on port " + port + " (recomp). Stop closes it."
+                           : "Fortgesetztes Spiel an Port " + port + " (Ergänzung). Stop schließt es.";
     if (!free.empty()) {
         std::string list;
         for (const LobbyHost::Peer* p : free) list += (list.empty() ? "" : ", ") + who(*p);
         v.info = (english ? "Without a driver: " : "Ohne Fahrer: ") + list
                  + (english ? ". A driver's button gives him one." : ". Eine Fahrer-Taste gibt ihm einen.");
+    } else if (!waits.empty()) {
+        v.info = (english ? "Waiting for " : "Wartet auf ") + waits
+                 + (english ? " (their drivers: also computer or you)." : " (Fahrer-Taste: auch Computer oder du).");
     } else {
         v.info = english ? "Waiting for players. Drivers: also network players."
                          : "Warte auf Mitspieler. Fahrer-Tasten: auch Netzspieler.";
@@ -186,8 +218,12 @@ PlayerClientView clientView(const LobbyClient* client, bool english) {
     for (int s = 0; s < kPlayerSlots; ++s) {
         const LobbySlot& slot = client->lobby().slots[size_t(s)];
         v.pictures[size_t(s)] = slot.kind == LobbySlotKind::Open ? 0 : slot.kind == LobbySlotKind::Computer ? 2 : 1;
-        v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote;
-        v.selectable[size_t(s)] = state == S::Joined && !v.network[size_t(s)]
+        v.network[size_t(s)] = slot.kind == LobbySlotKind::Remote || slot.kind == LobbySlotKind::Waiting;
+        if (slot.kind == LobbySlotKind::Waiting) { // a reopened game's saved player
+            v.names[size_t(s)] = (english ? "waiting: " : "wartet: ") + lanPrintable(slot.name);
+            continue;
+        }
+        v.selectable[size_t(s)] = state == S::Joined && !client->lobby().resumed && !v.network[size_t(s)]
                                   && (slot.kind == LobbySlotKind::Open || slot.kind == LobbySlotKind::Computer);
         if (slot.kind != LobbySlotKind::Open) v.names[size_t(s)] = slot.name;
         if (slot.kind == LobbySlotKind::Remote && slot.peer == client->peer() && client->peer() > 0) {

@@ -528,6 +528,14 @@ public:
     // to the directory of the setting without the wipe, an event or a random draw.
     void setColorcycle(bool on);
     bool colorcycle() const { return colorcycle_; }
+    // RECOMP (save format 10): the slots network players played when the game was saved,
+    // by their names (empty: none), so the host can reopen it for them later.
+    const std::array<std::string, kPlayerSlots>& networkSeats() const { return networkSeats_; }
+    void setNetworkSeats(const std::array<std::string, kPlayerSlots>& seats) { networkSeats_ = seats; }
+    bool hasNetworkSeats() const {
+        for (const std::string& s : networkSeats_) if (!s.empty()) return true;
+        return false;
+    }
     // DS:2CA, the tile directory map/0..3 loaded by seg5:186A (the map shows it).
     int loadedSeason() const { return loadedSeason_; }
     // A form change (seg2:B3A4 -> 9804): its count and the start side random(3) that
@@ -836,6 +844,7 @@ private:
     double westValue_ = 0;         // DS:A113
     int loadedSeason_ = 0;         // DS:2CA, season of the loaded SBB set (seg5:186A)
     bool colorcycle_ = true;       // DS:B5DC, [Setup] Colorcycle
+    std::array<std::string, kPlayerSlots> networkSeats_; // recomp: the network players' names
     int seasonChanges_ = 0;        // season reloads of the event trigger (not saved)
     Deck deck_;
     std::vector<Hand> hands_;
