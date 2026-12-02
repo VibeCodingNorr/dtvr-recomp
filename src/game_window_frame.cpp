@@ -227,7 +227,8 @@ void GameWindow::updateFrame(int frame) {
     updateComputerTown(); // a computer's town plan (seg1:49D4): game_window_computer_town.cpp
     SaveView& saveDialog = screen_.saveDialog();
     if (screen_.title()) { // nothing of the game runs behind the title
-        if (!menu_.isOpen() && !saveDialog.isOpen() && !screen_.setup().isOpen() && !screen_.stages().isOpen() && !screen_.options().isOpen()
+        if (!menu_.isOpen() && !saveDialog.isOpen() && !screen_.joinDialog().isOpen() && !screen_.setup().isOpen()
+            && !screen_.stages().isOpen() && !screen_.options().isOpen()
             && !screen_.pictureShown() && !screen_.messages().open())
             openTitle();
     } else if (remoteSlot_ < 0 /* a network client saves nothing (B4b) */
@@ -425,6 +426,7 @@ void GameWindow::updateFrame(int frame) {
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)
     scripted_.pump(frame);
+    if (SDL_Event typed; scripted_.takeText(typed)) handleEvent(typed); // --press Text:…
 }
 
 StopSequences GameWindow::stopSequences() {

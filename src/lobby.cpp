@@ -43,6 +43,12 @@ std::vector<std::string> LobbyHost::takeNotes() {
     return out;
 }
 
+std::vector<LobbyEvent> LobbyHost::takeEvents() {
+    std::vector<LobbyEvent> out;
+    out.swap(events_);
+    return out;
+}
+
 void LobbyHost::update(uint32_t nowMs) {
     for (auto it = closing_.begin(); it != closing_.end();) {
         if (int32_t(nowMs - it->second) >= 0) {
@@ -77,6 +83,7 @@ void LobbyHost::update(uint32_t nowMs) {
             if (joined || freed) {
                 note(who + " hat die Verbindung getrennt (" + e.reason + ").",
                      who + " has disconnected (" + e.reason + ").");
+                event(LobbyEvent::Kind::Left, e.peer);
                 broadcast();
             }
             break;
@@ -101,6 +108,7 @@ void LobbyHost::update(uint32_t nowMs) {
                 send(e.peer, JoinResultMessage{false, e.peer, why});
                 closing_.emplace_back(e.peer, nowMs + kRefusalLingerMs);
                 note("Ein Beitritt wurde abgelehnt: " + why + ".", "A join was refused: " + why + ".");
+                event(LobbyEvent::Kind::Refused, e.peer);
                 break; // removed from the candidates below
             }
             p->state = Peer::State::AwaitingApproval;
@@ -190,6 +198,13 @@ void LobbyHost::setHostName(const std::string& name) {
     if (name.empty() || started_) return;
     names_[0] = name;
     if (slots_[0].kind == LobbySlotKind::HostHuman) slots_[0].name = name;
+    broadcast();
+}
+
+void LobbyHost::setDriverName(int slot, const std::string& name) {
+    if (slot < 0 || slot >= kPlayerSlots || started_ || names_[size_t(slot)] == name) return;
+    names_[size_t(slot)] = name;
+    if (slots_[size_t(slot)].kind != LobbySlotKind::Remote) slots_[size_t(slot)].name = name;
     broadcast();
 }
 

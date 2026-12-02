@@ -13,6 +13,7 @@
 #include "text.hpp"
 
 #include <deque>
+#include <functional>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -54,6 +55,14 @@ public:
     // The caller dismisses the message.
     int handle(const SDL_Event& event);
     void clear() { queue_.clear(); }
+    // Recomp: removes the waiting or open messages `drop` selects (a lobby question whose
+    // joiner left); true when the open one went.
+    bool withdraw(const std::function<bool(const Notice&)>& drop) {
+        const bool front = !queue_.empty() && drop(queue_.front());
+        for (auto it = queue_.begin(); it != queue_.end();) it = drop(*it) ? queue_.erase(it) : it + 1;
+        if (front) { choice_ = 6; ++serial_; }
+        return front;
+    }
     void draw(const TableState& game);
 
 private:

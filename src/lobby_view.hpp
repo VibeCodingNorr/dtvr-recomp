@@ -27,10 +27,14 @@ public:
     LobbyScreen& screen() { return screen_; }
     const LobbyScreen& screen() const { return screen_; }
     bool openHost(uint16_t port, const HelloMessage& mine, const Board& board, const std::vector<Town>& towns,
-                  const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error);
+                  const std::array<std::string, kPlayerSlots>& names, bool english, std::string& error,
+                  bool window = true); // window false: PLAYER is the lobby (recomp), no lobby window
     void openJoin(bool english); // the name row starts with the last name (or the driver's)
     bool connect(const std::string& address, uint16_t port, const HelloMessage& mine, const Board& board,
-                 const std::vector<Town>& towns, std::string& error);
+                 const std::vector<Town>& towns, std::string& error,
+                 bool window = true); // window false: PLAYER shows the client (recomp)
+    const std::string& lastAddress() const { return lastAddress_; }
+    void setLastAddress(const std::string& address) { lastAddress_ = address; }
     void close(); // ends the lobby and its connections
 
     void update(uint32_t nowMs);

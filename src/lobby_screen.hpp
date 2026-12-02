@@ -74,7 +74,11 @@ public:
     const std::string& address() const { return address_; }
     void note(const std::string& text) { notes_.push_back(text); if (notes_.size() > 3) notes_.erase(notes_.begin()); }
     const std::vector<std::string>& notes() const { return notes_; }
+    void clearNotes() { notes_.clear(); }
 
+    // The address characters of `text` (digits, '.', ':', a-f lower-cased, '[', ']') appended
+    // up to 64 characters; true when one was added.
+    static bool appendAddress(std::string& address, const std::string& text);
     // "a.b.c.d", "a.b.c.d:port", "[v6]:port" or a bare IPv6 address; false when malformed.
     static bool parseAddress(const std::string& text, std::string& address, uint16_t& port);
 

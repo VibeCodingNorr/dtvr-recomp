@@ -5,6 +5,7 @@
 //   game_window.cpp          menu commands (WM_COMMAND), title, game start, quit
 //   game_window_frame.cpp    what happens every frame (notices, films, scenes, automatics)
 //   game_window_input.cpp    input of overlays, menus, scenes, map and keys
+//   game_window_setup.cpp    PLAYER, the recomp new-game choice and PLAYER as the host's lobby
 //   game_window_dialogs.cpp  input of the game's dialogs (cards, towns, flight, Risiko ...)
 //   game_window_computer*.cpp a computer driving the windows (card press, town dialog, card shop, forced sale)
 #pragma once
@@ -127,6 +128,22 @@ private:
     void handleLobbyEvent(const SDL_Event& event);
     void updateLobby();
     void startNetworkGame();
+    // game_window_setup.cpp: PLAYER (seg1:0A60) and the recomp new-game choice before it
+    void openPlayerSetup(); // 1020's PLAYER as rally.exe opens it
+    void openNewGameChoice(bool multiplayer); // recomp (src/new_game_choice.hpp)
+    bool newGameChoice(int id);               // true: a choice item (taken)
+    bool newGameChoiceEscape(const SDL_Event& event);
+    void handleSetupEvent(const SDL_Event& event);
+    void openSetupHost();  // recomp: PLAYER as the host's lobby (src/player_lobby.hpp)
+    void updateSetupHost();
+    void closeSetupHost(); // ends the host, PLAYER and back to the title (cancel)
+    void openSetupClient(); // recomp: the join dialog, then PLAYER as the joiner's window
+    void handleJoinEvent(const SDL_Event& event);
+    void updateSetupClient();
+    void handleSetupClient(SetupView::Result r);
+    void pushLobbyDialog(const player_lobby::LobbyDialog& dialog); // in the message window INFO (seg6:51EA)
+    void answerLobbyQuestion(int variant, bool yes);
+    void dropLobbyQuestions();
     bool lobbyEnglish() const;
     std::array<std::string, kPlayerSlots> driverNames() const;
     HelloMessage lobbyHello() const;
@@ -271,6 +288,12 @@ private:
     std::unique_ptr<NetClientSession> netClient_; // this window shows a host's game (B4b)
     int remoteSlot_ = -1;                         // the client's own driver, -1 when not a client
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
+    bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
+    bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
+    uint16_t lastPort_ = kDefaultPort; // the join dialog's last port
+    bool joinKeyboard_ = false;   // the on-screen keyboard edits a join dialog field
+    int clientSerial_ = 0;         // its connections, for LobbyDialogs::clientEnd
+    player_lobby::LobbyDialogs lobbyDialogs_; // the lobby's questions and messages (recomp)
 };
 
 } // namespace dtvr

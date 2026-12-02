@@ -21,9 +21,13 @@ PadContext GameWindow::padContext() {
     PadContext c;
     c.keyboard = !recomp && keyboard_.isOpen();
     // OPTION (returnActivates = false) and PLAYER (Return = Start): A toggles like Space.
-    c.aIsSpace = !recomp && !c.keyboard && (screen_.options().isOpen() || screen_.setup().isOpen());
+    // A message over PLAYER (the quit question, the lobby's questions, recomp) takes A as Return.
+    c.aIsSpace = !recomp && !c.keyboard && !message && (screen_.options().isOpen() || screen_.setup().isOpen());
     // A PLAYER name field (SBINPUT) has the focus: A opens the on-screen keyboard.
     c.nameField = c.aIsSpace && !screen_.options().isOpen() && screen_.setup().editingField() >= 0;
+    // Recomp: a field of the join dialog: A opens the on-screen keyboard as on the names.
+    const JoinView& join = screen_.joinDialog();
+    if (join.isOpen() && !recomp && !c.keyboard && !message && join.form().fieldFocused()) c.nameField = true;
     // Backspace opens RIGHTBTN in the map's keys (seg4:01D1, handleKey) when no window
     // took it; in RIGHTBTN it chooses the checked "Zurück" (seg5:543D).
     const bool map = !modal_ && !screen_.estates().isOpen() && !risiko;
@@ -46,9 +50,11 @@ PadContext GameWindow::padContext() {
 }
 
 void GameWindow::updatePad() {
-    if (keyboard_.isOpen() && !screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())) { // PLAYER went away
+    if (keyboard_.isOpen() && !screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())
+        && !(joinKeyboard_ && screen_.joinDialog().isOpen())) { // PLAYER went away
         keyboard_.close();
         lobbyKeyboard_ = false;
+        joinKeyboard_ = false;
     }
     const PadContext c = padContext();
     RecompMenu& menu = recompMenu_.menu();
@@ -115,8 +121,16 @@ void GameWindow::updatePad() {
 }
 
 void GameWindow::openKeyboard() {
+    if (JoinView& join = screen_.joinDialog(); join.isOpen()) { // recomp: the join dialog's field
+        const int row = join.form().row();
+        joinKeyboard_ = true;
+        keyboard_.open(row, join.form().field(row), join.form().fieldLimit(row));
+        keyboard_.setHelp(keyboardHelp(screen_.settings().pad));
+        sound_.play(2, 2);
+        return;
+    }
     const int slot = screen_.setup().editingField();
-    if (slot < 0) return;
+    if (slot < 0 || screen_.setup().fieldReadOnly(slot)) return; // recomp: a network player's name
     keyboard_.open(slot, screen_.setup().fieldText(slot), kNameFieldLimit); // the field's 19 (seg1:1D28)
     keyboard_.setHelp(keyboardHelp(screen_.settings().pad)); // the buttons in use
     sound_.play(2, 2); // Plopp02 like an activated SBBUTTON
@@ -125,9 +139,11 @@ void GameWindow::openKeyboard() {
 // Modal over PLAYER: keys (also the pad's), text and the mouse go to the keyboard.
 bool GameWindow::handleKeyboard(const SDL_Event& event) {
     if (!keyboard_.isOpen()) return false;
-    if (!screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())) {
+    if (!screen_.setup().isOpen() && !(lobbyKeyboard_ && lobby_.isOpen())
+        && !(joinKeyboard_ && screen_.joinDialog().isOpen())) {
         keyboard_.close();
         lobbyKeyboard_ = false;
+        joinKeyboard_ = false;
         return false;
     }
     // A pad event acts at once (recomp): the keyboard reads the pad now, not next frame.
@@ -149,7 +165,9 @@ bool GameWindow::handleKeyboard(const SDL_Event& event) {
 void GameWindow::closeKeyboard(ScreenKeyboardView::Result result) {
     if (const int fx = keyboard_.takeSound(); fx >= 0) sound_.play(2, fx);
     if (result == ScreenKeyboardView::Result::Done) {
-        if (lobbyKeyboard_) { // the lobby's name (SBINPUT's rules: the keyboard keeps them)
+        if (joinKeyboard_) { // the join dialog's field (its own filter again)
+            screen_.joinDialog().form().setField(keyboard_.slot(), keyboard_.text());
+        } else if (lobbyKeyboard_) { // the lobby's name (SBINPUT's rules: the keyboard keeps them)
             lobby_.screen().setName(keyboard_.text());
             if (LobbyHost* host = lobby_.host()) host->setHostName(lobby_.screen().name());
         } else {
@@ -157,6 +175,7 @@ void GameWindow::closeKeyboard(ScreenKeyboardView::Result result) {
         }
     }
     lobbyKeyboard_ = false;
+    joinKeyboard_ = false;
     keyboard_.close(); // the name field keeps the focus
 }
 

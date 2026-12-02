@@ -13,6 +13,7 @@ namespace dtvr {
 namespace {
 
 const std::string kAddressChars = "0123456789.:abcdef";
+constexpr size_t kMaxAddress = 64;
 
 bool addressChar(char c) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '.' || c == ':'
@@ -241,9 +242,18 @@ LobbyScreen::Result LobbyScreen::type(const std::string& text, LobbyHost* host, 
         return r;
     }
     if (list[size_t(focus_)].kind != Row::Kind::Address) return r;
-    for (char c : text)
-        if (addressChar(c) && address_.size() < 64) address_ += char(c >= 'A' && c <= 'F' ? c - 'A' + 'a' : c);
+    appendAddress(address_, text);
     return r;
+}
+
+bool LobbyScreen::appendAddress(std::string& address, const std::string& text) {
+    bool added = false;
+    for (char c : text)
+        if (addressChar(c) && address.size() < kMaxAddress) {
+            address += char(c >= 'A' && c <= 'F' ? c - 'A' + 'a' : c);
+            added = true;
+        }
+    return added;
 }
 
 void LobbyScreen::setName(const std::string& name) { name_ = utf8Prefix(name, kPlayerNameMax); }

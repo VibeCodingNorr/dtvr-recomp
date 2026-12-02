@@ -42,6 +42,10 @@ ScriptedInput::ScriptedInput(const std::string& keys) {
             e.button = right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
             e.x = std::stoi(at.substr(0, colon));
             e.y = std::stoi(at.substr(colon + 1));
+        } else if (name.rfind("Text:", 0) == 0) { // typed text (SDL_TEXTINPUT), e.g. an address
+            e.text = name.substr(5);
+            if (e.text.empty() || e.text.size() >= SDL_TEXTINPUTEVENT_TEXT_SIZE)
+                throw std::invalid_argument("--press: leerer oder zu langer Text " + name);
         } else if (name == "Wait") { // nothing in this interval
             e.phase = Entry::Phase::None;
         } else {
@@ -54,6 +58,15 @@ ScriptedInput::ScriptedInput(const std::string& keys) {
         }
         entries_.push_back(e);
     }
+}
+
+bool ScriptedInput::takeText(SDL_Event& event) {
+    if (text_.empty()) return false;
+    event = SDL_Event{};
+    event.type = SDL_TEXTINPUT;
+    SDL_strlcpy(event.text.text, text_.c_str(), sizeof(event.text.text));
+    text_.clear();
+    return true;
 }
 
 bool ScriptedInput::takePad(PadRaw& state) {
@@ -72,6 +85,10 @@ void ScriptedInput::pump(int frame, int interval) {
         return;
     }
     SDL_Event event{};
+    if (!entry.text.empty()) { // handed over directly (pushing SDL_TEXTINPUT is not portable)
+        text_ = entry.text;
+        return;
+    }
     if (entry.button != 0) { // a click: down and up at the same point
         event.type = SDL_MOUSEBUTTONDOWN;
         event.button.button = Uint8(entry.button);

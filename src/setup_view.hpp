@@ -8,6 +8,7 @@
 
 #include "game.hpp"
 #include "layout.hpp"
+#include "player_lobby.hpp"
 #include "sb_button.hpp"
 #include "sdl_assets.hpp"
 #include "text.hpp"
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace dtvr {
 
@@ -45,8 +47,30 @@ public:
     // PLAYER does not use, seg1:0C7A) toggles it.
     void setExtraCards(bool on) { extraCards_ = on; }
     bool extraCards() const { return extraCards_; }
-    enum class Result { None, Start, Cancel };
+
+    // RECOMP ADDITION (user decision 2026-12-02, src/player_lobby.hpp): PLAYER as the host's
+    // network lobby ("Mehrspieler > Spiel eröffnen" of the new-game choice). The strip
+    // between stop and star then shows the lobby's line and the joiners without a driver;
+    // the drivers come from the host's slots (HostDriver asks the game window to cycle one).
+    // Joiners are asked in the game's message window (game_window_setup.cpp). Outside host
+    // mode PLAYER is unchanged.
+    void setHostView(const PlayerHostView& view);
+    void leaveHost(); // back to PLAYER's own drivers; network drivers become off
+    bool hostMode() const { return host_.active; }
+    // RECOMP ADDITION: PLAYER as the joiner's window once the join dialog (src/join_view.hpp)
+    // connected: the drivers and names show the host's assignment read-only
+    // (src/player_lobby.hpp PlayerClientView), the strip the state; Stop / Escape leave.
+    void setClientView(const PlayerClientView& view);
+    bool clientMode() const { return client_.active; }
+    // A network player's name field (host mode) or every driver's (client mode) shows the
+    // lobby's name and takes no text.
+    bool fieldReadOnly(int field) const {
+        if (field < 0 || field >= kPlayerSlots) return false;
+        return client_.active || (host_.active && host_.network[size_t(field)]);
+    }
+    enum class Result { None, Start, Cancel, HostDriver };
     Result handle(const SDL_Event& event);
+    int resultSlot() const { return resultSlot_; } // HostDriver: the slot
     // The SBBUTTON sound of the last handled event for channel 2, -1 none.
     int takeSound() { const int s = sound_; sound_ = -1; return s; }
     void draw();
@@ -68,7 +92,15 @@ private:
     SbButtonGroup buttons_; // ids: slot, kStar, kStop, kName + slot (fields)
     int sound_ = -1;
     bool extraCards_ = false;
+    PlayerHostView host_;
+    PlayerClientView client_;
+    void drawClient();
+    int resultSlot_ = -1;
     SDL_Rect extraRect() const;
+    SDL_Rect stripRow(int row) const;
+    Result press(int id);
+    uint8_t picture(int slot) const;
+    void drawNetworkMarker(const SDL_Rect& driver);
     void stopEditing();
     void followFocus();
 };

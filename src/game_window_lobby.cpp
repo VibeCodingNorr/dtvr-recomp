@@ -4,6 +4,7 @@
 #include "game_window.hpp"
 
 #include "ne_strings.hpp"
+#include "player_lobby.hpp"
 
 #include <iostream>
 
@@ -46,6 +47,7 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
     case LobbyScreen::Result::Kind::Close:
         lobby_.close();
         SDL_StopTextInput();
+        if (setupHost_) { closeSetupHost(); break; } // PLAYER's Stop, said Yes (recomp)
         break;
     case LobbyScreen::Result::Kind::Connect: {
         std::string error;
@@ -72,6 +74,9 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
 void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
+    if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
+    updateSetupHost();   // PLAYER as the host's lobby (recomp)
+    updateSetupClient(); // PLAYER as the joiner's window (recomp)
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
         startClientSession(*client);
 }
@@ -82,17 +87,26 @@ void GameWindow::updateLobby() {
 void GameWindow::startNetworkGame() {
     LobbyHost* host = lobby_.host();
     if (!host || !host->canStart()) return;
-    std::array<std::string, kPlayerSlots> names = driverNames();
-    for (int s = 0; s < kPlayerSlots; ++s)
-        if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote && !host->slots()[size_t(s)].name.empty())
-            names[size_t(s)] = host->slots()[size_t(s)].name;
+    // PLAYER as the lobby (recomp): its fields name the drivers and its extra switch is kept
+    // in [Extensions] as PLAYER's Start does; the lobby window: the drivers' texts 120-127.
+    const bool player = setupHost_ && screen_.setup().isOpen();
+    const std::array<std::string, kPlayerSlots> names =
+        player_lobby::gameNames(*host, player ? screen_.setup().names() : driverNames());
+    if (player && screen_.setup().extraCards() != screen_.settings().computerExtraCards) {
+        Settings s = screen_.settings();
+        s.computerExtraCards = screen_.setup().extraCards();
+        screen_.applySettings(s);
+    }
     std::string error;
     if (!play_.newGame(host->statuses(), names, error)) {
         lobby_.screen().note(error);
         return;
     }
+    play_.host().setComputerExtraCards(screen_.settings().computerExtraCards); // as TEMP's start
     host->start();
     menu_.close();
+    screen_.setup().close();
+    setupHost_ = false;
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);
