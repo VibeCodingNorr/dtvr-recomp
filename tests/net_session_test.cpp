@@ -126,7 +126,7 @@ void playGame(uint16_t seed, int dropAt, int stages) {
     // drive blindly); every rule of the session stays.
     g.setRandomEvents(false);
     Authority au(g, kSession);
-    HostClock clock(au, AckPolicy::Network, 2000);
+    HostClock clock(au, AckPolicy::Network);
     // The host's view (its window in a real game): the reels not drawn, the vehicle aligned.
     au.setHostView([] { return false; }, [] { return true; });
     NetOptions options;
@@ -266,7 +266,7 @@ void playGame(uint16_t seed, int dropAt, int stages) {
 
 
 // The client's window reaches a clock step before the host's Pending for it (or after):
-// either way the host makes the step at once, not after its 10 s timeout.
+// either way the host makes the step at once (before round mp-net-turn2: not after its timeout).
 void pendingOrder(bool windowFirst) {
     std::vector<Town> towns;
     const Board board = ring(towns);
@@ -274,7 +274,7 @@ void pendingOrder(bool windowFirst) {
     g.setSpinPresentation(true);
     g.setRandomEvents(false);
     Authority au(g, kSession);
-    HostClock clock(au, AckPolicy::Network); // the default 10 s timeout
+    HostClock clock(au, AckPolicy::Network); // no timeout (round mp-net-turn2)
     std::string error;
     auto hostNet = NetTransport::host("127.0.0.1", 0, NetOptions{}, error);
     auto clientNet = NetTransport::connect("127.0.0.1", hostNet->port(), NetOptions{}, error);

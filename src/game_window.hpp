@@ -161,6 +161,7 @@ private:
     void traceNet();       // developer option --net-trace
     std::string lastTrace_;
     int shots_ = 0;        // --press Shot screenshots taken
+    long long lastShotTick_ = -1; // --shot-every
     void scriptedDrive(bool hold); // --press Drive / DriveStop
     SDL_Keycode scriptedDriveKey_ = SDLK_UNKNOWN;
     ShowState hostShow();                       // recomp: the host's presentations for the clients

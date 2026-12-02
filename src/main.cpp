@@ -174,6 +174,7 @@ static int run(int argc, char** argv) {
     bool openSetup = false;      // --game: open the player setup (screenshots)
     int netPort = 41997;         // --net-port: TCP game and UDP discovery port (developer)
     bool netTrace = false;       // --net-trace: a line per change of the network game's state
+    uint32_t shotEveryMs = 0;    // --shot-every MS: wall-clock numbered screenshots
     bool openStages = false;     // --game: open the stage count window (screenshots)
     bool openOverview = false;   // --game: open Übersicht (screenshots)
     bool openSurroundings = false; // --game: start Umfeld (tests)
@@ -252,6 +253,7 @@ static int run(int argc, char** argv) {
         else if (arg == "--computer-cards") computerCards = true;
         else if (arg == "--setup") openSetup = true;
         else if (arg == "--net-trace") netTrace = true;
+        else if (arg == "--shot-every" && i + 1 < argc) shotEveryMs = uint32_t(std::max(100, std::atoi(argv[++i])));
         else if (arg == "--net-port" && i + 1 < argc) {
             netPort = std::stoi(argv[++i]);
             if (netPort < 1 || netPort > 65535) throw std::invalid_argument("--net-port: 1-65535");
@@ -360,6 +362,7 @@ static int run(int argc, char** argv) {
         options.openSetup = openSetup;
         options.netPort = uint16_t(netPort);
         options.netTrace = netTrace;
+        options.shotEveryMs = shotEveryMs;
         options.openStages = openStages;
         options.openOverview = openOverview;
         options.openSurroundings = openSurroundings;

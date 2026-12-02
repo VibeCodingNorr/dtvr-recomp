@@ -63,9 +63,6 @@ bool HostClock::presentationDone(const PresentationDone& ack, std::vector<ClockE
 std::vector<ClockEvent> HostClock::advance(uint32_t ms) {
     now_ += ms;
     std::vector<ClockEvent> made;
-    for (PendingStep& q : pending_)
-        if (!q.done && !waitsForDecision(q.step.kind) && now_ - q.since >= timeout_)
-            q.done = true; // the view did not answer in time
     flush(&made);
     return made;
 }

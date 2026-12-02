@@ -606,7 +606,8 @@ held for driving, `Drive` holds an arrow the current vehicle can take without tu
 and `DriveStop` lets it go, `Wait` skips an interval, `Shot` writes a numbered screenshot
 (`--screenshot name.bmp` gives `name-1.bmp`, …), `Text:127.0.0.1` types text into a field; `--net-port N` moves the network game's TCP and
 UDP port for two processes beside another network game, `--net-trace` prints a line per change
-of the network game's state on stderr); `--window-size WxH` and `--aspect W:H`
+of the network game's state on stderr, `--shot-every MS` writes a screenshot whenever the wall
+clock passes a multiple of MS, numbered by it, so two processes' pictures of one moment pair up); `--window-size WxH` and `--aspect W:H`
 reproduce display sizes.
 Screenshots use BMP format. The analysis reports file counts, the executable hash,
 NE segments, imported modules and the entry point. It never executes Windows code.

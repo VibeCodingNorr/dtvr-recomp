@@ -489,6 +489,9 @@ struct GameWindowOptions {
     // port, for smoke runs beside another network game on one machine.
     uint16_t netPort = 41997;
     bool netTrace = false; // developer option --net-trace: the network game's state on stderr
+    // Developer option --shot-every MS: a screenshot whenever the wall clock passes a multiple
+    // of MS, numbered by that multiple, so two processes' pictures of one moment pair up.
+    uint32_t shotEveryMs = 0;
     bool openStages = false;      // tests: open the stage count window at the start
     bool openOverview = false;    // tests: open Übersicht at the start
     bool openSurroundings = false; // tests: start Umfeld

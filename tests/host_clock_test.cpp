@@ -110,14 +110,14 @@ int main() {
         // The same with the host's own player: at once.
         CHECK(au.assignLocal(me) && HostClock::waitsFor(au, ClockKind::FinishSpin) == kHostClient);
     }
-    // Network policy: no answer within the timeout, the host goes on (a presentation step:
-    // the remote player's vehicle on its last field).
+    // Network policy: no timeout (user goal 2026-12-02): the remote player's vehicle on its
+    // last field waits for his window however long; release() answers for a lost client.
     {
         Game g(board, towns, kTwoHumans, 20, 3);
         g.setSpinPresentation(true);
         g.setArrivalConfirm(true);
         Authority au(g, kSession);
-        HostClock clock(au, AckPolicy::Network, 500);
+        HostClock clock(au, AckPolicy::Network);
         CHECK(au.assignRemote(g.currentPlayer(), 4));
         CHECK(au.submit(make(au, CommandKind::Roll, 4)).accepted);
         CHECK(au.clock(ClockKind::FinishSpin).result == 1);
@@ -128,9 +128,10 @@ int main() {
         }
         CHECK(g.lastFieldPending());
         CHECK(!clock.propose(ClockKind::SettleLastField).made);
-        CHECK(clock.advance(499).empty() && g.lastFieldPending());
+        CHECK(clock.advance(60000).empty() && g.lastFieldPending());
+        clock.release(4);
         const std::vector<ClockEvent> made = clock.advance(1);
-        CHECK(made.size() == 1 && !g.lastFieldPending() && clock.now() == 500);
+        CHECK(made.size() == 1 && !g.lastFieldPending() && clock.now() == 60001);
         // Local policy never waits, also for a remote slot.
         Game h(board, towns, kTwoHumans, 20, 3);
         h.setSpinPresentation(true);
@@ -140,19 +141,17 @@ int main() {
         CHECK(hu.submit(make(hu, CommandKind::Roll, 4)).accepted);
         CHECK(local.propose(ClockKind::FinishSpin).made && !h.spinPending());
     }
-    // Recomp (round mp-net-turn2): a step that waits for the acting human's decision (his
-    // lever and keys: FinishSpin; his stop's windows: AutoEndTurn) has no timeout; when his
-    // client is gone or his slot is played here, release() answers it.
+    // Recomp (round mp-net-turn2): the acting human's slot window waits without a timeout;
+    // when his client is gone or his slot is played here, release() answers it.
     {
         Game g(board, towns, kTwoHumans, 20, 3);
         g.setSpinPresentation(true);
         Authority au(g, kSession);
-        HostClock clock(au, AckPolicy::Network, 500);
+        HostClock clock(au, AckPolicy::Network);
         CHECK(au.assignRemote(g.currentPlayer(), 4));
         CHECK(au.submit(make(au, CommandKind::Roll, 4)).accepted);
         CHECK(!clock.propose(ClockKind::FinishSpin).made);
         CHECK(clock.advance(5000).empty() && g.spinPending() && clock.pending().size() == 1);
-        CHECK(HostClock::waitsForDecision(ClockKind::AutoEndTurn) && !HostClock::waitsForDecision(ClockKind::SettleLastField));
         clock.release(3); // another client: nothing
         CHECK(clock.advance(0).empty() && g.spinPending());
         clock.release(4);
@@ -166,7 +165,7 @@ int main() {
         for (Game* x : {&g, &d}) x->setSpinPresentation(true);
         Authority au(g, kSession);
         au.setHostView([] { return false; }, [] { return false; });
-        HostClock clock(au, AckPolicy::Network, 500);
+        HostClock clock(au, AckPolicy::Network);
         CHECK(au.assignRemote(g.currentPlayer(), 2));
         CHECK(au.submit(make(au, CommandKind::Roll, 2)).accepted && d.roll());
         CHECK(!clock.propose(ClockKind::FinishSpin).made);

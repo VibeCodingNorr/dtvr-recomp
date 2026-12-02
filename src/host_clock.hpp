@@ -42,12 +42,11 @@ struct PresentationDone {
 
 class HostClock {
 public:
-    // Not an original duration: the network's wait for a remote view before the host goes
-    // on without it (to be confirmed with the user before network play is enabled).
-    static constexpr uint32_t kDefaultAckTimeoutMs = 10000;
-
-    HostClock(Authority& authority, AckPolicy policy, uint32_t ackTimeoutMs = kDefaultAckTimeoutMs)
-        : authority_(authority), policy_(policy), timeout_(ackTimeoutMs) {}
+    // No timeout (user goal 2026-12-02, "no improvisations": a hotseat screen waits for
+    // the player as long as he takes): a step waits for its client's answer; a lost
+    // client's steps are released when his slot is given to a computer or the host
+    // (release()). The 10 s timeout of A3b is gone.
+    HostClock(Authority& authority, AckPolicy policy) : authority_(authority), policy_(policy) {}
 
     AckPolicy policy() const { return policy_; }
     void setPolicy(AckPolicy policy) { policy_ = policy; }
@@ -74,11 +73,6 @@ public:
     // timeout (round mp-net-turn2: a remote player's held arrow settled his last field by
     // a Step, and his SettleLastField blocked every later step for 10 s).
     static bool applies(const Game& game, const ClockStep& step);
-    // RECOMP: the steps that wait for a decision of the acting human (FinishSpin: his
-    // lever and keys in the slot window; AutoEndTurn: his town dialog, card window and
-    // messages) wait for his answer without the timeout; a lost client's answer is given
-    // by release(). The others (his vehicle, the balloon) are presentations only.
-    static bool waitsForDecision(ClockKind kind) { return kind == ClockKind::FinishSpin || kind == ClockKind::AutoEndTurn; }
     // RECOMP: `client` is gone or its slot is played here now: its steps count as answered
     // (made with the next advance()).
     void release(int client);
@@ -96,7 +90,6 @@ private:
 
     Authority& authority_;
     AckPolicy policy_;
-    uint32_t timeout_;
     uint64_t now_ = 0;
     uint64_t nextId_ = 1;
     std::deque<PendingStep> pending_;
