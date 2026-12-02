@@ -111,6 +111,7 @@ void JoinView::draw() {
                        TextStyle{13, false, false, false, false, 0, focused ? kWhite : usable ? kBrown : kGrayed});
             break;
         }
+        case JoinForm::RowKind::Empty: break; // a strip without text (the fixed height)
         case JoinForm::RowKind::Field: {
             text_.draw(renderer_, kLabels[english_ ? 1 : 0][row.index], ScreenRect{b.x + 15, b.y + y + 12, 140, kRow},
                        TextStyle{13, false, false, false, false, 0, colour});

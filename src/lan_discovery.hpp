@@ -68,6 +68,9 @@ struct LanGame {
     bool selectable() const { return mismatch.empty() && answer.freeDrivers > 0; }
 };
 
+// `text` without control characters (C0, DEL, C1): a host's name in a label.
+std::string lanPrintable(const std::string& text);
+
 // Why `theirs` cannot join `mine` in the order of ProtocolCodec::mismatch; empty when it can.
 std::string lanMismatch(const HelloMessage& mine, const LanAnswer& theirs, bool english);
 

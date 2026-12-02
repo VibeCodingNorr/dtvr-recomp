@@ -30,11 +30,14 @@ public:
     enum Field { kAddress = 0, kPort = 1, kName = 2 };
     enum Button { kOk = 6, kNo = 7 }; // the save dialog's DS:8D64 values (seg8:B253)
     enum class Result { None, Cancel, Connect, ConnectGame };
-    enum class RowKind { Game, Note, Field, Footer };
+    enum class RowKind { Game, Note, Empty, Field, Footer };
+    // The games' part always has this many rows (the note and empty strips fill it), so the
+    // dialog keeps its height when games come and go.
+    static constexpr int kGameRows = 4;
     struct Row { RowKind kind; int index; }; // Game: the game; Field: the Field
 
     void open(const std::string& address, uint16_t port, const std::string& name);
-    // The games found (at most a few) and the note shown while there is none.
+    // The games found (at most kGameRows are kept) and the note shown while there is none.
     void setGames(std::vector<JoinGameRow> games, const std::string& note);
     const std::vector<JoinGameRow>& games() const { return games_; }
     const std::string& note() const { return note_; }

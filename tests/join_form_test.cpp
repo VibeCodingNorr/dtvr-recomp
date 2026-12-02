@@ -84,14 +84,16 @@ int main() {
     // The LAN games: rows before the fields; the note while there are none (no focus).
     using RK = JoinForm::RowKind;
     f.setGames({}, "Suche ...");
-    CHECK(f.rows().size() == 5 && f.rows()[0].kind == RK::Note && f.focusRow() == 1);
+    CHECK(f.rows().size() == 8 && f.rows()[0].kind == RK::Note && f.rows()[3].kind == RK::Empty && f.focusRow() == 4);
     f.key(JoinForm::Key::Up, sound);
     CHECK(f.focusedField() == JoinForm::kAddress); // the note takes no focus
     CHECK(!f.focusRowAt(0) && f.focusedField() == JoinForm::kAddress);
     f.setGames({{"a:41997", "Anna", "192.168.0.2", 41997, true}, {"b:41997", "Bert (andere Ausgabe)", "192.168.0.3", 41997, false},
                 {"c:5000", "Carla", "192.168.0.4", 5000, true}},
                "");
-    CHECK(f.rows().size() == 7 && f.rows()[0].kind == RK::Game && f.rows()[3].kind == RK::Field);
+    CHECK(f.rows().size() == 8 && f.rows()[0].kind == RK::Game && f.rows()[3].kind == RK::Empty
+          && f.rows()[4].kind == RK::Field); // the same height with games
+    CHECK(!f.focusRowAt(3)); // an empty strip takes no focus
     f.key(JoinForm::Key::Up, sound);
     CHECK(f.focusedGame() && f.focusedGame()->key == "c:5000"); // Bert cannot be joined: skipped
     f.key(JoinForm::Key::Up, sound);
@@ -111,6 +113,10 @@ int main() {
     f.key(JoinForm::Key::Left, sound); // Nein chosen: Return cancels even on a game
     CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Cancel);
     CHECK(f.key(JoinForm::Key::Backspace, sound) == JoinForm::Result::Cancel); // Backspace on a game closes
+    std::vector<JoinGameRow> many;
+    for (int i = 0; i < 6; ++i) many.push_back({std::to_string(i), "G", "10.0.0.1", 41997, true});
+    f.setGames(many, "");
+    CHECK(f.games().size() == 4 && f.rows().size() == 8); // at most kGameRows
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

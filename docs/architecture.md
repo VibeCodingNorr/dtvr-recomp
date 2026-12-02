@@ -553,7 +553,9 @@ message window is modal); the join dialog empty, filled and with a port error.
   type, port 0, more than 8 free drivers, invalid UTF-8 and answers to another query
   (nonce) are ignored. Both sockets are non-blocking and polled from the frame loop, at
   most 64 datagrams per frame.
-- *Rows*: up to four games as the dialog's first rows in the save slots' look ("Helmut Pohl
+- *Rows*: up to four games as the dialog's first rows in the save slots' look (always four
+  rows, the note and empty strips filling them, so the dialog keeps its height; control
+  characters of a host's name are dropped, `lanPrintable`) ("Helmut Pohl
   – 3 Fahrer frei – 192.168.0.7", the port when it is not 41997), joinable ones first; a
   game of another edition, version or game data, or without a free driver, is shown in the
   grayed colour with the reason and takes no focus. While none is found the first row is a
