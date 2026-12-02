@@ -351,7 +351,10 @@ bool GameWindow::computerTurnMenuDue() {
 
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
-    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer());
+    // Recomp: a network client waits for the host's answer to its own command first (its
+    // mirror still shows the state before the Würfeln it chose).
+    return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !elsewhere(g.currentPlayer())
+           && !(netClient_ && netClient_->awaitingHost());
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN

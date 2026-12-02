@@ -161,10 +161,11 @@ public:
     // redraws them at 16CB-16D7 before an event's message).
     int turnPlayer() const;
     int shownPlayer() const;
-    // A network client's window (recomp, stage B4b): another player's hand stack is
-    // drawn as card backs with their count (hands are hidden, user decision 2026-12-01);
-    // -1: every hand as in hotseat play.
-    void setHiddenHands(int ownSlot) { hiddenHands_ = ownSlot; }
+    // A network game (recomp, stage B4b): the hand stack of a slot this window's user does
+    // not play is drawn as card backs with their count (hands are hidden, user decision
+    // 2026-12-01): at a client every slot but his own, at the host the network players';
+    // all false: every hand as in hotseat play.
+    void setHiddenHands(const std::array<bool, kPlayerSlots>& hidden) { hiddenHands_ = hidden; }
     // Slots whose player sits at another machine (recomp, stage B4b): their slot machine
     // runs by itself here like a computer's (seg2:664E); the keys are pressed there.
     void setAutomaticSlots(const std::array<bool, kPlayerSlots>& slots) { automaticSlots_ = slots; }
@@ -316,7 +317,7 @@ private:
     const Game& game_;
     std::map<int, std::string> texts_;   // language file, UTF-8
     TextRenderer text_;
-    int hiddenHands_ = -1;
+    std::array<bool, kPlayerSlots> hiddenHands_{};
     std::array<bool, kPlayerSlots> automaticSlots_{};
     SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)

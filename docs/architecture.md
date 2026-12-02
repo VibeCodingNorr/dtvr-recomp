@@ -660,6 +660,38 @@ scripted `--press`, the network player on driver 1 acting first) and their fixes
 flags, negative counts, slot range) and `ShowState::passed`; `tests/net_session_test.cpp`
 the delivery of the host's ShowState to a client and its skip.
 
+### Network game: the network player's own turn (2026-12-02, user play test; recomp)
+
+Reproduced with two game processes on one machine (`--net-port`, the normal flow: choice →
+Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting first):
+
+- *The menu that opened by itself at the client* was ONFIELD. The client's Würfeln goes to
+  the host (`LocalInput::setRemote`), so the window's call returns before the state
+  changed; the mirror still showed the phase Roll without a spin, and `turnMenuDue`
+  opened ONFIELD again in the next frame. Its Return chose Würfeln once more (refused,
+  WrongPhase) and the menu kept the keys the client's slot window needed.
+- *The slot machine at the host but not at the client*: the host runs a network player's
+  slot window by itself as a spectator (`GameScreen::setAutomaticSlots`; the host waits
+  for the client's FinishSpin, `HostClock`), while the client's own interactive slot window
+  lay under the reopened ONFIELD.
+- Fix: `NetClientSession::awaitingHost()` — the client's last command has no answer yet or
+  the state it produced has not reached the mirror. The client opens ONFIELD only after
+  that, and drives a held arrow only one step per answered step (before, a step was sent
+  every frame and refused at the host). The client's slot window now opens with the
+  spin, the client stops the reels and drives; the host shows the same as a spectator
+  (pictures in the private smoke runs).
+- A client cannot skip the stage announcement, the finish or the year balance itself any
+  more: skipping is the host's and applies to all (ShowState); before, the client's own
+  skip let it roll while the host still showed the announcement.
+- The host showed a network player's hand cards face up: the host now draws them as card
+  backs with their count, like the clients (`GameScreen::setHiddenHands` takes the hidden
+  slots; hands are hidden, user decision 2026-12-01).
+- The vehicle that became invisible in the play test was not reproduced with the dummy
+  video driver: in every run the client's and the host's views showed the network
+  player's vehicle (car, then plane on the sea route) on the same field.
+
+`tests/net_session_test.cpp` checks `awaitingHost` before the answer and after the mirror.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

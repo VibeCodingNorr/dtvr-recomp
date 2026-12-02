@@ -295,7 +295,9 @@ void pendingOrder(bool windowFirst) {
     NetHostSession host(*hostNet, au, clock, g, board, towns, {{peer, me}});
     host.setPublishInterval(0);
     NetClientSession client(*clientNet, peer, me, board, towns);
+    CHECK(!client.awaitingHost());
     const uint64_t roll = client.submit(CommandKind::Roll);
+    CHECK(client.awaitingHost()); // recomp: no answer yet: the window must not reopen ONFIELD
     auto pump = [&](const std::function<bool()>& done) {
         for (int i = 0; i < 3000; ++i) {
             host.update();
@@ -306,6 +308,8 @@ void pendingOrder(bool windowFirst) {
         return done();
     };
     CHECK(pump([&] { return client.result(roll) && client.revision() == au.revision() && g.spinPending(); }));
+    CHECK(pump([&] { return !client.awaitingHost(); })); // answered and its state mirrored
+    CHECK(client.mirrorRevision() >= client.result(roll)->revision);
     const auto start = std::chrono::steady_clock::now();
     if (windowFirst) client.proposed(ClockKind::FinishSpin); // the slot window closed first
     CHECK(!clock.propose(ClockKind::FinishSpin).made && g.spinPending()); // the host waits for the client

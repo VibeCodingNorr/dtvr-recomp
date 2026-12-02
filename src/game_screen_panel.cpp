@@ -70,7 +70,7 @@ void GameScreen::drawHandStack() {
     const int n = int(types.size()), w = kW[res], h = kH[res];
     const int x0 = portraitWindow_.x + portraitWindow_.w / 2 - (w + (n - 1) * 3) / 2;
     const int y0 = layout_.elements[4][1] + (n - 1) * 3;
-    if (hiddenHands_ >= 0 && p != hiddenHands_) { // recomp: another network player's hand
+    if (hiddenHands_[size_t(p & 7)]) { // recomp: another network player's hand
         for (int k = n - 1; k >= 0; --k) {
             const SDL_Rect back{x0 + 3 * k, y0 - 3 * k, w, h};
             SDL_SetRenderDrawColor(renderer_, 40, 52, 110, 255);

@@ -34,6 +34,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     std::array<bool, kPlayerSlots> automatic{};
     for (const auto& seat : seats) automatic[size_t(seat.second)] = true;
     screen_.setAutomaticSlots(automatic);
+    screen_.setHiddenHands(automatic); // recomp: the host does not see the network players' hands
     netHost_ = std::make_unique<NetHostSession>(host.transport(), play_.host(), play_.hostClock(), play_.game(),
                                                 play_.board(), towns_, std::move(seats));
     netHost_->setEnglish(lobbyEnglish());
@@ -51,7 +52,10 @@ void GameWindow::startClientSession(LobbyClient& client) {
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
     play_.hostClock().setMirrorHook([this](const ClockStep& step) { if (netClient_) netClient_->proposed(step.kind); });
-    screen_.setHiddenHands(slot);
+    std::array<bool, kPlayerSlots> hidden{};
+    hidden.fill(true);
+    hidden[size_t(slot)] = false; // only his own hand
+    screen_.setHiddenHands(hidden);
     std::array<bool, kPlayerSlots> automatic{};
     automatic.fill(true);
     automatic[size_t(slot)] = false; // only the own slot machine waits for this window's keys
@@ -149,7 +153,7 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
     remoteSlot_ = -1;
-    screen_.setHiddenHands(-1);
+    screen_.setHiddenHands({});
     screen_.setAutomaticSlots({});
     lobby_.close();
 }
@@ -167,6 +171,7 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
             for (int s = 0; s < kPlayerSlots; ++s)
                 automatic[size_t(s)] = play_.host().control(s).controller == Controller::RemoteHuman;
             screen_.setAutomaticSlots(automatic);
+            screen_.setHiddenHands(automatic); // his hand is the host user's now
         }
         lobby_.screen().close();
         return;

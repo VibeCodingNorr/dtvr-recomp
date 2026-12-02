@@ -423,8 +423,11 @@ void GameWindow::updateFrame(int frame) {
         computerMenuAt_ = replayNow();
     }
     // A held arrow drives on field by field once the car has reached its field.
+    // Recomp: a network client steps again only once the host's state of its last step has
+    // arrived (its mirror's vehicle has not moved before; else a step per frame was sent).
     if (!modal_ && !moving_ && heldArrow_ != SDLK_UNKNOWN && play_.game().phase() == Game::Phase::Move
-        && !elsewhere(play_.game().currentPlayer()) && mainWindowCommand(heldArrow_))
+        && !elsewhere(play_.game().currentPlayer()) && !(netClient_ && netClient_->awaitingHost())
+        && mainWindowCommand(heldArrow_))
         report();
     // seg2:8A30 every 80 ms while [Setup] Joystick is on: keys for the focused window.
     updatePad(); // without a device in smoke tests: only scripted pad presses (--press Pad:…)
