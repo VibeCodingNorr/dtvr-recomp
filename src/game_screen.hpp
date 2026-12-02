@@ -162,9 +162,16 @@ public:
     // redraws them at 16CB-16D7 before an event's message).
     int turnPlayer() const;
     int shownPlayer() const;
-    // Slots whose player sits at another machine (recomp, stage B4b): their slot machine
-    // runs by itself here like a computer's (seg2:664E); the keys are pressed there.
-    void setAutomaticSlots(const std::array<bool, kPlayerSlots>& slots) { automaticSlots_ = slots; }
+    // Slots whose human player sits at another machine (recomp, stage B4b): their slot
+    // machine follows his window's events (SlotTiming::Mode::Follow, followSlot()); the
+    // keys are pressed there. A computer's runs by itself everywhere (seg2:664E).
+    void setFollowSlots(const std::array<bool, kPlayerSlots>& slots) { followSlots_ = slots; }
+    // RECOMP: the slot window of the current spin for the other machines: this window's
+    // own events when its player plays it here, else the ones it follows.
+    SlotShow slotShow() const;
+    bool slotPlayedHere() const { return slot_.timing().mode() == SlotTiming::Mode::Keys; }
+    // RECOMP: the events of the player's window (taken for the spin they name).
+    void followSlot(const SlotShow& show);
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -204,7 +211,7 @@ public:
     bool slotCancel(Uint32 now, bool& reelsDrawn) {
         if (!slot_.cancellable(now)) return false;
         reelsDrawn = slot_.running(now);
-        slot_.close();
+        slot_.timing().cancel(now); // closes it; reported to the other machines (recomp)
         reelsPending_ = reelsSounding_ = false;
         if (sound_) {
             sound_->play(1, 7);
@@ -314,7 +321,9 @@ private:
     const Game& game_;
     std::map<int, std::string> texts_;   // language file, UTF-8
     TextRenderer text_;
-    std::array<bool, kPlayerSlots> automaticSlots_{};
+    std::array<bool, kPlayerSlots> followSlots_{};
+    SlotShow followed_;      // the last events of a remote player's slot window (recomp)
+    void updateSlotFollow(Uint32 now); // applies them to a following slot window
     SpriteSet sprites_;
     SpriteSet buySprites_;   // sbs/buy.sbs of the town dialog (seg1:4C45)
     std::array<SpriteSet, 3> dragoSprites_; // F_BIKE / F_CAR / F_BLIMP.sbs by form (seg2:9BAE, DS:3DB6 ff.)
@@ -479,6 +488,7 @@ struct GameWindowOptions {
     // Developer option (--net-port, recomp): the game's TCP port and the LAN discovery's UDP
     // port, for smoke runs beside another network game on one machine.
     uint16_t netPort = 41997;
+    bool netTrace = false; // developer option --net-trace: the network game's state on stderr
     bool openStages = false;      // tests: open the stage count window at the start
     bool openOverview = false;    // tests: open Übersicht at the start
     bool openSurroundings = false; // tests: start Umfeld

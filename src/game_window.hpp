@@ -158,6 +158,11 @@ private:
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
     void endNetworkGame(); // recomp: the session ends (title, lost connection)
+    void traceNet();       // developer option --net-trace
+    std::string lastTrace_;
+    int shots_ = 0;        // --press Shot screenshots taken
+    void scriptedDrive(bool hold); // --press Drive / DriveStop
+    SDL_Keycode scriptedDriveKey_ = SDLK_UNKNOWN;
     ShowState hostShow();                       // recomp: the host's presentations for the clients
     ShowState shows_; // recomp: presentations this window started in a network game (counts)
     void followHostShow(const ShowState& host); // recomp: a client follows them

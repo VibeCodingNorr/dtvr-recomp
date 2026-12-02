@@ -291,6 +291,8 @@ int GameWindow::run() {
         displayControl_.endFrame();
         const bool last = options_.smokeTest && frame >= options_.frames;
         if (!options_.screenshot.empty() && (last || !options_.smokeTest)) displayControl_.screenshot(options_.screenshot);
+        if (scripted_.takeShot() && !options_.screenshot.empty()) // --press Shot: name-N.bmp
+            displayControl_.screenshot(numberedShotPath(options_.screenshot, ++shots_));
         SDL_RenderPresent(renderer_);
         if (last) break;
         waitFrame(frameStart);

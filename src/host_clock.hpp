@@ -68,6 +68,20 @@ public:
     // the same kind already queued is not queued twice (the window proposes it every frame).
     Proposal propose(const ClockStep& step);
     Proposal propose(ClockKind kind) { return propose(ClockStep{kind, CommandKind::Roll, 0, -1}); }
+    // RECOMP: whether a queued step still applies. A step whose state the game has left
+    // meanwhile (the spin taken back or finished, the last field settled by a held arrow's
+    // Step, the turn ended) is dropped unmade instead of blocking the queue until the
+    // timeout (round mp-net-turn2: a remote player's held arrow settled his last field by
+    // a Step, and his SettleLastField blocked every later step for 10 s).
+    static bool applies(const Game& game, const ClockStep& step);
+    // RECOMP: the steps that wait for a decision of the acting human (FinishSpin: his
+    // lever and keys in the slot window; AutoEndTurn: his town dialog, card window and
+    // messages) wait for his answer without the timeout; a lost client's answer is given
+    // by release(). The others (his vehicle, the balloon) are presentations only.
+    static bool waitsForDecision(ClockKind kind) { return kind == ClockKind::FinishSpin || kind == ClockKind::AutoEndTurn; }
+    // RECOMP: `client` is gone or its slot is played here now: its steps count as answered
+    // (made with the next advance()).
+    void release(int client);
     // The waiting client's answer. False for an unknown id or another client. The queue's
     // done head steps are made in order; their events are appended to `made`.
     bool presentationDone(const PresentationDone& ack, std::vector<ClockEvent>* made = nullptr);

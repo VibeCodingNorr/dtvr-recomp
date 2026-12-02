@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <iostream>
+#include <sstream>
 
 namespace dtvr {
 
@@ -31,12 +32,13 @@ void GameWindow::startHostSession(LobbyHost& host) {
         if (host.slots()[size_t(s)].kind == LobbySlotKind::Remote) seats.emplace_back(host.slots()[size_t(s)].peer, s);
     play_.hostClock().setPolicy(AckPolicy::Network); // wait for a network player's view
     play_.host().setNetworkGame(true); // no takeover, no Mitspieler, the start's rules (recomp)
-    std::array<bool, kPlayerSlots> automatic{};
-    for (const auto& seat : seats) automatic[size_t(seat.second)] = true;
-    screen_.setAutomaticSlots(automatic);
+    std::array<bool, kPlayerSlots> follow{};
+    for (const auto& seat : seats) follow[size_t(seat.second)] = true;
+    screen_.setFollowSlots(follow); // a network player's slot window follows his (recomp)
     netHost_ = std::make_unique<NetHostSession>(host.transport(), play_.host(), play_.hostClock(), play_.game(),
                                                 play_.board(), towns_, std::move(seats));
     netHost_->setEnglish(lobbyEnglish());
+    netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
 }
 
 void GameWindow::startClientSession(LobbyClient& client) {
@@ -50,11 +52,14 @@ void GameWindow::startClientSession(LobbyClient& client) {
     remoteSlot_ = slot;
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
-    play_.hostClock().setMirrorHook([this](const ClockStep& step) { if (netClient_) netClient_->proposed(step.kind); });
-    std::array<bool, kPlayerSlots> automatic{};
-    automatic.fill(true);
-    automatic[size_t(slot)] = false; // only the own slot machine waits for this window's keys
-    screen_.setAutomaticSlots(automatic);
+    play_.hostClock().setMirrorHook([this](const ClockStep& step) {
+        if (options_.netTrace) std::cerr << "TRACE t=" << SDL_GetTicks() << " CLIENT proposes " << int(step.kind) << "\n";
+        if (netClient_) netClient_->proposed(step.kind);
+    });
+    std::array<bool, kPlayerSlots> follow{};
+    follow.fill(true);
+    follow[size_t(slot)] = false; // only the own slot machine waits for this window's keys
+    screen_.setFollowSlots(follow); // the others' follow their players' windows (computers': by themselves)
     netClient_->requestSnapshot(); // the lobby read the stream until now
     shows_ = ShowState{}; // the presentations are counted from here, as at the host
     lobby_.screen().close();
@@ -71,6 +76,7 @@ ShowState GameWindow::hostShow() {
     s.announceActive = screen_.announcement().active();
     s.finishActive = screen_.finish().active();
     s.balanceActive = screen_.balance().active();
+    s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
     return s;
 }
 
@@ -116,7 +122,33 @@ void GameWindow::followHostShow(const ShowState& host) {
         shows_.balanceSerial, [this] { screen_.balance().stop(); }, [this, &g] { balanceSeen_ = g.balanceSerial(); });
 }
 
+// Developer option --net-trace: one line whenever the network game's visible state changes
+// (side, phase, acting slot, windows, the input filter, the client's last command).
+void GameWindow::traceNet() {
+    if (!options_.netTrace || (!netHost_ && !netClient_)) return;
+    const Game& g = play_.game();
+    std::ostringstream o;
+    o << (netHost_ ? "HOST" : "CLIENT") << " phase=" << int(g.phase()) << " cur=" << g.currentPlayer()
+      << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " spin=" << g.spinPending() << "/" << g.spinSerial()
+      << " slot=" << screen_.slotActive(screen_.presentationNow()) << " menu=" << (menu_.isOpen() ? menu_.name() : "-")
+      << " msg=" << (screen_.messages().open() ? screen_.messages().frontText() : 0)
+      << " town=" << screen_.estates().isOpen() << " cards=" << cards_.isOpen() << " invest=" << screen_.invest().isOpen()
+      << " ann=" << screen_.announcement().active() << " modal=" << modal_ << " moving=" << moving_
+      << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
+      << " rev=" << play_.host().revision();
+    if (netClient_) o << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+    if (netHost_) {
+        o << " pending=";
+        for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
+    }
+    const std::string line = o.str();
+    if (line == lastTrace_) return;
+    lastTrace_ = line;
+    std::cerr << "TRACE t=" << SDL_GetTicks() << " " << line << "\n";
+}
+
 void GameWindow::updateNet() {
+    traceNet();
     if (netHost_) {
         netHost_->setShow(hostShow());
         netHost_->update();
@@ -128,7 +160,12 @@ void GameWindow::updateNet() {
     }
     if (netClient_) {
         netClient_->update();
-        if (const ShowState* show = netClient_->show()) followHostShow(*show);
+        if (const ShowState* show = netClient_->show()) {
+            followHostShow(*show);
+            screen_.followSlot(show->slot); // another player's spin as his window plays it
+        }
+        const Game& g = play_.game(); // this player's own spin: its events for the others
+        if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
             openTitle(); // ends the network game (endNetworkGame)
@@ -148,7 +185,7 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
     remoteSlot_ = -1;
-    screen_.setAutomaticSlots({});
+    screen_.setFollowSlots({});
     lobby_.close();
 }
 
@@ -161,10 +198,10 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
         seats[size_t(r.slot & 7)].clear();                                          // player's slot
         play_.game().setNetworkSeats(seats);
         if (r.kind == LobbyScreen::Result::Kind::GiveHost) { // the host's keys drive that slot now
-            std::array<bool, kPlayerSlots> automatic{};
+            std::array<bool, kPlayerSlots> follow{};
             for (int s = 0; s < kPlayerSlots; ++s)
-                automatic[size_t(s)] = play_.host().control(s).controller == Controller::RemoteHuman;
-            screen_.setAutomaticSlots(automatic);
+                follow[size_t(s)] = play_.host().control(s).controller == Controller::RemoteHuman;
+            screen_.setFollowSlots(follow);
         }
         lobby_.screen().close();
         return;

@@ -64,14 +64,36 @@ std::vector<ClockEvent> HostClock::advance(uint32_t ms) {
     now_ += ms;
     std::vector<ClockEvent> made;
     for (PendingStep& q : pending_)
-        if (!q.done && now_ - q.since >= timeout_) q.done = true; // the view did not answer in time
+        if (!q.done && !waitsForDecision(q.step.kind) && now_ - q.since >= timeout_)
+            q.done = true; // the view did not answer in time
     flush(&made);
     return made;
 }
 
+void HostClock::release(int client) {
+    for (PendingStep& q : pending_)
+        if (q.client == client) q.done = true;
+}
+
+bool HostClock::applies(const Game& game, const ClockStep& step) {
+    switch (step.kind) {
+    case ClockKind::FinishSpin: return game.spinPending();
+    case ClockKind::SettleLastField: return game.lastFieldPending();
+    case ClockKind::FlightReturn: return game.flightReturnPending();
+    case ClockKind::AutoEndTurn: return game.phase() == Game::Phase::Arrived;
+    default: return true;
+    }
+}
+
 void HostClock::flush(std::vector<ClockEvent>* made) {
-    while (!pending_.empty() && pending_.front().done) {
-        const ClockEvent e = authority_.clock(pending_.front().step);
+    while (!pending_.empty()) {
+        const PendingStep& q = pending_.front();
+        if (!applies(authority_.game(), q.step)) { // left meanwhile: dropped, not made
+            pending_.pop_front();
+            continue;
+        }
+        if (!q.done) break;
+        const ClockEvent e = authority_.clock(q.step);
         pending_.pop_front();
         if (made) made->push_back(e);
     }
