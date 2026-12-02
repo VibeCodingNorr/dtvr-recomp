@@ -208,6 +208,18 @@ int main() {
     CHECK(end && !end->question && end->drago && end->text.find("Beitritt abgelehnt: Der Gastgeber hat abgelehnt") == 0);
     CHECK(!joiner.clientEnd(e.get(), 1, false) && !joiner.clientEnd(b.get(), 2, false)); // once; Bert is fine
     CHECK(!joiner.clientEnd(nullptr, 3, false));
+    // A connection that never came about says so (not "ended").
+    {
+        auto probe = LobbyHost::open(0, mine, board, towns, names, error, "127.0.0.1");
+        const uint16_t closed = probe ? probe->port() : 1;
+        probe.reset(); // nothing listens there now
+        auto nobody = LobbyClient::join("127.0.0.1", closed, mine, board, towns, error);
+        CHECK(nobody && pump(*host, {nobody.get()}, [&] { return nobody->state() == LobbyClient::State::Lost; }));
+        CHECK(nobody && !nobody->everConnected());
+        const auto failed = joiner.clientEnd(nobody.get(), 4, false);
+        CHECK(failed && failed->text.find("Keine Verbindung zum Gastgeber möglich: ") == 0 && !failed->drago);
+        CHECK(b->everConnected());
+    }
 
     // Before a connection and after a refusal: nothing of the host's (the join dialog asks).
     cv = player_lobby::clientView(nullptr, false);

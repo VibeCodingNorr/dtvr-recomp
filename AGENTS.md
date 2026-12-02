@@ -132,7 +132,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   and `src/game_window_lobby.cpp` its place in the game window (B3); `src/net_session.{hpp,cpp}`
   (no SDL) the running network game of host and client (B4a); `src/snapshot_mirror.cpp` the
   client's redacted mirror of the host's game and its message / cue queues (B4b);
-  `src/game_window_net.cpp` the running network game in the window (client mirror, host pause); `src/new_game_choice.{hpp,cpp}` (no SDL) the recomp choice Einzelspieler / Mehrspieler before PLAYER and `src/player_lobby.{hpp,cpp}` (no SDL) PLAYER as the host's lobby and the joiner's window, `src/join_form.{hpp,cpp}` (no SDL) and `src/join_view.{hpp,cpp}` the join dialog (address, port, name) in the save dialog's scheme, both in the window through `src/game_window_setup.cpp` (PLAYER's input);
+  `src/game_window_net.cpp` the running network game in the window (client mirror, host pause); `src/new_game_choice.{hpp,cpp}` (no SDL) the recomp choice Einzelspieler / Mehrspieler before PLAYER and `src/player_lobby.{hpp,cpp}` (no SDL) PLAYER as the host's lobby and the joiner's window, `src/join_form.{hpp,cpp}` (no SDL) and `src/join_view.{hpp,cpp}` the join dialog (LAN games, address, port, name) in the save dialog's scheme with `src/lan_discovery.{hpp,cpp}` (no SDL) the LAN game discovery over UDP, both in the window through `src/game_window_setup.cpp` (PLAYER's input);
   `src/local_input.{hpp,cpp}` (no SDL): this machine's commands, which the game window
   and `--play` send through `PlayView::input()` (stage A2).
 - `src/save.{hpp,cpp}`: native versioned save format and atomic file writes, with the

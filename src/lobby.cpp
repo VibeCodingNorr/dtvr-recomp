@@ -49,7 +49,29 @@ std::vector<LobbyEvent> LobbyHost::takeEvents() {
     return out;
 }
 
+bool LobbyHost::startDiscovery(uint16_t udpPort, const std::string& programVersion, std::string& error,
+                               const std::string& address) {
+    programVersion_ = programVersion;
+    discovery_ = LanResponder::open(udpPort, error, address);
+    return discovery_ != nullptr;
+}
+
+LanAnswer LobbyHost::discoveryAnswer() const {
+    LanAnswer a;
+    a.protocol = mine_.protocol;
+    a.rules = mine_.rules;
+    a.saveFormat = mine_.saveFormat;
+    a.exeSha256 = mine_.exeSha256;
+    a.dataFingerprint = mine_.dataFingerprint;
+    a.tcpPort = net_->port();
+    for (const LobbySlot& s : slots_) a.freeDrivers = uint8_t(a.freeDrivers + (s.kind == LobbySlotKind::Open));
+    a.name = names_[0].empty() ? mine_.name : names_[0];
+    a.version = programVersion_.substr(0, kMaxVersionBytes);
+    return a;
+}
+
 void LobbyHost::update(uint32_t nowMs) {
+    if (discovery_ && !started_) discovery_->update(discoveryAnswer(), nowMs); // recomp: LAN discovery
     for (auto it = closing_.begin(); it != closing_.end();) {
         if (int32_t(nowMs - it->second) >= 0) {
             net_->disconnect(it->first);
@@ -187,6 +209,7 @@ std::array<uint8_t, kPlayerSlots> LobbyHost::statuses() const {
 bool LobbyHost::start() {
     if (!canStart() || started_) return false;
     started_ = true;
+    discovery_.reset(); // a started game is no longer found
     for (const Peer& p : peers_) // whoever is not in the game hears why
         if (p.state != Peer::State::Joined)
             send(p.peer, JoinResultMessage{false, p.peer, english_ ? "The game has begun." : "Das Spiel hat begonnen."});
@@ -240,6 +263,7 @@ void LobbyClient::update() {
         case NetEvent::Kind::Connected:
             net_->send(0, ProtocolCodec::encode(mine_));
             state_ = State::WaitingApproval;
+            everConnected_ = true;
             break;
         case NetEvent::Kind::Disconnected:
         case NetEvent::Kind::Error:

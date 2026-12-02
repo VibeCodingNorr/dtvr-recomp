@@ -77,6 +77,7 @@ void GameWindow::updateLobby() {
     if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)
+    updateJoinDialog();  // the join dialog's LAN games (recomp)
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
         startClientSession(*client);
 }
@@ -107,6 +108,10 @@ void GameWindow::startNetworkGame() {
     menu_.close();
     screen_.setup().close();
     setupHost_ = false;
+    // No question or message of the lobby outlives the start (not only by the modal window).
+    screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText; });
+    lobbyDialogs_.answered();
+    host->takeEvents();
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);

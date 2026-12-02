@@ -24,14 +24,14 @@ int main() {
 
     JoinForm f;
     f.open("", 0, "Helmut Pohl");
-    CHECK(f.field(JoinForm::kPort) == "41997" && f.row() == JoinForm::kAddress && f.button() == JoinForm::kOk);
+    CHECK(f.field(JoinForm::kPort) == "41997" && f.focusedField() == JoinForm::kAddress && f.button() == JoinForm::kOk);
     CHECK(f.field(JoinForm::kName) == "Helmut Pohl");
     // The address takes digits, '.', ':', a-f (lower-cased) and brackets only.
     CHECK(f.type("192.168.0.7") && !f.type("xyz ") && f.field(JoinForm::kAddress) == "192.168.0.7");
     int sound = -1;
     // Down to the port: digits only, five at most; Backspace erases with SBINPUT's sounds.
     f.key(JoinForm::Key::Down, sound);
-    CHECK(f.row() == JoinForm::kPort);
+    CHECK(f.focusedField() == JoinForm::kPort);
     for (int i = 0; i < 5; ++i) f.key(JoinForm::Key::Backspace, sound);
     CHECK(f.field(JoinForm::kPort).empty() && sound == 8);
     f.key(JoinForm::Key::Backspace, sound);
@@ -41,10 +41,10 @@ int main() {
     CHECK(f.field(JoinForm::kPort) == "50001"); // five digits
     // Rows stop at the address and the footer; Backspace on the footer closes (seg8:B578).
     for (int i = 0; i < 5; ++i) f.key(JoinForm::Key::Down, sound);
-    CHECK(f.row() == JoinForm::kFooter && !f.fieldFocused());
+    CHECK(f.footerFocused() && !f.fieldFocused());
     CHECK(f.key(JoinForm::Key::Backspace, sound) == JoinForm::Result::Cancel);
     for (int i = 0; i < 5; ++i) f.key(JoinForm::Key::Up, sound);
-    CHECK(f.row() == JoinForm::kAddress);
+    CHECK(f.focusedField() == JoinForm::kAddress);
     // Return acts with the footer's choice: Ok connects, Nein (Left) cancels; Escape cancels.
     CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Connect);
     f.key(JoinForm::Key::Left, sound);
@@ -79,7 +79,38 @@ int main() {
     CHECK(f.fieldLimit(JoinForm::kPort) == 5 && f.fieldLimit(JoinForm::kAddress) == 64);
     // A new opening keeps the given values and starts on the address and Ok.
     f.open("10.0.0.1", 5000, "Bert");
-    CHECK(f.field(JoinForm::kAddress) == "10.0.0.1" && f.field(JoinForm::kPort) == "5000" && f.row() == 0);
+    CHECK(f.field(JoinForm::kAddress) == "10.0.0.1" && f.field(JoinForm::kPort) == "5000" && f.focusedField() == 0);
+
+    // The LAN games: rows before the fields; the note while there are none (no focus).
+    using RK = JoinForm::RowKind;
+    f.setGames({}, "Suche ...");
+    CHECK(f.rows().size() == 5 && f.rows()[0].kind == RK::Note && f.focusRow() == 1);
+    f.key(JoinForm::Key::Up, sound);
+    CHECK(f.focusedField() == JoinForm::kAddress); // the note takes no focus
+    CHECK(!f.focusRowAt(0) && f.focusedField() == JoinForm::kAddress);
+    f.setGames({{"a:41997", "Anna", "192.168.0.2", 41997, true}, {"b:41997", "Bert (andere Ausgabe)", "192.168.0.3", 41997, false},
+                {"c:5000", "Carla", "192.168.0.4", 5000, true}},
+               "");
+    CHECK(f.rows().size() == 7 && f.rows()[0].kind == RK::Game && f.rows()[3].kind == RK::Field);
+    f.key(JoinForm::Key::Up, sound);
+    CHECK(f.focusedGame() && f.focusedGame()->key == "c:5000"); // Bert cannot be joined: skipped
+    f.key(JoinForm::Key::Up, sound);
+    CHECK(f.focusedGame() && f.focusedGame()->key == "a:41997");
+    f.key(JoinForm::Key::Up, sound);
+    CHECK(f.focusedGame()->key == "a:41997" && f.focusRow() == 0); // no wrap-around
+    CHECK(!f.type("1.2") && f.field(JoinForm::kAddress) == "10.0.0.1"); // a game takes no text
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::ConnectGame);
+    CHECK(!f.focusRowAt(1) && f.focusedGame()->key == "a:41997"); // a click on Bert: nothing
+    // A refresh keeps the focused game wherever it moves; when it goes, the address takes it.
+    f.setGames({{"z:41997", "Zora", "192.168.0.9", 41997, true}, {"a:41997", "Anna", "192.168.0.2", 41997, true}}, "");
+    CHECK(f.focusedGame() && f.focusedGame()->key == "a:41997" && f.focusRow() == 1);
+    f.setGames({{"z:41997", "Zora", "192.168.0.9", 41997, true}}, "");
+    CHECK(!f.focusedGame() && f.focusedField() == JoinForm::kAddress);
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Connect); // the fields
+    f.focusRowAt(0);
+    f.key(JoinForm::Key::Left, sound); // Nein chosen: Return cancels even on a game
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Cancel);
+    CHECK(f.key(JoinForm::Key::Backspace, sound) == JoinForm::Result::Cancel); // Backspace on a game closes
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

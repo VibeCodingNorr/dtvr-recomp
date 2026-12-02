@@ -219,6 +219,35 @@ void GameWindow::openSetupClient() {
     lobby_.close();
     const std::string& name = lobby_.screen().name();
     screen_.joinDialog().open(lobby_.lastAddress(), lastPort_, name.empty() ? driverNames()[0] : name, lobbyEnglish());
+    std::string error; // the LAN game browser (src/lan_discovery.hpp), while the dialog is open
+    lanBrowser_ = LanBrowser::open(lobbyHello(), lobbyEnglish(), error);
+    lanError_ = lanBrowser_ ? std::string() : error;
+    updateJoinDialog();
+}
+
+// Recomp: the games found on the LAN as the dialog's first rows (at most four), refreshed
+// every frame from the browser's answers; the note while there are none.
+void GameWindow::updateJoinDialog() {
+    JoinView& join = screen_.joinDialog();
+    if (!join.isOpen()) {
+        lanBrowser_.reset();
+        return;
+    }
+    const bool english = lobbyEnglish();
+    std::vector<JoinGameRow> rows;
+    std::string note;
+    if (lanBrowser_) {
+        lanBrowser_->update(SDL_GetTicks());
+        for (const LanGame& g : lanBrowser_->games(kJoinGamesShown))
+            rows.push_back({g.address + ":" + std::to_string(g.answer.tcpPort), g.label(english), g.address,
+                            g.answer.tcpPort, g.selectable()});
+        note = !lanBrowser_->searched() ? (english ? "Searching the network for games ..." : "Suche Spiele im Netzwerk ...")
+               : english ? "No game found on the network (UDP port " + std::to_string(kDiscoveryPort) + ")."
+                         : "Kein Spiel im Netzwerk gefunden (UDP-Port " + std::to_string(kDiscoveryPort) + ").";
+    } else {
+        note = (english ? "No network search: " : "Keine Suche im Netzwerk: ") + lanError_;
+    }
+    join.form().setGames(std::move(rows), note);
 }
 
 void GameWindow::handleJoinEvent(const SDL_Event& event) {
@@ -228,19 +257,28 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
     if (fx >= 0) sound_.play(2, fx);
     if (r == JoinForm::Result::Cancel) { // Nein / Escape: back to the choice's second level
         join.close();
+        lanBrowser_.reset();
         openNewGameChoice(true);
         return;
     }
-    if (r != JoinForm::Result::Connect) return; // Ok / Return: Verbinden
     std::string address, error;
     uint16_t port = kDefaultPort;
-    if (!join.form().target(address, port, error, lobbyEnglish())) {
-        pushLobbyDialog(player_lobby::LobbyDialogs::notice(error));
+    if (r == JoinForm::Result::ConnectGame) { // Ok on a game found on the LAN
+        const JoinGameRow* game = join.form().focusedGame();
+        if (!game) return;
+        address = game->address;
+        port = game->port;
+    } else if (r == JoinForm::Result::Connect) { // Ok on the fields
+        if (!join.form().target(address, port, error, lobbyEnglish())) {
+            pushLobbyDialog(player_lobby::LobbyDialogs::notice(error));
+            return;
+        }
+        lobby_.setLastAddress(join.form().field(JoinForm::kAddress));
+        lastPort_ = port;
+    } else {
         return;
     }
     lobby_.screen().setName(join.form().field(JoinForm::kName)); // the Hello's name (lobbyHello)
-    lobby_.setLastAddress(join.form().field(JoinForm::kAddress));
-    lastPort_ = port;
     ++clientSerial_; // a new connection: its end is told once
     if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false)) {
         pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
@@ -248,6 +286,7 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
         return;
     }
     join.close(); // PLAYER shows the host's assignment from here
+    lanBrowser_.reset();
     openPlayerSetup();
     setupClient_ = true;
     updateSetupClient();

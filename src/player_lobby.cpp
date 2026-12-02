@@ -138,6 +138,9 @@ std::optional<LobbyDialog> LobbyDialogs::clientEnd(const LobbyClient* client, in
         refused.drago = true;
         return refused;
     }
+    if (!client->everConnected()) // the connection was never made
+        return notice((english ? "Could not connect to the host: " : "Keine Verbindung zum Gastgeber möglich: ")
+                      + client->reason());
     return notice((english ? "The connection to the host has ended: " : "Die Verbindung zum Gastgeber ist beendet: ")
                   + client->reason());
 }
