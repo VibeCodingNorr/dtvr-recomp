@@ -215,6 +215,7 @@ void NetClientSession::update() {
             }
         } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
             show_ = sh->show;
+            ++showCount_;
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
             if (inputHook_ && in->slot != slot_) inputHook_(*in);
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {

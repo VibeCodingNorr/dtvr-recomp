@@ -170,6 +170,7 @@ private:
     bool replaying_ = false;
     bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
     uint64_t ownerAwait_ = 0;  // the revision its commands produced
+    uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)
     std::string lastTrace_;
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every

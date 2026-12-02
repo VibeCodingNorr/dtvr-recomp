@@ -598,7 +598,7 @@ SDL_Point GameScreen::viewOrigin() const {
 // (seg5:2FB4) while [Setup] Colorcycle is on.
 void GameScreen::cyclePalette(bool on) {
     if (!world_ || !world_->format->palette || world_->format->palette->ncolors < 0x9A) return;
-    const int phase = on ? int(SDL_GetTicks() / 50 % 10) : 0;
+    const int phase = on ? int((SDL_GetTicks() + cycleOffset_) / 50 % 10) : 0;
     if (phase == cyclePhase_) return;
     cyclePhase_ = phase;
     SDL_Color colors[10];

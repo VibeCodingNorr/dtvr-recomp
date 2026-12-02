@@ -83,6 +83,7 @@ ShowState GameWindow::hostShow() {
     s.viewX = view.x;
     s.viewY = view.y;
     s.viewZoom = view.zoom;
+    s.clockMs = SDL_GetTicks();
     return s;
 }
 
@@ -170,6 +171,10 @@ void GameWindow::updateNet() {
             followHostShow(*show);
             screen_.followSlot(show->slot); // another player's spin as his window plays it
             if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
+            if (netClient_->showCount() != showSeen_) { // a new one: the host's clock now
+                showSeen_ = netClient_->showCount();
+                screen_.setCycleClock(show->clockMs - SDL_GetTicks());
+            }
         }
         const Game& g = play_.game(); // this player's own spin: its events for the others
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
@@ -196,6 +201,8 @@ void GameWindow::endNetworkGame() {
     ownerBusy_ = false;
     ownerAwait_ = 0;
     screen_.setFollowSlots({});
+    screen_.setCycleClock(0);
+    showSeen_ = 0;
     lobby_.close();
 }
 

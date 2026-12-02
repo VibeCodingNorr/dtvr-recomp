@@ -177,6 +177,9 @@ public:
     struct MapView { int x = 0, y = 0; bool zoom = false; };
     MapView mapView() const;
     void followView(const MapView& view);
+    // RECOMP (protocol 11): the water cycle runs on the host window's clock (`offset` ms
+    // added to this window's).
+    void setCycleClock(uint32_t offset) { cycleOffset_ = offset; }
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -350,6 +353,7 @@ private:
     void updateSeasonWipe(Uint32 realNow);
     std::array<SDL_Color, 10> cycleBase_{};        // palette entries 0x90..0x99 as loaded
     int cyclePhase_ = 0;
+    uint32_t cycleOffset_ = 0; // setCycleClock
     Surface viewRgb_{nullptr, SDL_FreeSurface};    // the visible world area, converted
     Texture viewTexture_{nullptr, SDL_DestroyTexture};
     void cyclePalette(bool on);

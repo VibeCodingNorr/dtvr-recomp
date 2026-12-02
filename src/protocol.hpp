@@ -144,6 +144,9 @@ struct ShowState {
     // zoom +0x15): the one screen's view, which every client's window shows.
     int32_t viewX = 0, viewY = 0;
     bool viewZoom = false;
+    // The host window's clock (ms) when sent: the water cycle (seg5:3BB9, every 50 ms) of a
+    // client's window runs on it. Not compared: it is not a reason to send.
+    uint32_t clockMs = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive

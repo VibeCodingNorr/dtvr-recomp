@@ -813,6 +813,16 @@ machine. Its commands are not sent: a client sends only its own slot's, the host
 same everywhere. Until the replayed input's commands are in its game a window opens nothing
 by itself (`awaitingOwner`, like `awaitingHost` for a client's own commands). Coordinates are
 canvas pixels: all machines need the same resolution (not yet enforced by the lobby).
+The one screen's view and clock: the host's `ShowState` carries its map origin and the
+current player's zoom (a client's window takes them, `GameScreen::followView`) and its
+window clock, on which a client's water cycle runs (seg5:3BB9, 50 ms; without it the
+pictures differed in the water's phase only).
+
+Remaining difference found by the per-second comparison (to do, next round): a computer's
+own windows (its town plan seg1:49D4, shop seg3:4266, forced sale seg1:50D1, card press
+seg3:4161) are replayed by every window on its own clock, so a client's town dialog of a
+computer opens and closes at other moments than the host's; the host's replay steps must
+reach the clients as the computer's window input, like a human owner's.
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).

@@ -235,7 +235,7 @@ int main() {
         CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow.back() = 2; // a flag is 0 or 1
+        badShow[badShow.size() - 5] = 2; // a flag (viewZoom, before the clock) is 0 or 1
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count

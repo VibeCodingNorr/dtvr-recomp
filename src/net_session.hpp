@@ -128,6 +128,7 @@ public:
     void requestSnapshot();
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
+    uint32_t showCount() const { return showCount_; } // ShowMessages taken so far
     // RECOMP: this client's slot window of its own spin, sent when it changed.
     void sendSlotShow(const SlotShow& slot);
     // RECOMP (protocol 11): this client's player's window input (before it is handled) and
@@ -156,6 +157,7 @@ private:
     uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;
+    uint32_t showCount_ = 0;
     std::function<void(const InputMessage&)> inputHook_;
     std::function<void(int, uint64_t)> doneHook_;
     bool lost_ = false;
