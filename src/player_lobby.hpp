@@ -91,6 +91,15 @@ private:
     int removing_ = 0;
 };
 
+// Return in PLAYER (no SDL, so it can be tested): rally.exe starts from anywhere that can
+// start (seg1:0C3B, also a name field's Return posted on, seg1:2190). RECOMP, the network
+// lobby (user decision 2026-12-02): only with the star focused, never from a name field.
+inline bool returnStarts(bool networkLobby, bool inField, bool starFocused, bool startable) {
+    if (!startable) return false;
+    if (!networkLobby) return true;
+    return !inField && starFocused;
+}
+
 // The host's slots from PLAYER's status bytes (0 open, 1 the host's human, 2 computer).
 void seat(LobbyHost& host, const std::array<uint8_t, kPlayerSlots>& status);
 

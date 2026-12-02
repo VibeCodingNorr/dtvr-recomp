@@ -474,7 +474,13 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   The star (or Return) starts like the lobby
   window's Start (`startNetworkGame`, with the Yes / No over a running game), the names
   from PLAYER's fields, the extra switch kept in [Extensions] and applied as TEMP's start
-  does (there is no TEMP in a network start, as before). Stop / Escape ends the host and
+  does (there is no TEMP in a network start, as before). Return (recomp rule of the
+  network lobby, user decision 2026-12-02): in rally.exe Return in a name field is posted
+  on to PLAYER (seg1:2190) and starts (seg1:0C3B), as everywhere in PLAYER; in the
+  network lobby Return in a name field only ends the editing (SBINPUT has moved the focus,
+  seg1:2144) and Return elsewhere starts only with the star focused
+  (`player_lobby::returnStarts`); a click on the star and Space / the pad's A on it start
+  as before. The single player PLAYER keeps rally.exe's Return. Stop / Escape ends the host and
   returns to the title as PLAYER's cancel (a question first while connections exist); the
   host's slots are not written to [Player]. Outside host mode PLAYER is pixel-identical
   to before.
@@ -508,7 +514,9 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   IPv6, `LobbyScreen::appendAddress`), Port (digits, 1-65535, default 41997) and Dein Name
   (SBINPUT's rules), their text in SBINPUT's Times italic with the caret. Keys as the save
   dialog: Up / Down move between the rows (the footer is a row of its own, the pad's way
-  to it), Left / Right choose Nein / Ok, Return acts with that choice, Escape and a right
+  to it), Left / Right choose Nein / Ok, Return on a game or the footer acts with that
+  choice while Return in a field goes on to the next row (Adresse → Port → Name → the
+  footer; recomp choice of 2026-12-02, the save dialog has no fields), Escape and a right
   click close, a click chooses a row or the footer's regions (seg8:B974 / B9B4); in a field
   Backspace erases (SBINPUT, seg1:1FB3) instead of closing. The pad's A opens the
   on-screen keyboard on a field. Ok connects (`LobbyView::connect` without its window);
@@ -517,7 +525,8 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   address, port and name come back.
 - *PLAYER as the joiner's window* (client mode, the mirror of host mode): once connected,
   PLAYER shows the host's Lobby message (network drivers with the marker, the own one
-  "(du)"), the star disabled (the host starts), the strip only the state. A driver that is
+  "(du)"), no star (the host starts; it is neither drawn nor focused), the strip only the
+  state. A driver that is
   off or a computer's can be chosen (user decision 2026-12-02: a click, Space on the
   SBBUTTON focus or the pad's A): the client sends `SeatRequestMessage` (protocol version
   7) and the host's `LobbyHost::requestSeat` moves him there only when he is a confirmed

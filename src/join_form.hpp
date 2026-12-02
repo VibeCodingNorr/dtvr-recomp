@@ -6,7 +6,8 @@
 // save slots; src/lan_discovery.hpp) or a note while there are none, then the three fields,
 // then the footer. Keys as the save dialog (seg8:B578): Up / Down move between the rows
 // (games that cannot be joined and the note are skipped), Left / Right choose Nein / Ok,
-// Return acts with the footer's choice (Ok on a game: join it; elsewhere: the fields),
+// Return in a field goes on to the next row, on a game or the footer it acts with the
+// footer's choice (Ok on a game: join it; on the footer: the fields),
 // Escape closes; in a field the typed text goes to it and Backspace erases (SBINPUT's rule,
 // seg1:1FB3) instead of closing.
 #pragma once
