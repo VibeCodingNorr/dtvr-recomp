@@ -21,8 +21,9 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 7; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
-                                         // 6: Rejection::NetworkRule, 7: Show, SeatRequest
+constexpr uint16_t kProtocolVersion = 8; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+                                         // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
+                                         // 8: LobbySlotKind::Waiting, Lobby.resumed
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -80,7 +81,9 @@ struct JoinResultMessage {
     std::string reason; // UTF-8, at most kMaxReasonBytes
 };
 // The lobby as the host shows it, to every accepted peer after each change (stage B3).
-enum class LobbySlotKind : uint8_t { Open, HostHuman, Remote, Computer };
+// Waiting (recomp, protocol 8): a reopened network game's slot that waits for the network
+// player saved on it (its name in LobbySlot::name).
+enum class LobbySlotKind : uint8_t { Open, HostHuman, Remote, Computer, Waiting };
 struct LobbySlot {
     LobbySlotKind kind = LobbySlotKind::Open;
     int peer = 0;     // Remote: the peer playing it
@@ -90,6 +93,7 @@ struct LobbyMessage {
     int you = 0; // the recipient's peer number
     std::array<LobbySlot, 8> slots{};
     bool started = false;
+    bool resumed = false; // recomp (protocol 8): a saved network game reopened by the host
 };
 constexpr size_t kMaxReasonBytes = 128;
 // The host waits for the recipient's view before a clock step (HostClock, network policy):

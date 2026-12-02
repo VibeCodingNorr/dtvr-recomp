@@ -17,6 +17,7 @@ namespace {
 constexpr int kCloseQuestion = -1; // "Netzwerkspiel schließen?"
 constexpr int kStartQuestion = -2; // a game runs: end it for the network game?
 constexpr int kRemoveBase = -1000; // kRemoveBase - peer: remove that network player?
+constexpr int kResumeQuestion = -3; // a loaded save of a network game: host it as one?
 
 } // namespace
 
@@ -201,7 +202,55 @@ void GameWindow::pushLobbyDialog(const player_lobby::LobbyDialog& dialog) {
     screen_.messages().push(n);
 }
 
+// Recomp (user decision 2026-12-02): a save of a network game, loaded by Spiel laden (1021)
+// or Spiel fortsetzen (1022), asks in the message window whether the host reopens it as a
+// network game; other saves start as before.
+void GameWindow::startLoaded() {
+    if (!play_.game().hasNetworkSeats()) {
+        startGame();
+        return;
+    }
+    player_lobby::LobbyDialog ask{true, kResumeQuestion,
+                                  lobbyEnglish() ? "Host as a network game?" : "Als Netzwerkspiel eröffnen?"};
+    pushLobbyDialog(ask);
+}
+
+// Recomp: PLAYER as the host's lobby for the loaded game: its slots as saved, the network
+// players' slots waiting for them (LobbyHost::resume).
+void GameWindow::openSetupHostResume() {
+    const Game& g = play_.game();
+    std::array<uint8_t, kPlayerSlots> status{};
+    std::array<std::string, kPlayerSlots> names;
+    for (int p = 0; p < kPlayerSlots; ++p) {
+        status[size_t(p)] = g.players()[size_t(p)].status;
+        names[size_t(p)] = g.playerName(p);
+    }
+    menu_.close();
+    screen_.setup().open(status, names);
+    screen_.setup().setExtraCards(g.computerExtraCards()); // the save's rule; not changed here
+    std::string error;
+    if (!lobby_.openHost(options_.netPort, lobbyHello(), play_.board(), towns_, screen_.setup().names(), lobbyEnglish(),
+                         error, false, options_.netPort)) {
+        screen_.setup().close();
+        pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "Network game: " : "Netzwerkspiel: ") + error));
+        openTitle();
+        return;
+    }
+    lobby_.host()->resume(status, g.networkSeats());
+    setupHost_ = true;
+    updateSetupHost();
+}
+
 void GameWindow::answerLobbyQuestion(int variant, bool yes) {
+    if (variant == kResumeQuestion) { // Ja: the host's lobby for it; Nein: on locally as before
+        if (yes) {
+            openSetupHostResume();
+        } else { // a local game from now on: its later saves carry no network players
+            play_.game().setNetworkSeats({});
+            startGame();
+        }
+        return;
+    }
     if (variant == kCloseQuestion) {
         if (yes && setupHost_) closeSetupHost();
         return;

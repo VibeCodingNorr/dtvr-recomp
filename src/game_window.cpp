@@ -432,7 +432,7 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
             if (!error.empty()) std::cerr << "Fortsetzen: uebersprungen: " << error << "\n";
             std::cerr << "Fortsetzen: " << (loaded < 0 ? std::string("Autosave") : "Spielstand " + std::to_string(loaded + 1))
                       << "\n";
-            startGame();
+            startLoaded(); // recomp: a saved network game asks first
         } else {
             std::cerr << "Fortsetzen: " << error << "\n";
             openTitle();

@@ -138,6 +138,8 @@ private:
     void updateSetupHost();
     void closeSetupHost(); // ends the host, PLAYER and back to the title (cancel)
     void openSetupClient(); // recomp: the join dialog, then PLAYER as the joiner's window
+    void startLoaded();         // a loaded game starts; a saved network game asks first (recomp)
+    void openSetupHostResume(); // recomp: PLAYER as the host's lobby for the loaded network game
     void handleJoinEvent(const SDL_Event& event);
     void updateJoinDialog(); // the LAN games in the join dialog (recomp)
     void updateSetupClient();

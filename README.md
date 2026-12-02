@@ -358,7 +358,8 @@ way), then for the drivers (free / human / computer, names) and the number of st
 (drivers also as network players, each joiner asked Ja / Nein in the game's message window and,
 accepted, given the first driver that is off; a network player's driver asks whether he is to be
 removed; the star
-starts); Spiel beitreten opens a dialog like the save dialog: games found on the local network are
+starts; a saved network game, loaded later, asks "Als Netzwerkspiel eröffnen?" and waits in the
+player setup for its network players, who rejoin by name); Spiel beitreten opens a dialog like the save dialog: games found on the local network are
 listed first (Up / Down, Return or a double click joins one; UDP port 41997 must be open on
 the host), below them the host's address, the port (41997) and your name for a typed
 address; once connected the player setup shows the host's drivers, and a driver that is off or a

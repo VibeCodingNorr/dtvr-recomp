@@ -60,7 +60,8 @@ public:
     // RECOMP ADDITION: PLAYER as the joiner's window once the join dialog (src/join_view.hpp)
     // connected: the drivers and names show the host's assignment; a driver that is off or
     // a computer's asks the host for it (SeatRequest, user decision 2026-12-02), the others
-    // answer with sound 7 like a disabled SBBUTTON (seg1:1357)
+    // answer with sound 7 like a disabled SBBUTTON (seg1:1357); the star is not shown (the
+    // host starts), Stop / Escape leave
     // (src/player_lobby.hpp PlayerClientView), the strip the state; Stop / Escape leave.
     void setClientView(const PlayerClientView& view);
     bool clientMode() const { return client_.active; }

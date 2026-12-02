@@ -126,6 +126,10 @@ JoinForm::Result JoinForm::key(Key key, int& sound) {
     case Key::Left: button_ = kNo; return Result::None;
     case Key::Right: button_ = kOk; return Result::None;
     case Key::Return:
+        // RECOMP (user decision 2026-12-02; the save dialog has no fields): Return in a field
+        // goes on to the next row (Adresse -> Port -> Name -> the footer); on a game or the
+        // footer it acts with the footer's choice (seg8:B578).
+        if (fieldFocused()) return this->key(Key::Down, sound);
         if (button_ == kNo) return Result::Cancel;
         return focusedGame() ? Result::ConnectGame : Result::Connect;
     case Key::Escape: return Result::Cancel;

@@ -45,10 +45,15 @@ int main() {
     CHECK(f.key(JoinForm::Key::Backspace, sound) == JoinForm::Result::Cancel);
     for (int i = 0; i < 5; ++i) f.key(JoinForm::Key::Up, sound);
     CHECK(f.focusedField() == JoinForm::kAddress);
-    // Return acts with the footer's choice: Ok connects, Nein (Left) cancels; Escape cancels.
+    // Return in a field goes on to the next row (recomp); on the footer it acts with its
+    // choice: Ok connects, Nein (Left) cancels; Escape cancels.
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::None && f.focusedField() == JoinForm::kPort);
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::None && f.focusedField() == JoinForm::kName);
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::None && f.footerFocused());
     CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Connect);
     f.key(JoinForm::Key::Left, sound);
     CHECK(f.button() == JoinForm::kNo && f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Cancel);
+    for (int i = 0; i < 5; ++i) f.key(JoinForm::Key::Up, sound);
     f.key(JoinForm::Key::Right, sound);
     CHECK(f.key(JoinForm::Key::Escape, sound) == JoinForm::Result::Cancel);
 
@@ -108,7 +113,9 @@ int main() {
     CHECK(f.focusedGame() && f.focusedGame()->key == "a:41997" && f.focusRow() == 1);
     f.setGames({{"z:41997", "Zora", "192.168.0.9", 41997, true}}, "");
     CHECK(!f.focusedGame() && f.focusedField() == JoinForm::kAddress);
-    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Connect); // the fields
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::None && f.focusedField() == JoinForm::kPort);
+    for (int i = 0; i < 3; ++i) f.key(JoinForm::Key::Down, sound);
+    CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Connect); // the footer: the fields
     f.focusRowAt(0);
     f.key(JoinForm::Key::Left, sound); // Nein chosen: Return cancels even on a game
     CHECK(f.key(JoinForm::Key::Return, sound) == JoinForm::Result::Cancel);

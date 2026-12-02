@@ -10,10 +10,11 @@
 
 namespace dtvr {
 
-constexpr int kSaveFormat = 9;     // layout (1: no Risiko record, 2: no demo record, 3: no stages record,
+constexpr int kSaveFormat = 10;    // layout (1: no Risiko record, 2: no demo record, 3: no stages record,
                                    // 4: no extensions record, 5: no worth records, 6: no flow records,
                                    // 7: no edition record, i.e. a German save; 8: no colorcycle
-                                   // record, i.e. Colorcycle on)
+                                   // record, i.e. Colorcycle on; 9: no network records, i.e. no
+                                   // network players)
 constexpr int kRulesRevision = 63; // rule reconstruction round the state belongs to (26: draws of the
                                    // blocked card window and the investment offer; 27: draws at the
                                    // stage end, seg2:12D8 / 136F / 1231 and seg7:3B4E; 28: the

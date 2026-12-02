@@ -242,6 +242,23 @@ int main() {
         badShow[8] = 0xFF;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         CHECK(roundTrip(SeatRequestMessage{7}, towns, out) && std::get<SeatRequestMessage>(out).slot == 7);
+        // The lobby (protocol 8: a reopened game's waiting slots and the resumed flag).
+        LobbyMessage lobby;
+        lobby.you = 3;
+        lobby.slots[1] = LobbySlot{LobbySlotKind::Waiting, 0, "Bert"};
+        lobby.slots[2] = LobbySlot{LobbySlotKind::Remote, 3, "Anna"};
+        lobby.resumed = true;
+        CHECK(roundTrip(lobby, towns, out));
+        const LobbyMessage& lb = std::get<LobbyMessage>(out);
+        CHECK(lb.resumed && !lb.started && lb.slots[1].kind == LobbySlotKind::Waiting && lb.slots[1].name == "Bert"
+              && lb.slots[2].peer == 3);
+        corpus.push_back(ProtocolCodec::encode(lobby));
+        auto badLobby = ProtocolCodec::encode(lobby);
+        badLobby.back() = 2; // the resumed flag
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badLobby.begin() + 4, badLobby.end()), board, towns, out, error));
+        badLobby = ProtocolCodec::encode(lobby);
+        badLobby[4 + 1 + 4] = 5; // slot 0's kind beyond Waiting
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badLobby.begin() + 4, badLobby.end()), board, towns, out, error));
         corpus.push_back(ProtocolCodec::encode(SeatRequestMessage{3}));
         auto badSeat = ProtocolCodec::encode(SeatRequestMessage{3});
         badSeat.back() = 8; // no slot 8

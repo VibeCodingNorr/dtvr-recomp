@@ -48,6 +48,8 @@ void SetupView::setClientView(const PlayerClientView& view) {
     client_ = view;
     client_.active = true;
     buttons_.setEnabled(kStar, false);
+    // The joiner cannot start (the host does): the star is not shown and never has the focus.
+    if (buttons_.focus() == kStar) buttons_.setFocus(kStop);
 }
 
 void SetupView::setHostView(const PlayerHostView& view) {
@@ -209,14 +211,22 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
             in = buttons_.fieldKey(key, event.key.keysym.mod);
             sound_ = in.sound;
             if (in.moved) followFocus();
-            if (key == SDLK_RETURN || key == SDLK_KP_ENTER) // posted on to PLAYER (seg1:2190)
-                return startable ? Result::Start : Result::None; // seg1:0C3B
+            // Posted on to PLAYER (seg1:2190), which starts (seg1:0C3B). RECOMP, the network
+            // lobby (user decision 2026-12-02): there Return only ends the editing (SBINPUT has
+            // moved the focus, seg1:2144); the game starts by the star alone.
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
+                return player_lobby::returnStarts(host_.active, true, false, startable) ? Result::Start : Result::None;
             return Result::None;
         }
-        if (key == SDLK_RETURN || key == SDLK_KP_ENTER) return startable ? Result::Start : Result::None; // seg1:0C3B
+        if (key == SDLK_RETURN || key == SDLK_KP_ENTER) { // seg1:0C3B
+            // RECOMP, the network lobby: Return starts only with the star focused.
+            return player_lobby::returnStarts(host_.active, false, buttons_.focus() == kStar, startable) ? Result::Start
+                                                                                                    : Result::None;
+        }
         if (key == SDLK_ESCAPE) return Result::Cancel;
         in = buttons_.key(key, event.key.keysym.mod, false);
         if (in.moved) followFocus();
+        if (client_.active && buttons_.focus() == kStar) buttons_.setFocus(kStop); // not shown to him
     }
     sound_ = in.sound;
     if (in.cancel) return Result::Cancel;
@@ -249,9 +259,18 @@ void SetupView::drawNetworkMarker(const SDL_Rect& driver) {
 
 void SetupView::draw() {
     if (!open_) return;
-    if (SDL_Texture* back = bitmap("menu.bmp")) SDL_RenderCopy(renderer_, back, nullptr, nullptr);
+    if (SDL_Texture* back = bitmap("menu.bmp")) {
+        SDL_RenderCopy(renderer_, back, nullptr, nullptr);
+        if (client_.active) { // recomp: menu.bmp carries the star's picture too; paper over it
+            const SDL_Rect star = rect(geometry_.start);
+            const SDL_Rect dst{star.x - 8, star.y - 8, star.w + 16, star.h + 16};
+            const SDL_Rect src{dst.x - dst.w - 10, dst.y, dst.w, dst.h}; // the paper beside it
+            SDL_RenderCopy(renderer_, back, &src, &dst);
+        }
+    }
     for (const SbButton& b : buttons_.buttons()) {
         if (b.field) continue; // the names are drawn below
+        if (b.id == kStar && client_.active) continue; // recomp: the joiner cannot start
         const std::string file = b.id == kStar ? "star.bmp" : b.id == kStop ? "stop.bmp"
                                : std::string(1, kLetters[b.id]) + std::to_string(picture(b.id)) + ".bmp";
         if (SDL_Texture* t = bitmap(file)) {
@@ -264,7 +283,7 @@ void SetupView::draw() {
                                     || (client_.active && client_.network[size_t(b.id)])))
             drawNetworkMarker(b.rect);
     }
-    buttons_.drawFocus(renderer_);
+    if (!(client_.active && buttons_.focus() == kStar)) buttons_.drawFocus(renderer_);
     for (int p = 0; p < kPlayerSlots; ++p) {
         // SBINPUT (seg1:1DC8, round 109): TextOut at (0, 0) of the field in Times New
         // Roman italic weight 600 at 20 / 17 / 15 (seg1:1C85 by seg6:12FA), no text

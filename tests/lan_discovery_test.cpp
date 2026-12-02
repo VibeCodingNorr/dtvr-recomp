@@ -91,7 +91,7 @@ void codecTests() {
     bb = lan_codec::encode(b);
     CHECK(lan_codec::decode(bb.data(), bb.size(), a2) && a2.name.size() == kMaxNameBytes);
     auto lengths = ab; // a name length that does not fit the packet
-    lengths[59] = uint8_t(lengths[59] + 1);
+    lengths[60] = uint8_t(lengths[60] + 1);
     CHECK(!lan_codec::decode(lengths.data(), lengths.size(), a2));
     std::vector<uint8_t> huge(kMaxPacketBytes + 1, 0);
     std::copy(ab.begin(), ab.end(), huge.begin());
@@ -126,6 +126,17 @@ void codecTests() {
     CHECK(g.label(false).rfind("Bob[2J \u2013", 0) == 0); // no control character reaches the row
     g.answer.name = std::string("\x01\x02", 2);
     CHECK(g.label(true).rfind("(no name)", 0) == 0);
+    g.answer.resumed = true;
+    g.answer.freeDrivers = 1;
+    CHECK(g.label(false).find("fortgesetztes Spiel, 1 Fahrer wartet") != std::string::npos);
+    g.answer.freeDrivers = 2;
+    CHECK(g.label(true).find("reopened game, 2 players awaited") != std::string::npos && g.selectable());
+    auto resumedBytes = lan_codec::encode(g.answer);
+    LanAnswer r2;
+    CHECK(lan_codec::decode(resumedBytes.data(), resumedBytes.size(), r2) && r2.resumed);
+    resumedBytes[59] = 2; // the flag is 0 or 1
+    CHECK(!lan_codec::decode(resumedBytes.data(), resumedBytes.size(), r2));
+    g.answer.resumed = false;
     g.mismatch = "andere Ausgabe";
     g.answer.freeDrivers = 2;
     CHECK(!g.selectable() && g.label(false).find("andere Ausgabe, nicht wählbar") != std::string::npos);

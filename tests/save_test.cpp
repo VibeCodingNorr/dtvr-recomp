@@ -53,7 +53,7 @@ int main() {
     for (int p = 0; p < 3; ++p) a.setComputer(p, true);
     playTurns(a, 25);
     const std::string saved = SaveCodec::encode(a);
-    CHECK(saved.rfind("DTVR-RECOMP-SAVE 9\nedition de-retail\n", 0) == 0 && saved.find("\nend\n") != std::string::npos);
+    CHECK(saved.rfind("DTVR-RECOMP-SAVE 10\nedition de-retail\n", 0) == 0 && saved.find("\nend\n") != std::string::npos);
 
     // Load into a game started differently: the state, and every later turn, match.
     Game b(board, towns, 1, 0, 999, 1);
@@ -81,7 +81,7 @@ int main() {
         if (c != std::string::npos) text.erase(c, text.find('\n', c + 1) - c);
         const size_t e = text.find("\nedition ");
         if (e != std::string::npos) text.erase(e, text.find('\n', e + 1) - e);
-        return text.replace(0, 18, "DTVR-RECOMP-SAVE " + std::to_string(format));
+        return text.replace(0, text.find('\n'), "DTVR-RECOMP-SAVE " + std::to_string(format));
     };
     // Formats before 7 have no flow records (round R1), before 6 no worth records (round 149).
     auto stripFlow = [](std::string text) {
@@ -168,7 +168,7 @@ int main() {
         Game english(board, towns, 1, 0, 7, 1);
         english.setEdition(Edition::EnglishRetail);
         const std::string en = SaveCodec::encode(english);
-        CHECK(en.rfind("DTVR-RECOMP-SAVE 9\nedition en-us-retail\n", 0) == 0);
+        CHECK(en.rfind("DTVR-RECOMP-SAVE 10\nedition en-us-retail\n", 0) == 0);
         Game german(board, towns, 1, 0, 8, 1);
         const std::string de = SaveCodec::encode(german);
         CHECK(!SaveCodec::decode(german, en, error) && error.find("anderen Ausgabe") != std::string::npos
@@ -371,6 +371,80 @@ int main() {
         CHECK(adoptFormerName(base / "other" / "x.ini", err));
     }
     std::filesystem::remove_all(dir);
+
+    // Format 10 (recomp): the network players' slots and names.
+    {
+        Game net(board, towns, 3, 2, 11, 3);
+        std::array<std::string, kPlayerSlots> seats;
+        seats[1] = "Bert";
+        seats[2] = "Anna \xC3\x84";
+        net.setNetworkSeats(seats);
+        const std::string text = SaveCodec::encode(net);
+        CHECK(text.find("\nnetwork 1 42657274\n") != std::string::npos && text.find("\nnetwork 2 ") != std::string::npos);
+        Game back(board, towns, 1, 0, 3, 1);
+        CHECK(SaveCodec::decode(back, text, error) && back.networkSeats() == seats && back.hasNetworkSeats());
+        CHECK(SaveCodec::encode(back) == text);
+        // A save without network players has none; a format 9 save loads without them.
+        CHECK(SaveCodec::decode(back, saved, error) && !back.hasNetworkSeats());
+        std::string v9 = text;
+        for (size_t n; (n = v9.find("\nnetwork ")) != std::string::npos;) v9.erase(n, v9.find('\n', n + 1) - n);
+        v9.replace(0, v9.find('\n'), "DTVR-RECOMP-SAVE 9");
+        CHECK(SaveCodec::decode(back, v9, error) && !back.hasNetworkSeats());
+        std::string early = text; // a network record in a format 9 save
+        early.replace(0, early.find('\n'), "DTVR-RECOMP-SAVE 9");
+        CHECK(!SaveCodec::decode(back, early, error));
+        for (const char* bad : {"network 1 4265727\n", "network 1 zz\n", "network 9 42\n", "network 1 0a\n",
+                                "network 1\n", "network 5 42\n" /* a free slot */}) {
+            std::string b = text;
+            b.insert(b.find("\nturn ") + 1, bad);
+            if (std::string(bad) == "network 1 4265727\n" || std::string(bad) == "network 1 zz\n"
+                || std::string(bad) == "network 1 0a\n" || std::string(bad) == "network 1\n")
+                b.erase(b.find("network 1 42657274\n"), 19); // replace the good one
+            Game c(board, towns, 1, 0, 3, 1);
+            CHECK(!SaveCodec::decode(c, b, error));
+        }
+        // Not UTF-8 / a C1 control: refused (the protocol's rule for names).
+        for (const char* bad : {"network 3 c328\n", "network 3 c285\n", "network 3 eda080\n"}) {
+            std::string b = text;
+            b.insert(b.find("\nturn ") + 1, bad);
+            Game c(board, towns, 1, 0, 3, 1);
+            CHECK(!SaveCodec::decode(c, b, error));
+        }
+        // The drivers' names, as rally.exe saves them with the player block (seg8:AA3D).
+        Game named(board, towns, 3, 2, 11, 3);
+        std::array<std::string, kPlayerSlots> drivers;
+        for (int p = 0; p < kPlayerSlots; ++p) drivers[size_t(p)] = "Fahrer " + std::to_string(p);
+        drivers[2] = "Zo\xC3\xAB Meander"; // UTF-8
+        named.setPlayerNames(drivers);
+        const std::string withNames = SaveCodec::encode(named);
+        CHECK(withNames.find("\nname 0 4661687265722030\n") != std::string::npos);
+        Game other(board, towns, 1, 0, 3, 1);
+        CHECK(SaveCodec::decode(other, withNames, error) && other.playerNames() == drivers);
+        CHECK(SaveCodec::encode(other) == withNames);
+        for (const char* bad : {"name 0 41\n" /* twice */, "name 1 41414141414141414141414141414141414141\n" /* 19 */,
+                                "name 1 ff\n", "name 1 09\n", "name 9 41\n", "name 1 \n"}) {
+            std::string b = withNames;
+            if (std::string(bad) != "name 0 41\n") b.erase(b.find("name 1 "), b.find('\n', b.find("name 1 ")) - b.find("name 1 ") + 1);
+            b.insert(b.find("\nturn ") + 1, bad);
+            Game c(board, towns, 1, 0, 3, 1);
+            CHECK(!SaveCodec::decode(c, b, error));
+        }
+        std::string eighteen = withNames; // 18 characters are PLAYER's limit (seg1:0BB7)
+        eighteen.erase(eighteen.find("name 1 "), eighteen.find('\n', eighteen.find("name 1 ")) - eighteen.find("name 1 ") + 1);
+        eighteen.insert(eighteen.find("\nturn ") + 1, "name 1 414141414141414141414141414141414141\n");
+        CHECK(SaveCodec::decode(other, eighteen, error) && other.playerNames()[1] == std::string(18, 'A'));
+        // A format 9 save keeps the names the game has (older saves have none).
+        std::string old9 = saved;
+        old9.replace(0, old9.find('\n'), "DTVR-RECOMP-SAVE 9");
+        CHECK(SaveCodec::decode(other, old9, error) && other.playerNames()[1] == std::string(18, 'A'));
+        std::string name9 = withNames;
+        name9.replace(0, name9.find('\n'), "DTVR-RECOMP-SAVE 9");
+        CHECK(!SaveCodec::decode(other, name9, error));
+        std::string twice = text;
+        twice.insert(twice.find("\nturn ") + 1, "network 1 41\n");
+        Game c(board, towns, 1, 0, 3, 1);
+        CHECK(!SaveCodec::decode(c, twice, error));
+    }
 
     if (failures) std::fprintf(stderr, "%d Fehler\n", failures);
     else std::puts("save_test: OK");

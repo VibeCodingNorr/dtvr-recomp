@@ -23,7 +23,7 @@ constexpr uint8_t kMagic[4] = {'D', 'T', 'V', 'L'};
 enum : uint8_t { kQuery = 1, kAnswer = 2 };
 constexpr size_t kHeader = 6;           // magic, version, type
 constexpr size_t kQueryBytes = kHeader + 4;
-constexpr size_t kAnswerFixed = kHeader + 4 + 2 * 3 + 32 + 8 + 2 + 1 + 1 + 1; // + name + version
+constexpr size_t kAnswerFixed = kHeader + 4 + 2 * 3 + 32 + 8 + 2 + 1 + 1 + 1 + 1; // + name + version
 constexpr int kPacketsPerUpdate = 64;   // bounded work per frame
 
 void header(std::vector<uint8_t>& out, uint8_t type) {
@@ -144,6 +144,7 @@ std::vector<uint8_t> encode(const LanAnswer& a) {
     put64(out, a.dataFingerprint);
     put16(out, a.tcpPort);
     out.push_back(a.freeDrivers);
+    out.push_back(a.resumed ? 1 : 0);
     const std::string name = a.name.substr(0, kMaxNameBytes);
     const std::string version = a.version.substr(0, kMaxVersionBytes);
     out.push_back(uint8_t(name.size()));
@@ -174,6 +175,9 @@ bool decode(const uint8_t* data, size_t size, LanAnswer& a) {
     out.dataFingerprint = r.u64();
     out.tcpPort = r.u16();
     out.freeDrivers = r.u8();
+    const uint8_t resumed = r.u8();
+    if (resumed > 1) return false;
+    out.resumed = resumed != 0;
     const size_t nameBytes = r.u8(), versionBytes = r.u8();
     if (!r.ok || nameBytes > kMaxNameBytes || versionBytes > kMaxVersionBytes || r.left != nameBytes + versionBytes)
         return false;
@@ -219,6 +223,10 @@ std::string LanGame::label(bool english) const {
     if (answer.tcpPort != kDefaultPort) where += ":" + std::to_string(answer.tcpPort);
     std::string state;
     if (!mismatch.empty()) state = mismatch + (english ? ", cannot be joined" : ", nicht wählbar");
+    else if (answer.resumed)
+        state = (english ? "reopened game, " : "fortgesetztes Spiel, ") + std::to_string(answer.freeDrivers)
+                + (english ? (answer.freeDrivers == 1 ? " player awaited" : " players awaited")
+                           : (answer.freeDrivers == 1 ? " Fahrer wartet" : " Fahrer warten"));
     else if (answer.freeDrivers == 0) state = english ? "no driver free" : "kein Fahrer frei";
     else if (answer.freeDrivers == 1) state = english ? "1 driver free" : "1 Fahrer frei";
     else state = std::to_string(answer.freeDrivers) + (english ? " drivers free" : " Fahrer frei");
