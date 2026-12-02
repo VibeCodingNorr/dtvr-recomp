@@ -44,6 +44,9 @@ public:
     // The clients' updates go out at most every `ms` (default 50 ms), all of one change
     // together and in order (state, mirror, messages, cues): about 20 mirrors a second.
     void setPublishInterval(uint32_t ms) { interval_ = ms; }
+    // RECOMP: the host window's skippable presentations (ShowState); sent to the clients
+    // with the next update when it changed, after the state of that update.
+    void setShow(const ShowState& show) { show_ = show; }
 
 private:
     void publish();
@@ -68,6 +71,8 @@ private:
     std::chrono::steady_clock::time_point lastPublish_{};
     std::vector<std::string> notes_;
     bool english_ = false;
+    ShowState show_;
+    std::optional<ShowState> sentShow_;
 };
 
 class NetClientSession {
@@ -98,6 +103,8 @@ public:
     void proposed(ClockKind kind);
     // Asks the host for its current state again (after the lobby, which took the stream).
     void requestSnapshot();
+    // The host window's presentations as last told (none before the first ShowMessage).
+    const ShowState* show() const { return show_ ? &*show_ : nullptr; }
 
 private:
     NetTransport& net_;
@@ -112,6 +119,7 @@ private:
     std::map<ClockKind, uint64_t> reached_; // steps the window reached before their Pending
     Game* mirror_ = nullptr;
     uint64_t mirrorRevision_ = 0;
+    std::optional<ShowState> show_;
     bool lost_ = false;
     std::string reason_;
 };

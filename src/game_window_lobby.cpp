@@ -113,6 +113,7 @@ void GameWindow::startNetworkGame() {
     screen_.messages().withdraw([](const Notice& n) { return n.text == kRecompNoticeText; });
     lobbyDialogs_.answered();
     host->takeEvents();
+    shows_ = ShowState{}; // the presentations are counted from here (recomp)
     startGame(true);
     for (int s = 0; s < kPlayerSlots; ++s) // after startGame: it rebuilds the slot table
         if (host->slots()[size_t(s)].kind == LobbySlotKind::Remote) play_.host().assignRemote(s, host->slots()[size_t(s)].peer);

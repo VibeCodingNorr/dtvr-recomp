@@ -572,6 +572,44 @@ version / type, port 0, too many drivers, invalid UTF-8, oversized and foreign d
 mismatch and labels; a loopback query and answer between a LanBrowser and a LobbyHost,
 another edition's browser (not joinable), a started game dropping out, the rate limit.
 
+### Network game: synchronous presentations, view-only windows (2026-12-02; recomp)
+
+Divergences found between host and client (two processes on loopback, `--net-port`,
+scripted `--press`, the network player on driver 1 acting first) and their fixes:
+
+- *A skip at the host did not reach the clients.* The host's Return skipped the stage
+  announcement (ZIEL, seg7:4D0A / 4D35) and the game went on; the client kept showing it
+  and later the next phase (ONFIELD, the slot machine) appeared behind it. Now every
+  window counts the skippable presentations it starts in a network game (stage
+  announcement, finish ZIEL, year balance BILANZ; `GameWindow::shows_`) and the host sends
+  its counts and whether the last one runs (`ShowMessage`, protocol version 7) whenever
+  they change, after the state of that update. A client ends its presentation the host has
+  passed (skipped or ended) and does not start one the host is done with
+  (`ShowState::passed`, `GameWindow::followHostShow`). Not skippable in rally.exe and
+  therefore not sent: the card films (FLIC, keys dropped while it runs) and the event
+  scenes (the message waits for the animation). The victory ends at the host with the
+  title, which ends the network game for everyone.
+- *The host answered a network player's windows by the computer's timeouts.* The
+  investment offer (seg6:0FB4: 2500 ms, then VK_BACK) closed at the host after the
+  computer's wait while the command was refused (NotOwner), and reopened, every 2.5 s;
+  STAT (twice that time) closed at the host while the client still read it. For a network
+  player's slot (`GameWindow::networkPlayer`) the host now shows these windows until the
+  game moves on by the player's own command.
+- *The host's local input and a network player's driver.* With scripted keys, clicks and
+  the pad's keys during the network player's turn (Return, Space, arrows, Backspace,
+  Escape, 1-4, map clicks, right clicks) no command reached the authority at the host:
+  seg1:00D2's filter (src/input_filter.hpp) treats the network player like a computer,
+  and the authority refuses the host's commands for his slot (NotOwner). The way the
+  host could take his driver was Mitspieler (SwitchDriver twice: computer, then the
+  host's human) and the takeover of computers; both are refused in a network game now
+  (see "no cheats").
+- *Leaving to the title kept the session,* so a game loaded or started afterwards was
+  published to the clients; the title now ends the network game.
+
+`tests/protocol_test.cpp` covers ShowMessage and SeatRequestMessage (round trip, bad
+flags, negative counts, slot range) and `ShowState::passed`; `tests/net_session_test.cpp`
+the delivery of the host's ShowState to a client and its skip.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

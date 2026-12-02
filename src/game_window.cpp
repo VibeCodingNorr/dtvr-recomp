@@ -387,6 +387,7 @@ void GameWindow::startGame(bool fresh) {
     autosaved_ = play_.game().turnSerial();
     if (fresh) {
         screen_.startAnnouncement(2, 3, SDL_GetTicks());
+        ++shows_.announceSerial; // recomp: counted for a network game's clients
         music_.interrupt("a1"); // seg4:0E8A, starting a game
         stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
     } else {

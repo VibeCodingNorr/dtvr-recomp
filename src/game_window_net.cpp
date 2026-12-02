@@ -17,6 +17,13 @@ bool GameWindow::elsewhere(int slot) const {
            && play_.host().control(slot).controller == Controller::RemoteHuman;
 }
 
+// RECOMP: at the host, a network player's slot: his windows are shown, never answered by
+// a timeout here (he answers at his machine; the host's game follows his commands).
+bool GameWindow::networkPlayer(int slot) const {
+    return netHost_ && slot >= 0 && slot < kPlayerSlots
+           && play_.host().control(slot).controller == Controller::RemoteHuman;
+}
+
 void GameWindow::startHostSession(LobbyHost& host) {
     std::vector<std::pair<int, int>> seats;
     for (int s = 0; s < kPlayerSlots; ++s)
@@ -49,6 +56,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     automatic[size_t(slot)] = false; // only the own slot machine waits for this window's keys
     screen_.setAutomaticSlots(automatic);
     netClient_->requestSnapshot(); // the lobby read the stream until now
+    shows_ = ShowState{}; // the presentations are counted from here, as at the host
     lobby_.screen().close();
     screen_.setup().close(); // PLAYER as the joiner's window (recomp)
     setupClient_ = false;
@@ -56,8 +64,52 @@ void GameWindow::startClientSession(LobbyClient& client) {
     startGame(true);
 }
 
+// RECOMP: the host window's skippable presentations for the clients (ShowState): how many
+// of each this window started in the network game and whether the last one still runs.
+ShowState GameWindow::hostShow() {
+    ShowState s = shows_;
+    s.announceActive = screen_.announcement().active();
+    s.finishActive = screen_.finish().active();
+    s.balanceActive = screen_.balance().active();
+    return s;
+}
+
+// RECOMP (user decision 2026-12-01: skipping is the host's and applies to all): a client
+// ends a presentation the host's window has passed (skipped or ended) and does not start
+// one the host is done with, so the next phase never shows behind a stale presentation.
+// Both windows count their starts from the network game's start in the same order.
+void GameWindow::followHostShow(const ShowState& host) {
+    const Game& g = play_.game();
+    using S = ShowState;
+    if (screen_.announcement().active()) {
+        if (S::passed(host.announceSerial, host.announceActive, shows_.announceSerial)) {
+            screen_.announcement().skip(SDL_GetTicks()); // the voice stops at once
+            screen_.announcement().stop();
+        }
+    } else if (g.announceSerial() != announceSeen_ && S::passed(host.announceSerial, host.announceActive, shows_.announceSerial + 1)) {
+        announceSeen_ = g.announceSerial(); // never started here
+        ++shows_.announceSerial;
+    }
+    if (screen_.finish().active()) {
+        if (S::passed(host.finishSerial, host.finishActive, shows_.finishSerial)) {
+            screen_.finish().stop();
+            sound_.stop(0); // as the host's skip (ZIEL's WM_DESTROY, seg7:4E28 -> seg1:3C3B)
+        }
+    } else if (g.finishSerial() != finishSeen_ && S::passed(host.finishSerial, host.finishActive, shows_.finishSerial + 1)) {
+        finishSeen_ = g.finishSerial();
+        ++shows_.finishSerial;
+    }
+    if (screen_.balance().active()) {
+        if (S::passed(host.balanceSerial, host.balanceActive, shows_.balanceSerial)) screen_.balance().stop();
+    } else if (g.balanceSerial() != balanceSeen_ && S::passed(host.balanceSerial, host.balanceActive, shows_.balanceSerial + 1)) {
+        balanceSeen_ = g.balanceSerial();
+        ++shows_.balanceSerial;
+    }
+}
+
 void GameWindow::updateNet() {
     if (netHost_) {
+        netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
         if (netHost_->paused() && !lobby_.isOpen()) {
@@ -67,6 +119,7 @@ void GameWindow::updateNet() {
     }
     if (netClient_) {
         netClient_->update();
+        if (const ShowState* show = netClient_->show()) followHostShow(*show);
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
             openTitle(); // ends the network game (endNetworkGame)

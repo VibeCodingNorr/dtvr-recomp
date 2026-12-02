@@ -150,11 +150,15 @@ private:
     HelloMessage lobbyHello() const;
     // game_window_net.cpp: the running network game (recomp, stage B4b)
     bool elsewhere(int slot) const;
+    bool networkPlayer(int slot) const; // recomp: the host's view of a network player's slot
     void startHostSession(LobbyHost& host);
     void startClientSession(LobbyClient& client);
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
     void endNetworkGame(); // recomp: the session ends (title, lost connection)
+    ShowState hostShow();                       // recomp: the host's presentations for the clients
+    ShowState shows_; // recomp: presentations this window started in a network game (counts)
+    void followHostShow(const ShowState& host); // recomp: a client follows them
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);

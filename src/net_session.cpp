@@ -65,6 +65,7 @@ void NetHostSession::update() {
             clock_.presentationDone(PresentationDone{d->done.pending, e.peer});
         } else if (std::get_if<SnapshotRequestMessage>(&m)) {
             published_ = ~0ull; // sent again below
+            sentShow_.reset();
         }
     }
     announcePending();
@@ -81,7 +82,8 @@ void NetHostSession::announcePending() {
 
 void NetHostSession::publish() {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
-    if (published_ == authority_.revision() && collected_.empty() && !cues) return;
+    const bool showChanged = !sentShow_ || *sentShow_ != show_;
+    if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged) return;
     const auto now = std::chrono::steady_clock::now();
     if (now - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
     lastPublish_ = now;
@@ -113,7 +115,9 @@ void NetHostSession::publish() {
             part.music.assign(cues_.music.begin(), cues_.music.begin() + long(std::min(cues_.music.size(), kMaxCues)));
             if (!part.films.empty() || !part.music.empty()) send(peer, part);
         }
+        if (showChanged) send(peer, ShowMessage{show_}); // after the state it refers to
     }
+    sentShow_ = show_;
     collected_.clear();
     cues_ = CuesMessage{};
 }
@@ -180,6 +184,8 @@ void NetClientSession::update() {
                 for (const FilmCue& f : c->films) SnapshotCodec::injectFilm(*mirror_, f);
                 for (const std::string& x : c->music) SnapshotCodec::injectMusic(*mirror_, x);
             }
+        } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
+            show_ = sh->show;
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());

@@ -45,6 +45,10 @@ void GameWindow::updateInvest() {
     // (the rebuild's message window can still show the change's messages); the recomp menu
     // holds it.
     if (!invest.isOpen() || p < 0 || !elsewhere(p)) return;
+    if (networkPlayer(p)) { // recomp: he answers at his machine; the window closes with his answer
+        if (g.investmentOffer() == EventKind::None) invest.close();
+        return;
+    }
     if (screen_.messages().open() || screen_.film().active() || recompMenu_.isOpen()) {
         invest.restartWait(SDL_GetTicks());
         return;

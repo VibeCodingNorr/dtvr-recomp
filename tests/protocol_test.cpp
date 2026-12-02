@@ -224,6 +224,35 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(cues));
         cues.music = {"F3"}; // only a-z / 0-9
         CHECK(!roundTrip(cues, towns, out));
+        // The host's presentations (recomp, version 7) and a joiner's seat request.
+        std::string error;
+        ShowState show;
+        show.announceSerial = 3;
+        show.announceActive = true;
+        show.finishSerial = 2;
+        show.balanceSerial = 1;
+        show.balanceActive = true;
+        CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
+        corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
+        auto badShow = ProtocolCodec::encode(ShowMessage{show});
+        badShow.back() = 2; // a flag is 0 or 1
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
+        badShow = ProtocolCodec::encode(ShowMessage{show});
+        badShow[5] = 0xFF; // a negative count
+        badShow[8] = 0xFF;
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
+        CHECK(roundTrip(SeatRequestMessage{7}, towns, out) && std::get<SeatRequestMessage>(out).slot == 7);
+        corpus.push_back(ProtocolCodec::encode(SeatRequestMessage{3}));
+        auto badSeat = ProtocolCodec::encode(SeatRequestMessage{3});
+        badSeat.back() = 8; // no slot 8
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSeat.begin() + 4, badSeat.end()), board, towns, out, error));
+        bool threw = false;
+        try { ProtocolCodec::encode(SeatRequestMessage{8}); } catch (const std::length_error&) { threw = true; }
+        CHECK(threw);
+        // passed(): the host is done with a presentation when it started a later one or the
+        // same one no longer runs; not before it started it.
+        CHECK(ShowState::passed(2, false, 2) && ShowState::passed(3, true, 2) && !ShowState::passed(2, true, 2));
+        CHECK(!ShowState::passed(1, false, 2) && !ShowState::passed(0, false, 1));
     }
     // PublicState of every viewer during a game, and the filtered notices.
     {
