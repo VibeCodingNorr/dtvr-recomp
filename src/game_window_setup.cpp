@@ -2,7 +2,7 @@
 // The player setup PLAYER in the game window (seg1:0A60; game_window.hpp) with two RECOMP
 // ADDITIONS (user decision 2026-12-02, docs/architecture.md "Stand B3"): the new-game
 // choice before it (src/new_game_choice.hpp) and PLAYER as the host's network lobby
-// (src/player_lobby.hpp) and as the joiner's window. Without a network game PLAYER behaves as before.
+// (src/player_lobby.hpp) and as the joiner's window after the join dialog (src/join_view.hpp). Without a network game PLAYER behaves as before.
 #include "game_window.hpp"
 
 #include "new_game_choice.hpp"
@@ -13,7 +13,9 @@ namespace dtvr {
 
 namespace {
 
-constexpr int kCloseQuestion = -1; // Notice::variant of "close the game?"; a joiner's question: his peer
+// Notice::variant of the lobby's own questions; a joiner's question carries his peer (> 0).
+constexpr int kCloseQuestion = -1; // "Netzwerkspiel schließen?"
+constexpr int kStartQuestion = -2; // a game runs: end it for the network game?
 
 } // namespace
 
@@ -74,8 +76,11 @@ void GameWindow::handleSetupEvent(const SDL_Event& event) {
         case SetupView::Result::HostDriver:
             if (host) player_lobby::cycle(*host, setup.resultSlot());
             break;
-        case SetupView::Result::Start: // over a running game only after a Yes (as the lobby window)
-            if (gameRunning_ && !screen_.title()) lobby_.screen().openConfirm(LobbyScreen::Confirm::StartOverGame);
+        case SetupView::Result::Start: // over a running game only after a Yes in the message window
+            if (gameRunning_ && !screen_.title())
+                pushLobbyDialog({true, kStartQuestion,
+                                 lobbyEnglish() ? "End the running game and start the network game?"
+                                                : "Laufendes Spiel beenden und das Netzspiel starten?"});
             else startNetworkGame();
             break;
         case SetupView::Result::Cancel: // with connections only after a Yes in the message window
@@ -183,6 +188,10 @@ void GameWindow::answerLobbyQuestion(int variant, bool yes) {
         if (yes && setupHost_) closeSetupHost();
         return;
     }
+    if (variant == kStartQuestion) {
+        if (yes && setupHost_) startNetworkGame();
+        return;
+    }
     LobbyHost* host = lobby_.host();
     if (variant > 0 && variant == lobbyDialogs_.asked()) {
         if (host) host->approve(variant, yes, SDL_GetTicks()); // Ja: annehmen, Nein: ablehnen
@@ -204,49 +213,66 @@ void GameWindow::closeSetupHost() {
     openTitle(); // as PLAYER's cancel
 }
 
-// Recomp: PLAYER as the joiner's window; the last address and name come back.
+// Recomp: the join dialog (src/join_view.hpp, in the save dialog's scheme); the last
+// address, port and name come back.
 void GameWindow::openSetupClient() {
-    openPlayerSetup();
     lobby_.close();
     const std::string& name = lobby_.screen().name();
-    screen_.setup().openClient(lobby_.lastAddress(), name.empty() ? driverNames()[0] : name);
+    screen_.joinDialog().open(lobby_.lastAddress(), lastPort_, name.empty() ? driverNames()[0] : name, lobbyEnglish());
+}
+
+void GameWindow::handleJoinEvent(const SDL_Event& event) {
+    JoinView& join = screen_.joinDialog();
+    int fx = -1;
+    const JoinForm::Result r = join.handle(event, fx);
+    if (fx >= 0) sound_.play(2, fx);
+    if (r == JoinForm::Result::Cancel) { // Nein / Escape: back to the choice's second level
+        join.close();
+        openNewGameChoice(true);
+        return;
+    }
+    if (r != JoinForm::Result::Connect) return; // Ok / Return: Verbinden
+    std::string address, error;
+    uint16_t port = kDefaultPort;
+    if (!join.form().target(address, port, error, lobbyEnglish())) {
+        pushLobbyDialog(player_lobby::LobbyDialogs::notice(error));
+        return;
+    }
+    lobby_.screen().setName(join.form().field(JoinForm::kName)); // the Hello's name (lobbyHello)
+    lobby_.setLastAddress(join.form().field(JoinForm::kAddress));
+    lastPort_ = port;
+    ++clientSerial_; // a new connection: its end is told once
+    if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false)) {
+        pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
+                                                           + error));
+        return;
+    }
+    join.close(); // PLAYER shows the host's assignment from here
+    openPlayerSetup();
     setupClient_ = true;
     updateSetupClient();
 }
 
 void GameWindow::handleSetupClient(SetupView::Result r) {
-    SetupView& setup = screen_.setup();
-    if (r == SetupView::Result::Cancel) { // Stop / Escape: the connection ends, back to the choice
-        lobby_.close();
-        setup.close();
-        setupClient_ = false;
-        openNewGameChoice(true);
-        return;
-    }
-    if (r != SetupView::Result::Start) return; // the star: Verbinden
-    std::string address;
-    uint16_t port = kDefaultPort;
-    if (!LobbyScreen::parseAddress(setup.address(), address, port)) {
-        pushLobbyDialog(player_lobby::LobbyDialogs::notice(lobbyEnglish() ? "This is no address."
-                                                                          : "Das ist keine Adresse."));
-        return;
-    }
-    lobby_.screen().setName(setup.ownName()); // the Hello's name (lobbyHello)
-    lobby_.setLastAddress(setup.address());
-    std::string error;
-    ++clientSerial_; // a new connection: its end is told once
-    if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false))
-        pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
-                                                           + error));
-    updateSetupClient();
+    if (r != SetupView::Result::Cancel) return; // the drivers are the host's; the host starts
+    lobby_.close(); // Stop / Escape: the connection ends, back to the choice
+    screen_.setup().close();
+    setupClient_ = false;
+    openNewGameChoice(true);
 }
 
 void GameWindow::updateSetupClient() {
     if (!setupClient_) return;
     if (!screen_.setup().isOpen()) { setupClient_ = false; return; }
     screen_.setup().setClientView(player_lobby::clientView(lobby_.client(), lobbyEnglish()));
-    // Refused, closed by the host or lost: a message with the reason, once per connection.
-    if (const auto end = lobbyDialogs_.clientEnd(lobby_.client(), clientSerial_, lobbyEnglish())) pushLobbyDialog(*end);
+    // Refused, closed by the host or lost: a message with the reason, once per connection,
+    // and the join dialog again.
+    if (const auto end = lobbyDialogs_.clientEnd(lobby_.client(), clientSerial_, lobbyEnglish())) {
+        pushLobbyDialog(*end);
+        screen_.setup().close();
+        setupClient_ = false;
+        openSetupClient();
+    }
 }
 
 } // namespace dtvr

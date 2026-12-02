@@ -67,6 +67,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
                }, language),
       slots_(saveDirectory(layout.edition), layout.edition),
       save_(renderer, layout, texts_, text_, [this](const std::string& name) { return find(lsSprites_, name); }),
+      join_(renderer, layout, texts_, text_, [this](const std::string& name) { return find(lsSprites_, name); }),
       stat_(renderer, root, layout, texts_, text_),
       setup_(renderer, root, layout, text_),
       stages_(renderer, root, layout, texts_, text_),
@@ -840,6 +841,7 @@ void GameScreen::draw() {
             return;
         }
         save_.draw(slots_);
+        join_.draw(); // recomp: the join dialog (src/join_view.hpp)
         menu_.draw();
         messages_.draw(game_); // the quit question (seg4:0EDF) also opens over the title
         return;

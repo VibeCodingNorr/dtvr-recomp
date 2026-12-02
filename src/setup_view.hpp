@@ -36,15 +36,11 @@ public:
     // field keeps at most 18 of its characters (kPlayerNameMax, src/osk.hpp).
     std::array<std::string, kPlayerSlots> names() const;
     // A name field's own text: up to 19 characters (kNameFieldLimit, seg1:1D28), all shown.
-    // Fields 0-7 are the drivers' names; in client mode (recomp) kAddressField and
-    // kOwnNameField are the host's address and the joiner's own name.
-    static constexpr int kAddressField = kPlayerSlots, kOwnNameField = kPlayerSlots + 1;
-    const std::string& fieldText(int field) const;
-    size_t fieldLimit(int field) const; // characters the on-screen keyboard may give
+    const std::string& fieldText(int slot) const { return names_[size_t(slot)]; }
     // The slot whose name field has the keyboard focus (SBINPUT), -1 none.
     int editingField() const { return editing_; }
-    // The on-screen keyboard (recomp, osk_view) gives the field its text (the field's rules).
-    void setName(int field, const std::string& name);
+    // The on-screen keyboard (recomp, osk_view) gives the field its text.
+    void setName(int slot, const std::string& name);
 
     // Recomp extension (not in rally.exe): "Computer spielen alle Karten"
     // ([Extensions] ComputerExtraCards) between stop and star; a click or F9 (a key
@@ -61,15 +57,11 @@ public:
     void setHostView(const PlayerHostView& view);
     void leaveHost(); // back to PLAYER's own drivers; network drivers become off
     bool hostMode() const { return host_.active; }
-    // RECOMP ADDITION: PLAYER as the joiner's window ("Mehrspieler > Spiel beitreten"):
-    // the address and the own name as SBINPUT-style fields in the strip, the star connects
-    // (Result::Start), Stop / Escape cancel; once connected the drivers and names show the
-    // host's assignment read-only (src/player_lobby.hpp PlayerClientView).
-    void openClient(const std::string& address, const std::string& name);
+    // RECOMP ADDITION: PLAYER as the joiner's window once the join dialog (src/join_view.hpp)
+    // connected: the drivers and names show the host's assignment read-only
+    // (src/player_lobby.hpp PlayerClientView), the strip the state; Stop / Escape leave.
     void setClientView(const PlayerClientView& view);
     bool clientMode() const { return client_.active; }
-    const std::string& address() const { return address_; }
-    const std::string& ownName() const { return ownName_; }
     // A network player's name field (host mode) or every driver's (client mode) shows the
     // lobby's name and takes no text.
     bool fieldReadOnly(int field) const {
@@ -102,18 +94,10 @@ private:
     bool extraCards_ = false;
     PlayerHostView host_;
     PlayerClientView client_;
-    std::string address_, ownName_; // client mode's fields
-    std::string& fieldRef(int field);
-    bool originalId(int id) const;
-    void drawClientField(int field, const std::string& label);
     void drawClient();
     int resultSlot_ = -1;
-    std::vector<int> strip_; // the strip's entry ids in the button group
     SDL_Rect extraRect() const;
     SDL_Rect stripRow(int row) const;
-    SDL_Rect entryRect(int id) const;
-    std::vector<int> stripEntries() const;
-    void rebuildStrip();
     Result press(int id);
     uint8_t picture(int slot) const;
     void drawNetworkMarker(const SDL_Rect& driver);

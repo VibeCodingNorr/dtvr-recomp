@@ -166,7 +166,7 @@ int main() {
 
     // The joiner's PLAYER (client mode): Bert sees the host's drivers, his own marked.
     PlayerClientView cv = player_lobby::clientView(b.get(), false);
-    CHECK(cv.active && cv.connected && !cv.canConnect && cv.ownSlot == 3 && cv.names[3] == "Bert (du)");
+    CHECK(cv.active && cv.connected && cv.ownSlot == 3 && cv.names[3] == "Bert (du)");
     CHECK(cv.network[3] && cv.network[4] && cv.pictures[2] == 2 && cv.pictures[0] == 0 && cv.names[0].empty());
     CHECK(cv.names[1] == "Helmut" && cv.info.find("Beigetreten") == 0);
     CHECK(player_lobby::clientView(c.get(), true).names[4] == "Carla (you)");
@@ -209,15 +209,14 @@ int main() {
     CHECK(!joiner.clientEnd(e.get(), 1, false) && !joiner.clientEnd(b.get(), 2, false)); // once; Bert is fine
     CHECK(!joiner.clientEnd(nullptr, 3, false));
 
-    // Before a connection and after a refusal: the address fields, the star connects.
+    // Before a connection and after a refusal: nothing of the host's (the join dialog asks).
     cv = player_lobby::clientView(nullptr, false);
-    CHECK(cv.active && !cv.connected && cv.canConnect && cv.info.empty() && cv.addressLabel == "Gastgeber:");
-    CHECK(player_lobby::clientView(nullptr, true).nameLabel == "Your name:");
+    CHECK(cv.active && !cv.connected && cv.info.empty());
     auto other = LobbyClient::join("127.0.0.1", host->port(), ProtocolCodec::hello(board, towns, Edition::EnglishRetail, "x"),
                                    board, towns, error);
     CHECK(pump(*host, {other.get()}, [&] { return other->state() == LobbyClient::State::Refused; }));
     cv = player_lobby::clientView(other.get(), false);
-    CHECK(!cv.connected && cv.canConnect && cv.info.empty()); // the reason is a message
+    CHECK(!cv.connected && cv.info.empty()); // the reason is a message
     const auto refused = host->takeEvents(); // the host's user is told of the refusal by the rules
     CHECK(refused.size() == 1 && refused[0].kind == LobbyEvent::Kind::Refused
           && refused[0].text.find("Ein Beitritt wurde abgelehnt: ") == 0);

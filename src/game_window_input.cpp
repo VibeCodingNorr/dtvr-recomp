@@ -153,6 +153,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         }
         return;
     }
+    if (screen_.joinDialog().isOpen()) { handleJoinEvent(event); return; } // recomp, modal
     if (menu_.isOpen()) {
         // Recomp deviation: in MAIN, Escape would post the checked item "Neues Spiel"
         // (seg5:543D); it opens the recomp menu instead. Other menus keep seg5:543D.

@@ -483,34 +483,50 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   one after another in join order (`player_lobby::LobbyDialogs`); a joiner who leaves
   while asked has his question withdrawn (`MessageView::withdraw`). A confirmed player who
   leaves and a join refused by the rules (another edition, a full game) are messages
-  without buttons; Stop / Escape with connections asks "Netzwerkspiel schließen?". Joiner:
+  without buttons; Stop / Escape with connections asks "Netzwerkspiel schließen?", the
+  star over a running game "Laufendes Spiel beenden ...?". Joiner:
   a refusal, a connection closed by the host or lost, a connection that fails and an
   address that is none are messages with the reason; the refusal shows Dr. Drago's
   portrait `bmp/<n>/qp.bmp` instead of the showmaster, as his own messages pass it to
   seg6:51EA (`%s\%d\qp.bmp`, DS:3DEE pushed at seg2:BAB5; user decision). While a message is open over PLAYER
   the pad's A is Return (not Space / the on-screen keyboard).
-- *PLAYER as the joiner's window* (client mode, the mirror of host mode): "Spiel beitreten"
-  opens PLAYER with all drivers off and, instead of the extra switch (the host's rule), the
-  strip with the host's address and the own name as SBINPUT-style fields (Times italic, the
-  caret, the same keys; filtered like the lobby window's address row, `LobbyScreen::
-  appendAddress`; the pad's A opens the on-screen keyboard as on the name fields). The
-  fields are SBBUTTON siblings below the original ones (the address has the focus first).
-  The star or Return connects (`LobbyView::connect` without its window); Stop / Escape
-  ends the connection and returns to the second level of the choice. Once connected the
-  drivers and names show the host's Lobby message read-only (network drivers with the
-  marker, the own one "(du)"), the strip the state (connecting, waiting for the host,
-  joined); after a refusal or a lost connection (a message, see above) the fields return. When the
-  host starts, the client's game window starts as before (`startClientSession`). The
-  lobby window remains for the recomp menu's network page and the host's pause question.
+- *The join dialog* (`src/join_form.hpp` no SDL, `src/join_view.hpp`; user decision
+  2026-12-02): "Spiel beitreten" opens a dialog in the scheme of the save dialog (seg8:B157,
+  paint seg8:B6B4 / BA8A, keys seg8:B578; `src/save_view.hpp`): 558 pixels wide, the frames
+  KO_Z / KO_ZI of `sbs/ls.sbs`, the header "Spiel beitreten" in Arial 22 weight 600, white,
+  shadow 1, one strip per field (the focused one KO_ZI, white), the footer with the language
+  file's texts 116 (Nein) and 114 (Ok), the chosen one white. Fields: Adresse (IPv4 /
+  IPv6, `LobbyScreen::appendAddress`), Port (digits, 1-65535, default 41997) and Dein Name
+  (SBINPUT's rules), their text in SBINPUT's Times italic with the caret. Keys as the save
+  dialog: Up / Down move between the rows (the footer is a row of its own, the pad's way
+  to it), Left / Right choose Nein / Ok, Return acts with that choice, Escape and a right
+  click close, a click chooses a row or the footer's regions (seg8:B974 / B9B4); in a field
+  Backspace erases (SBINPUT, seg1:1FB3) instead of closing. The pad's A opens the
+  on-screen keyboard on a field. Ok connects (`LobbyView::connect` without its window);
+  a missing address, a port in the address field, a port outside 1-65535 and a failed
+  connection are messages; Nein / Escape returns to the choice's second level. The last
+  address, port and name come back.
+- *PLAYER as the joiner's window* (client mode, the mirror of host mode): once connected,
+  PLAYER shows the host's Lobby message read-only (network drivers with the marker, the own
+  one "(du)"), the star disabled (the host starts), the strip only the state
+  (connecting, waiting for the host, joined); Stop / Escape ends the connection and returns
+  to the choice's second level. A refusal or a lost connection is a message (see above)
+  and the join dialog opens again. When the host starts, the client's game window starts as
+  before (`startClientSession`). The lobby window remains for the recomp menu's network
+  page and the host's pause question.
 
 `tests/player_lobby_test.cpp` covers the choice's items, ids and ways back, the seating, the
 driver cycle with one and two joiners, the questions in join order (a joiner leaving while
 asked: withdrawn, no message), the host's messages (a player left, a refusal by the rules),
 the joiner's refusal message once per connection, names, a leaver, the strip, the
-joiner's view (joined, refused, not connected) and the address filter. Smoke runs: two
+joiner's view (joined, refused, not connected) and the address filter;
+`tests/join_form_test.cpp` the join dialog's port validation, filters, rows, footer keys
+and target. Smoke runs: two
 game processes over loopback (host through the choice, a joiner typing the address with
 `--press Text:…`), the joiner asked in the message window, accepted (Return) and seated,
-the network game started on both; refused (Escape), the joiner's refusal message.
+the network game started on both; refused (Escape), the joiner's refusal message with
+Dr. Drago; a click on the star and F10 while a joiner's question is open start nothing (the
+message window is modal); the join dialog empty, filled and with a port error.
 
 ### Stand B4a (2026-12-01): the network session (no window yet)
 

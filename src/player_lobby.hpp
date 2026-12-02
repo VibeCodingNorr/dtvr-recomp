@@ -30,19 +30,16 @@ struct PlayerHostView {
     std::string info;                              // the joiners without a driver, or how to wait
 };
 
-// What PLAYER shows while it is the joiner's window (client mode, recomp): first the host's
-// address and the own name as SBINPUT-style fields in the strip (star = Verbinden), after
-// connecting the host's assignment read-only and the client's state.
+// What PLAYER shows while it is the joiner's window (client mode, recomp), after the join
+// dialog connected: the host's assignment read-only and the client's state.
 struct PlayerClientView {
     bool active = false;
-    bool connected = false;                        // a connection runs or ran: the host's drivers
-    bool canConnect = true;                        // the star connects (no connection, or refused / lost)
+    bool connected = false;                        // a connection runs: the host's drivers
     std::array<uint8_t, kPlayerSlots> pictures{};  // from the host's Lobby message
     std::array<bool, kPlayerSlots> network{};
     std::array<std::string, kPlayerSlots> names;   // the host's names, the own driver marked
     int ownSlot = -1;
     std::string status, info;                      // the strip's two lines
-    std::string addressLabel, nameLabel;           // before the fields
 };
 
 namespace player_lobby {

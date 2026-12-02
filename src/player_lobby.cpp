@@ -145,17 +145,11 @@ std::optional<LobbyDialog> LobbyDialogs::clientEnd(const LobbyClient* client, in
 PlayerClientView clientView(const LobbyClient* client, bool english) {
     PlayerClientView v;
     v.active = true;
-    v.addressLabel = english ? "Host:" : "Gastgeber:";
-    v.nameLabel = english ? "Your name:" : "Dein Name:";
     using S = LobbyClient::State;
     const S state = client ? client->state() : S::Lost;
-    if (!client || state == S::Refused || state == S::Lost) {
-        v.status = english ? "Join (recomp): the host's address, optionally :port; the star connects."
-                           : "Beitreten (Ergänzung): Adresse, wahlweise :Port; der Stern verbindet.";
+    if (!client || state == S::Refused || state == S::Lost)
         return v; // a refusal or a lost connection is a message (LobbyDialogs::clientEnd)
-    }
     v.connected = true;
-    v.canConnect = false;
     for (int s = 0; s < kPlayerSlots; ++s) {
         const LobbySlot& slot = client->lobby().slots[size_t(s)];
         v.pictures[size_t(s)] = slot.kind == LobbySlotKind::Open ? 0 : slot.kind == LobbySlotKind::Computer ? 2 : 1;

@@ -137,7 +137,8 @@ private:
     void openSetupHost();  // recomp: PLAYER as the host's lobby (src/player_lobby.hpp)
     void updateSetupHost();
     void closeSetupHost(); // ends the host, PLAYER and back to the title (cancel)
-    void openSetupClient(); // recomp: PLAYER as the joiner's window
+    void openSetupClient(); // recomp: the join dialog, then PLAYER as the joiner's window
+    void handleJoinEvent(const SDL_Event& event);
     void updateSetupClient();
     void handleSetupClient(SetupView::Result r);
     void pushLobbyDialog(const player_lobby::LobbyDialog& dialog); // in the message window INFO (seg6:51EA)
@@ -289,6 +290,8 @@ private:
     bool lobbyKeyboard_ = false;                  // the on-screen keyboard edits the lobby's name
     bool setupHost_ = false;       // PLAYER is the host's lobby (recomp)
     bool setupClient_ = false;     // PLAYER is the joiner's window (recomp)
+    uint16_t lastPort_ = kDefaultPort; // the join dialog's last port
+    bool joinKeyboard_ = false;   // the on-screen keyboard edits a join dialog field
     int clientSerial_ = 0;         // its connections, for LobbyDialogs::clientEnd
     player_lobby::LobbyDialogs lobbyDialogs_; // the lobby's questions and messages (recomp)
 };

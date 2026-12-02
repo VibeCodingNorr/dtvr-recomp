@@ -38,6 +38,7 @@
 #include "subtitle_view.hpp"
 #include "intro_view.hpp"
 #include "ambient.hpp"
+#include "join_view.hpp"
 #include "save_view.hpp"
 #include "stat_view.hpp"
 #include "options_view.hpp"
@@ -108,6 +109,7 @@ public:
     RisikoView& risiko() { return risiko_; }
     EstatesView& estates() { return estates_; }
     SaveView& saveDialog() { return save_; }
+    JoinView& joinDialog() { return join_; } // recomp: the join dialog in the save dialog's scheme
     StatView& statement() { return stat_; } // STAT (seg1:972F)
     SetupView& setup() { return setup_; }
     StagesView& stages() { return stages_; }
@@ -361,6 +363,7 @@ private:
     EstatesView estates_;
     SaveSlots slots_;
     SaveView save_;
+    JoinView join_;
     StatView stat_;
     SetupView setup_;
     StagesView stages_;

@@ -285,7 +285,7 @@ int GameWindow::run() {
         displayControl_.beginFrame();
         screen_.draw();
         lobby_.draw();
-        if (!quitAsked_ && (screen_.setup().isOpen() || lobbyKeyboard_)) keyboard_.draw(); // the quit question takes the input first
+        if (!quitAsked_ && (screen_.setup().isOpen() || lobbyKeyboard_ || joinKeyboard_)) keyboard_.draw(); // the quit question takes the input first
         if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
         recompMenu_.draw();
         displayControl_.endFrame();
