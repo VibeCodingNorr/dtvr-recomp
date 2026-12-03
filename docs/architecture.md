@@ -474,7 +474,7 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   SDL primitives, no original art) and his name in the name field, read-only (no text, no
   on-screen keyboard). The strip between stop and star shows only static information:
   below the extra-cards switch the port line and the joiners without a driver.
-  The star (or Return) starts like the lobby
+  The star (a click, or Return / Space with the star focused, seg1:0FD7) starts like the lobby
   window's Start (`startNetworkGame`, with the Yes / No over a running game), the names
   from PLAYER's fields, the extra switch kept in [Extensions] and applied as TEMP's start
   does (there is no TEMP in a network start, as before). Return (user decision
