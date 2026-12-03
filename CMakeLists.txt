@@ -163,6 +163,11 @@ add_executable(options-view-test tests/options_view_test.cpp
 target_compile_options(options-view-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(options-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
 add_test(NAME options-view COMMAND options-view-test)
+add_executable(setup-view-test tests/setup_view_test.cpp
+    src/setup_view.cpp src/sb_button.cpp src/sdl_assets.cpp src/text.cpp src/dac_texture.cpp)
+target_compile_options(setup-view-test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(setup-view-test PRIVATE dtvr-formats PkgConfig::SDL2)
+add_test(NAME setup-view COMMAND setup-view-test)
 add_executable(risiko-view-test tests/risiko_view_test.cpp)
 target_compile_options(risiko-view-test PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(risiko-view-test PRIVATE dtvr-formats PkgConfig::SDL2)

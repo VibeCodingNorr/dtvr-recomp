@@ -224,6 +224,22 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
                                                                                                     : Result::None;
         }
         if (key == SDLK_ESCAPE) return Result::Cancel;
+        // PLAYER's own WM_KEYDOWN (seg1:0C35 -> 0C7A), reached from a focused SBBUTTON (F1-F9
+        // posted on, seg1:1096; F10 as WM_SYSKEYDOWN, seg1:0F4B), never from a name field
+        // (SBINPUT keeps them, seg1:21E5). F1-F8 send WM_COMMAND 0x1392 + n (seg1:0C5B), the
+        // driver's own command (seg1:0A6E) without the button's press: no Plopp02, no focus.
+        // F10 sends 0x139A, the star's command, when a slot is in play (seg1:0C3B, seg2:0368),
+        // also with the star disabled. F9 and every other key: nothing (seg1:0C74).
+        // RECOMP (network lobby): the same as a click on that driver / the star; a held key
+        // repeats only in the single player PLAYER, where Windows repeats WM_KEYDOWN.
+        if (key >= SDLK_F1 && key <= SDLK_F8) {
+            if (event.key.repeat && (host_.active || client_.active)) return Result::None;
+            return press(int(key - SDLK_F1));
+        }
+        if (key == SDLK_F10) {
+            if (event.key.repeat && (host_.active || client_.active)) return Result::None;
+            return startable ? Result::Start : Result::None;
+        }
         in = buttons_.key(key, event.key.keysym.mod, false);
         if (in.moved) followFocus();
         if (client_.active && buttons_.focus() == kStar) buttons_.setFocus(kStop); // not shown to him

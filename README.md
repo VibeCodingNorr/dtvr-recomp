@@ -380,7 +380,7 @@ computer's can be chosen (the host may still change it).
 | 1–4 | Pause length of the scenes |
 | Q, Alt+F4 | Quit question (Alt+F4 as seg4:0048; the button windows swallow it) |
 | Closing the desktop window | Quit question; a second close while it is open ends at once (recomp: the original window has no close button and ignores WM_CLOSE) |
-| F1–F8, F10 | Buttons of the button windows (player setup, options, cards) |
+| F1–F8, F10 | Buttons of the button windows (player setup: driver 1–8 and the star; options, cards) |
 | F9 | Player setup: switch "Computer spielen alle Karten" (recomp) |
 | F8 | Audio page of the recomp menu (not in the options and player setup windows, which use F8 themselves) |
 | F11 / Alt+Enter | Window / fullscreen (recomp) |
