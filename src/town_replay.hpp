@@ -55,9 +55,6 @@ public:
     bool active() const { return stage_ != Stage::Done; }
     // The next key or action once its wait has passed, else None.
     TownReplayOp poll(uint32_t now, const TownDialogState& dialog);
-    // RECOMP (network client): the host's window has made the next key already; the wait
-    // before it is over here too (the key comes at the host's time, not this window's).
-    void expireWait() { waitMs_ = 0; }
     size_t entry() const { return next_; } // the plan entry being played
 
     static constexpr int kMaxRowSteps = 20; // seg1:4B22 / 4B78: cmp [bp-6], 0x14

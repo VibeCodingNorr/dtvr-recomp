@@ -24,7 +24,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 13; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 14; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -35,6 +35,8 @@ constexpr uint16_t kProtocolVersion = 13; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 12: Tick (the host window's frames and clocks)
                                          // 13: Input.window / control / w / h (a point
                                          //     relative to the window it hit)
+                                         // 14: ComputerStep (a computer's window steps
+                                         //     made by the host's window)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -60,6 +62,7 @@ enum class MessageType : uint8_t {
     InputDone = 18,
     ViewPass = 19,
     Tick = 20,
+    ComputerStep = 21,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -277,11 +280,43 @@ struct TickMessage {
     }
 };
 
+// RECOMP (protocol 14, round mp-net-computer-catchup): a computer's window step made by the
+// host's window (docs/architecture.md "Network game equal to hotseat"): its ONFIELD closed
+// (seg4:0B76), the card press seg3:4161 with the target choice seg2:5546, the town plan
+// seg1:49D4, the card shop seg3:4266 and the forced sale seg1:50D1. A client opens these
+// windows and makes each step when it comes; the computers' plans never reach it.
+enum class ComputerWindow : uint8_t { Menu, Card, Target, Town, Shop, Sale };
+constexpr uint8_t kComputerWindows = 6;
+// `op`: 0 opens the window (Card, Town, Shop, Sale); Menu 1 closes ONFIELD; Card 1 the focus
+// (seg3:41DA), 2 Space (seg3:41F0); Target 1 the close (seg2:5580); Town, Shop and Sale the
+// TownReplayOp / CardShopOp / ForcedSaleOp kind.
+constexpr uint8_t kComputerStepOpen = 0;
+constexpr uint8_t kComputerStepMaxOp[kComputerWindows] = {1, 2, 1, 9, 5, 7};
+constexpr uint8_t kStepActed = 1;  // the key reached a row / card (a purchase or sale was tried)
+constexpr uint8_t kStepResult = 2; // the host's result of it (Plopp02 or Zaehler2)
+constexpr uint8_t kStepExtra = 4;  // Card Space: the discard's drop; Sale: the lock lifted;
+                                   // Shop: the hand is empty after the sale; Town open: no cards
+constexpr uint8_t kStepFlags = 7;
+struct ComputerStepMessage {
+    ComputerWindow window = ComputerWindow::Menu;
+    uint8_t op = 0;
+    // The op's value (the item, row, hand slot, card; Card open: the card window's mask;
+    // Town open: the town; Sale open: the player; Card Space: the target choice's candidates
+    // as a bit mask, 0 none).
+    int32_t value = -1;
+    // The window's count after the step (rows, cards), -1 none; Card Space: the target.
+    int32_t aux = -1;
+    uint8_t flags = 0;
+    bool operator==(const ComputerStepMessage& o) const {
+        return window == o.window && op == o.op && value == o.value && aux == o.aux && flags == o.flags;
+    }
+};
+
 using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMessage, PresentationDoneMessage,
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
-                             ViewPassMessage, TickMessage>;
+                             ViewPassMessage, TickMessage, ComputerStepMessage>;
 
 class ProtocolCodec {
 public:

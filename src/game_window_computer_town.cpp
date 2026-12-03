@@ -41,20 +41,20 @@ void GameWindow::updateComputerTown() {
     d.row = estates.selected() < 0 ? 0xFF : estates.selected();
     d.cardModeSet = g.propertyMode() != 0xFF;
     d.cardWindowOpen = cards_.isOpen();
-    if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    TownReplayOp op = townReplay_.poll(replayNow(), d);
-    for (int i = 0; op.kind == TownReplayOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
-        townReplay_.expireWait();
-        op = townReplay_.poll(replayNow(), d);
-    }
-    if (op.kind != TownReplayOp::None) computerOpDone();
-    performTownOp(op);
+    const TownReplayOp op = townReplay_.poll(replayNow(), d);
+    if (op.kind == TownReplayOp::None) return;
+    computerOpDone();
+    const uint8_t flags = performTownOp(op);
+    // A network game's clients make the same step (protocol 14), with the rows after it.
+    shareComputerStep(ComputerWindow::Town, uint8_t(op.kind), op.value,
+                      op.kind == TownReplayOp::RowReturn ? int(screen_.estateRows().size()) : -1, flags);
 }
 
-void GameWindow::performTownOp(const TownReplayOp& op) {
+uint8_t GameWindow::performTownOp(const TownReplayOp& op) {
     Game& g = play_.game();
     EstatesView& estates = screen_.estates();
     using Op = TownReplayOp;
+    uint8_t flags = 0;
     switch (op.kind) {
     case Op::None: break;
     case Op::Back: handleEstates(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE)); break; // Plopp02
@@ -72,14 +72,17 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
         }
         const Game::ComputerTown& plan = g.computerTown();
         const bool planned = plan.next < plan.actions.size() && plan.actions[plan.next].value == action.entry;
+        bool done = false;
         if (planned) {
-            estatesRowDone(play_.hostClock().propose(ClockKind::PressComputerTown).event.result);
+            done = play_.hostClock().propose(ClockKind::PressComputerTown).event.result;
         } else { // the row reached is not the planned one (a human who took over moved it)
             play_.hostClock().propose(ClockKind::SkipComputerTown).event.result;
-            estatesRowDone(play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
-                                                                                : CommandKind::BuyProperty,
-                                             action.entry));
+            done = play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
+                                                                        : CommandKind::BuyProperty,
+                                     action.entry);
         }
+        estatesRowDone(done);
+        flags = uint8_t(kStepActed | (done ? kStepResult : 0));
         break;
     }
     case Op::CardFocus: // seg3:41DA: the red frame, no sound
@@ -91,6 +94,7 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
         bool played = false;
         if (input.id >= 0 && input.id == op.value) played = play_.hostClock().propose(ClockKind::PressComputerTown).event.result;
         else play_.hostClock().propose(ClockKind::SkipComputerTown).event.result;
+        flags = uint8_t(kStepActed | (played ? kStepResult : 0));
         if (played) report();
         // recomp: a card that did not play leaves DS:3FC6 at 0xFF, where seg1:4ADC would
         // wait for good; the window closes instead and the plan goes on (not traced further).
@@ -103,6 +107,7 @@ void GameWindow::performTownOp(const TownReplayOp& op) {
         play_.hostClock().propose(ClockKind::CloseComputerTown).event.result;
         break;
     }
+    return flags;
 }
 
 } // namespace dtvr

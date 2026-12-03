@@ -212,7 +212,10 @@ void GameWindow::updateFrame(int frame) {
             ? g.townAt(g.playerField(p)) : -1;
         const bool shown = estatesStopSerial_ == g.turnSerial() && estatesStopTown_ == town;
         townDialogDue = town >= 0 && !shown && !estates.statistics() && options_.openEstates < 0;
-        if (estates.statistics()) {
+        if (netClient_ && p >= 0 && g.isComputer(p)) {
+            // A network client: a computer's town dialog and forced sale open and close by the
+            // host window's steps (ComputerStepMessage, game_window_computer_net.cpp).
+        } else if (estates.statistics()) {
             // Statistik stays until it is closed.
         } else if (options_.openEstates >= 0) {
             if (!estates.isOpen()) estates.open(options_.openEstates);
@@ -223,6 +226,9 @@ void GameWindow::updateFrame(int frame) {
             estatesStopSerial_ = g.turnSerial();
             estatesStopTown_ = town;
             townDialogDue = false;
+            if (g.isComputer(p)) // protocol 14: the clients open it too
+                shareComputerStep(ComputerWindow::Town, kComputerStepOpen, town, -1,
+                                  g.handCount(p) == 0 ? kStepExtra : 0);
         }
     }
     updateComputerTown(); // a computer's town plan (seg1:49D4): game_window_computer_town.cpp
@@ -272,8 +278,11 @@ void GameWindow::updateFrame(int frame) {
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
         && stopSequencesDone(stopSequences())
-        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending))
+        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending)) {
         estates.openForcedSale(play_.game().currentPlayer());
+        if (play_.game().isComputer(play_.game().currentPlayer())) // protocol 14: the clients open it too
+            shareComputerStep(ComputerWindow::Sale, kComputerStepOpen, play_.game().currentPlayer());
+    }
     updateComputerSale(); // a computer's forced sale (seg1:50D1): game_window_computer_sale.cpp
     // The card shop of a stop on a card field (seg2:15AE -> seg3:4437); a computer's opens
     // once its plan is pending (Game::computerShop) and closes by the plan's replay.
@@ -281,11 +290,13 @@ void GameWindow::updateFrame(int frame) {
         const Game& g = play_.game();
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
                              && (!g.isComputer(g.currentPlayer()) || g.computerShop().pending);
-        if (!shopDue && !options_.cardShop) screen_.cardShop().close();
+        const bool streamed = netClient_ && g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer()); // by the host's steps
+        if (!shopDue && !options_.cardShop && !streamed) screen_.cardShop().close();
         else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
                  && shopSerial_ != g.turnSerial()) {
             shopSerial_ = g.turnSerial(); // once per stop
             screen_.cardShop().open(g);
+            if (g.isComputer(g.currentPlayer())) shareComputerStep(ComputerWindow::Shop, kComputerStepOpen); // protocol 14
         }
     }
     updateComputerShop(); // a computer's card shop plan (seg3:4266): game_window_computer_shop.cpp
@@ -379,11 +390,11 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && computerOpAllowed()
-        && (replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming())
-            || netClient_)) { // a client: when the host's window has closed it (its count)
+        && !netClient_ // a client closes it when the host's window has (ComputerStepMessage)
+        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming())) {
         menu_.close();
-        computerOpDone(); // recomp: a client closes it when the host's window has
+        computerOpDone();
+        shareComputerStep(ComputerWindow::Menu, 1); // protocol 14
     }
     modal_ = recompMenu_.isOpen() || lobby_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());

@@ -83,9 +83,8 @@ CardShopView::Action CardShopView::enter(const TableState& game) {
 }
 
 bool CardShopView::afterSale(const TableState& game) {
-    const int count = int(items(game).size());
-    if (selected_ >= count) selected_ = count - 1;   // seg3:49EB
-    return game.handCount(game.currentPlayer()) == 0; // seg3:4A1B: Backspace (seg3:46D6)
+    // seg3:49EB clamps the selection, seg3:4A1B posts Backspace (seg3:46D6) on an empty hand.
+    return afterSale(int(items(game).size()), game.handCount(game.currentPlayer()) == 0);
 }
 
 CardShopView::Action CardShopView::handle(const SDL_Event& event, const TableState& game) {

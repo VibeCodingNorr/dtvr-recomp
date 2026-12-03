@@ -347,6 +347,41 @@ int main() {
               && std::get<ViewPassMessage>(out).x == 100 && std::get<ViewPassMessage>(out).y == 200);
         auto badPass = ProtocolCodec::encode(ViewPassMessage{12, -1, 200});
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badPass.begin() + 4, badPass.end()), board, towns, out, error));
+        { // A computer's window step (protocol 14): round trip, then each bound refused.
+            ComputerStepMessage step;
+            step.window = ComputerWindow::Sale;
+            step.op = 6; // ForcedSaleOp::RowReturn
+            step.aux = 4;
+            step.flags = kStepActed | kStepResult | kStepExtra;
+            CHECK(roundTrip(step, towns, out) && std::get<ComputerStepMessage>(out) == step);
+            ComputerStepMessage card;
+            card.window = ComputerWindow::Card;
+            card.op = 2;
+            card.value = 0x0D;
+            card.aux = 3;
+            CHECK(roundTrip(card, towns, out) && std::get<ComputerStepMessage>(out) == card);
+            corpus.push_back(ProtocolCodec::encode(step));
+            const auto good = ProtocolCodec::encode(step); // [4] type, [5] window, [6] op, [7..10] value, [11..14] aux, [15] flags
+            CHECK(good.size() == 16);
+            auto refused = [&](size_t at, uint8_t v) {
+                auto bad = good;
+                bad[at] = v;
+                return !ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error);
+            };
+            CHECK(refused(5, kComputerWindows)); // no such window
+            CHECK(refused(6, 8));                // beyond the sale's ops
+            CHECK(refused(10, 0x80));            // value out of range
+            CHECK(refused(14, 0x01));            // aux out of range (65536 + 4)
+            CHECK(refused(15, 8));               // unknown flags
+            auto shortBody = std::vector<uint8_t>(good.begin() + 4, good.end() - 1);
+            CHECK(!ProtocolCodec::decode(shortBody, board, towns, out, error));
+            ComputerStepMessage menu;
+            menu.window = ComputerWindow::Menu;
+            menu.op = 2; // ONFIELD has only its close
+            bool threw = false;
+            try { ProtocolCodec::encode(menu); } catch (const std::length_error&) { threw = true; }
+            CHECK(threw);
+        }
         // The host's frames (protocol 12).
         CHECK(roundTrip(TickMessage{123456, 7890, 4321, true}, towns, out)
               && std::get<TickMessage>(out) == (TickMessage{123456, 7890, 4321, true}));

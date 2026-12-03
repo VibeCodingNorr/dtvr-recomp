@@ -39,6 +39,13 @@ public:
     // empty: the shop then posts WM_KEYDOWN VK_BACK to itself (seg3:4A1B-4A35), which the
     // caller queues as an event, so that seg1:00D2 drops it on a computer's turn.
     bool afterSale(const TableState& game);
+    // The same with the item count and the hand after the sale given (a network client's
+    // window: the host's, ComputerStepMessage).
+    int itemCount(const TableState& game) const { return int(items(game).size()); } // seg3:49EB's count
+    bool afterSale(int count, bool handEmpty) {
+        if (selected_ >= count) selected_ = count - 1; // seg3:49EB
+        return handEmpty;                                // seg3:4A1B
+    }
     void draw(const TableState& game);
     // seg3:4266 (the computer's plan) reads and sets these without arrow keys:
     bool modeOpen() const { return mode_ != 0; }                        // DS:9C82

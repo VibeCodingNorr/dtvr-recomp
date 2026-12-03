@@ -73,6 +73,12 @@ public:
     // RECOMP: view-point drive-ons of the owner (the host's own, or relayed from the acting
     // network player's machine to the other clients and the hook).
     void shareViewPass(const ViewPassMessage& pass) { relay(-1, pass); }
+    // RECOMP (protocol 14): a computer's window step the host's window has just made; the
+    // state it left goes out before it.
+    void shareComputerStep(const ComputerStepMessage& step) {
+        publish(true);
+        relay(-1, step);
+    }
     void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
     // RECOMP (protocol 12): the start of the host window's frame with its clocks (sent before
     // anything else of the frame), and the start of its input part, which begins with the
@@ -167,6 +173,10 @@ public:
         inputHook_ = std::move(input);
         doneHook_ = std::move(done);
     }
+    // RECOMP (protocol 14): a computer's window step of the host's window. The hook returns
+    // false when the window keeps it until its presentation is there (a drive): the host's
+    // later messages wait (in order) until release().
+    void setComputerStepHook(std::function<bool(const ComputerStepMessage&)> hook) { stepHook_ = std::move(hook); }
     // Protocol 12: this client's own input as the host sent it back (in the frame it took it).
     void setOwnInputHook(std::function<void(const InputMessage&)> hook) { ownHook_ = std::move(hook); }
     void release();
@@ -216,6 +226,7 @@ private:
     std::function<void(const ViewPassMessage&)> viewPassHook_;
     std::function<void(int, uint64_t)> doneHook_;
     std::function<void(const InputMessage&)> ownHook_;
+    std::function<bool(const ComputerStepMessage&)> stepHook_;
     bool lost_ = false;
     std::string reason_;
 };

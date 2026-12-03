@@ -384,6 +384,39 @@ void pendingOrder(bool windowFirst) {
     holdNext = false;
     client.release();
     CHECK(!client.held() && doneAtClient.size() == 2);
+    // A computer's window steps (protocol 14): they reach the client's hook in the host's
+    // order, after the state the step left; a held one holds the host's later messages.
+    std::vector<ComputerStepMessage> steps;
+    std::vector<uint64_t> stepRevisions;
+    bool holdStep = false;
+    client.setComputerStepHook([&](const ComputerStepMessage& m) {
+        steps.push_back(m);
+        stepRevisions.push_back(client.mirrorRevision());
+        return !holdStep;
+    });
+    ComputerStepMessage open;
+    open.window = ComputerWindow::Town;
+    open.op = kComputerStepOpen;
+    open.value = 3;
+    ComputerStepMessage row = open;
+    row.op = 8; // TownReplayOp::RowReturn
+    row.value = 2;
+    row.aux = 5;
+    row.flags = kStepActed | kStepResult;
+    host.shareComputerStep(open);
+    host.shareComputerStep(row);
+    CHECK(pump([&] { return steps.size() == 2; }));
+    CHECK(steps[0] == open && steps[1] == row);
+    CHECK(stepRevisions[0] == au.revision() && stepRevisions[1] == au.revision());
+    holdStep = true;
+    host.shareComputerStep(open);
+    host.shareInputDone(1);
+    CHECK(pump([&] { return steps.size() == 3; }));
+    for (int i = 0; i < 50; ++i) { host.update(); client.update(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    CHECK(client.held() && doneAtClient.size() == 2);
+    holdStep = false;
+    client.release();
+    CHECK(!client.held() && doneAtClient.size() == 3);
 }
 
 } // namespace

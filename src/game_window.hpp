@@ -184,12 +184,17 @@ private:
     std::optional<InputMessage> heldReplay_;
     // Recomp (protocol 11): a computer's window operations (town plan seg1:49D4, shop
     // seg3:4266, forced sale seg1:50D1, card press seg3:4161, target choice) are made by the
-    // host's window on its clock; a client makes each only after the host has (ShowState).
-    bool computerOpAllowed() const { return !netClient_ || computerOps_ < hostComputerOps_; }
-    // RECOMP (round mp-net-hotseat3): a client makes the computer's next window step when the
-    // host's window has made it (at the host's time), not by its own wait.
-    bool hostOpDue() const { return netClient_ && computerOps_ < hostComputerOps_; }
+    // host's window on its clock and counted (ShowState::computerOps).
+    // Protocol 14 (round mp-net-computer-catchup): the host sends each step as it makes it
+    // (ComputerStepMessage); a client opens the windows and makes the steps as they come
+    // (game_window_computer_net.cpp), with the host's results. The counts are traced.
     void computerOpDone() { ++computerOps_; }
+    void shareComputerStep(ComputerWindow window, uint8_t op, int value = -1, int aux = -1, uint8_t flags = 0);
+    bool takeComputerStep(const ComputerStepMessage& step); // false: held until the drive is there
+    bool computerStepReady(const ComputerStepMessage& step);
+    void applyComputerStep(const ComputerStepMessage& step);
+    void updateHeldComputerStep();
+    std::optional<ComputerStepMessage> heldComputerStep_;
     uint32_t computerOps_ = 0, hostComputerOps_ = 0;
     uint32_t computerCloses_ = 0, hostComputerCloses_ = 0; // seg6:0FB4's closes of a computer's messages
     SDL_Point replayMouse_{0, 0}; // the owner's last replayed mouse position
@@ -244,26 +249,27 @@ private:
     int cardPressTurn_ = -1; // the turn serial of the running press
     // game_window_computer_town.cpp: a computer's town plan in the town dialog (seg1:49D4)
     void updateComputerTown();
-    void performTownOp(const TownReplayOp& op);
+    uint8_t performTownOp(const TownReplayOp& op); // the step's kStepActed / kStepResult
     TownDialogReplay townReplay_;
     int townReplayTurn_ = -1; // the turn serial of the running replay
     // game_window_computer_shop.cpp: a computer's card shop plan in the card shop (seg3:4266)
     void updateComputerShop();
-    void performShopOp(const CardShopOp& op);
+    uint8_t performShopOp(const CardShopOp& op); // kStepActed / kStepResult / kStepExtra
     CardShopReplay shopReplay_;
     int shopReplayTurn_ = -1; // the turn serial of the running replay
     // game_window_computer_sale.cpp: a computer's forced sale in the statistics (seg1:50D1)
     void updateComputerSale();
-    void performSaleOp(const ForcedSaleOp& op);
+    uint8_t performSaleOp(const ForcedSaleOp& op); // kStepActed / kStepResult / kStepExtra
     ForcedSaleReplay saleReplay_;
     int saleReplayTurn_ = -1; // the turn serial of the running replay
     // A forced sale's result: sounds, the list, report; true when it lifted the lock
     // (seg1:5896 then waits seg6:0F60(0x2EE) inside the window procedure).
-    bool forcedSellDone(bool sold);
+    // A network client passes the host's row count and whether the lock was lifted.
+    bool forcedSellDone(bool sold, int count = -1, int unlocked = -1);
     bool handleCardShop(const SDL_Event& event);
-    void cardShopDone(bool sale, bool done); // a purchase / sale: sounds, the list, report
+    void cardShopDone(bool sale, bool done, int count = -1, bool handEmpty = false); // a purchase / sale: sounds, the list, report
     bool handleEstates(const SDL_Event& event);
-    void estatesRowDone(bool done); // a row's purchase / sale: sounds, VK_DOWN, report
+    void estatesRowDone(bool done, int count = -1); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)
     // game_window_pad.cpp: the game controllers' tick and the recomp pad buttons
     void updatePad();

@@ -67,12 +67,6 @@ public:
     // The action of the next step once its wait has passed, else -1. Every step waits
     // from the moment the step before it was taken.
     int take(uint32_t now);
-    // RECOMP (network client): the host's window has taken the next step: take it now.
-    int takeNow(uint32_t now) {
-        if (!active()) return -1;
-        since_ = now;
-        return steps_[next_++].action;
-    }
 
 private:
     std::vector<Step> steps_;

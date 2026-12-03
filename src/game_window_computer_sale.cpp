@@ -41,20 +41,20 @@ void GameWindow::updateComputerSale() {
                 d.target = int(i);
                 break;
             }
-    if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    ForcedSaleOp op = saleReplay_.poll(replayNow(), d);
-    for (int i = 0; op.kind == ForcedSaleOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
-        saleReplay_.expireWait();
-        op = saleReplay_.poll(replayNow(), d);
-    }
-    if (op.kind != ForcedSaleOp::None) computerOpDone();
-    performSaleOp(op);
+    const ForcedSaleOp op = saleReplay_.poll(replayNow(), d);
+    if (op.kind == ForcedSaleOp::None) return;
+    computerOpDone();
+    const uint8_t flags = performSaleOp(op);
+    // A network game's clients make the same step (protocol 14), with the rows after it.
+    shareComputerStep(ComputerWindow::Sale, uint8_t(op.kind), -1,
+                      op.kind == ForcedSaleOp::RowReturn ? int(screen_.estateRows().size()) : -1, flags);
 }
 
-void GameWindow::performSaleOp(const ForcedSaleOp& op) {
+uint8_t GameWindow::performSaleOp(const ForcedSaleOp& op) {
     Game& g = play_.game();
     EstatesView& estates = screen_.estates();
     using Op = ForcedSaleOp;
+    uint8_t flags = 0;
     switch (op.kind) {
     case Op::None: break;
     case Op::Right: handleEstates(keyDownEvent(SDLK_RIGHT, SDL_SCANCODE_RIGHT)); break;
@@ -71,13 +71,15 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
         const Game::ComputerSale& sale = g.computerSale();
         const bool planned = sale.next < sale.list.size() && sale.list[sale.next].first == action.town
                              && sale.list[sale.next].second == action.entry;
-        bool unlocked = false;
+        bool sold = false;
         if (planned) {
-            unlocked = forcedSellDone(play_.hostClock().propose(ClockKind::PressComputerSale).event.result);
+            sold = play_.hostClock().propose(ClockKind::PressComputerSale).event.result;
         } else { // the row reached is not the planned one (a human who took over moved it)
             play_.hostClock().propose(ClockKind::SkipComputerSale).event.result;
-            unlocked = forcedSellDone(play_.input().act(CommandKind::ForcedSell, action.town, action.entry));
+            sold = play_.input().act(CommandKind::ForcedSell, action.town, action.entry);
         }
+        const bool unlocked = forcedSellDone(sold);
+        flags = uint8_t(kStepActed | (sold ? kStepResult : 0) | (unlocked ? kStepExtra : 0));
         if (unlocked) saleReplay_.addWait(passWait(0x2EE)); // seg1:5896 inside the SendMessage
         break;
     }
@@ -86,6 +88,7 @@ void GameWindow::performSaleOp(const ForcedSaleOp& op) {
         play_.hostClock().propose(ClockKind::CloseComputerSale).event.result;
         break;
     }
+    return flags;
 }
 
 } // namespace dtvr
