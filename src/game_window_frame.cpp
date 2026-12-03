@@ -389,8 +389,15 @@ void GameWindow::updateFrame(int frame) {
              || !stopSequencesDone(stopSequences());
     const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),
                                     [](const SoundCue& c) { return c.pauseMs > 0; });
-    if (!modal_ && !moving_ && !paused && computerStepMayRun(play_.game().computerControls(), modalState())
-        && play_.update(SDL_GetTicks(), true))
+    // seg2:0864 -> 068F opens a computer's ONFIELD at its turn start before its state machine
+    // runs (below). Recomp, a network game's host: a turn that passed to a computer in this
+    // frame's session part (a network player's AutoEndTurn answered, updateNet) lets the
+    // computer step only after its ONFIELD has opened, as locally (there the turn passes
+    // by AutoEndTurn below, after the step, and ONFIELD opens in the same frame).
+    const bool computerMenuFirst = netHost_ && !options_.rollAtStart && computerTurnMenuDue()
+                                   && computerMenuTurn_ != play_.game().turnSerial();
+    if (!modal_ && !moving_ && !paused && !computerMenuFirst
+        && computerStepMayRun(play_.game().computerControls(), modalState()) && play_.update(SDL_GetTicks(), true))
         report();
     // seg2:1618: after the field action (its message, town dialog, card dialog or card
     // shop run modally) the original checks the forced sale (seg1:4E39) and calls

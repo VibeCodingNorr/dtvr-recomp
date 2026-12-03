@@ -3,6 +3,8 @@
 // host's session and pause question, the client's mirror window.
 #include "game_window.hpp"
 
+#include "computer_catchup.hpp"
+
 #include <functional>
 #include <iostream>
 #include <sstream>
@@ -166,7 +168,8 @@ void GameWindow::traceNet() {
       << " ann=" << screen_.announcement().active() << " modal=" << modal_ << " moving=" << moving_
       << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
       << " rev=" << play_.host().revision();
-    if (netClient_) o << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+    o << " shop=" << screen_.cardShop().isOpen() << " cops=" << computerOps_; // the computer's window steps
+    if (netClient_) o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
     if (netHost_) {
         o << " pending=";
         for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
@@ -238,10 +241,22 @@ void GameWindow::followHost(bool eventsPart) {
         followHostSettings(*show);
     }
     if (!eventsPart || screen_.title() || !hostOpDue()) return;
-    updateComputerCard();
-    updateComputerTown();
-    updateComputerSale();
-    updateComputerShop();
+    // Every step the host's window has made comes now, each on the window state the step
+    // before left (computer_catchup.hpp), not one a frame. The computer's ONFIELD closes
+    // first (seg4:0B76; the frame logic closes it on the host's count).
+    const uint32_t from = computerOps_;
+    const uint32_t made = catchUpComputerOps(
+        computerOps_, hostComputerOps_,
+        [this] { return !screen_.title() && !(menu_.isOpen() && menu_.name() == "ONFIELD"); },
+        [this] {
+            updateComputerCard();
+            updateComputerTown();
+            updateComputerSale();
+            updateComputerShop();
+        });
+    if (options_.netTrace && made > 1)
+        std::cerr << "TRACE t=" << SDL_GetTicks() << " computer ops caught up " << from << "->" << computerOps_
+                  << " host=" << hostComputerOps_ << "\n";
 }
 
 // The network game ends (recomp): the client's connection is gone, or host or client left

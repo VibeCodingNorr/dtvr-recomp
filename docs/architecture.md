@@ -868,9 +868,27 @@ unchanged:
 The water cycle runs on the host's clock taken when its message arrives
 (`NetClientSession::hostClockOffset`), not when a held stream lets it through.
 
-A client closes a computer's ONFIELD as soon as the host's window has (its count is ahead);
-its other replays (town, shop, sale, card press) are only held back to the host's count, not
-yet pulled forward to it: a client whose replay lags still makes those steps later (open).
+A client closes a computer's ONFIELD as soon as the host's window has (its count is ahead).
+While the host is ahead, the wait before a client's step is over (the step comes at the host's
+time, `expireWait` / `takeNow`), and after the host's frame events (`GameWindow::followHost`)
+the client makes every step the host has already made at once, each on the window state the
+step before left, in the host's order and never beyond its count, not one a frame (round
+mp-net-computer-catchup, `src/computer_catchup.hpp`); the computer's ONFIELD closes first.
+The host opens a computer's ONFIELD before the computer's first step also when the turn passed
+to it in the frame's session part (a network player's AutoEndTurn answered in `updateNet`):
+seg2:0864 calls seg2:068F, which creates the menu DS:1A1B "ONFIELD" (seg2:06C9 -> seg5:5214)
+before seg2:0869 goes on with the computer (seg2:5C5A); before, the host's computer stepped
+in that frame and its ONFIELD never opened while the client's did, and the client's ONFIELD
+close then took the count of the host's first town key (run K3, `--net-trace` `cops=`).
+Open: a client does not show a computer's town dialog, card shop, forced sale or card press
+at all. Its mirror carries none of the computers' plans (`SnapshotCodec::encodeFor`,
+src/snapshot_mirror.cpp: `aiCard_`, `aiTown_`, `aiShop_`, `aiSale_` cleared for the client),
+so `computerTown().pending` and the others are never set there and the windows do not open
+(run K5: host town dialog open with four steps, client `pend=0` throughout, its count stays
+behind). Showing them needs the plans at the client (a decision on what the mirror may
+reveal) and a replay that reads the plan's position of its own window, not the mirror's
+(which is ahead: `plan.next`, `computerShopIndex`, the sale's target row), or the host's
+window steps sent as events (a protocol change).
 
 User decisions of 2026-12-02 on the remaining points:
 - MAIN1 in a network game: "Spiel speichern" only at the host (the host's game is the one
