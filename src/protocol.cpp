@@ -16,6 +16,12 @@ namespace {
 constexpr int kMaxClient = 255;
 constexpr int64_t kInt = 0x7fffffff;
 
+// A point relative to a window names it and the sender's size of its rectangle.
+bool inputPointValid(InputAnchor anchor, InputWindow window, uint16_t w, uint16_t h) {
+    if (anchor != InputAnchor::Window && anchor != InputAnchor::Control && anchor != InputAnchor::Edge) return true;
+    return window != InputWindow::None && w >= 1 && h >= 1;
+}
+
 void writeCommand(std::vector<uint8_t>& o, const Command& c) {
     wire::u32(o, c.session);
     wire::u64(o, c.id);
@@ -178,7 +184,11 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, m->x);
         wire::i32(o, m->y);
         wire::u8(o, uint8_t(m->anchor));
+        wire::u8(o, uint8_t(m->window));
+        wire::u8(o, m->control);
         wire::u16(o, m->base);
+        wire::u16(o, m->w);
+        wire::u16(o, m->h);
         wire::u64(o, m->revision);
         wire::i32(o, m->field);
         wire::u8(o, m->moving);
@@ -349,16 +359,20 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::Input: {
         InputMessage m;
-        uint8_t slot = 0, kind = 0, anchor = 0;
+        uint8_t slot = 0, kind = 0, anchor = 0, window = 0;
         ok = r.u8(slot) && slot < kPlayerSlots && r.u8(kind) && kind < kInputKinds && r.i32(m.key, -kInt, kInt)
              && r.u16(m.mod) && r.flag(m.repeat) && r.u8(m.button)
              && m.button <= (kind == uint8_t(InputKind::Motion) ? kMotionButtons : 5) && r.u8(m.clicks)
              && r.i32(m.x, -65536, 65536) && r.i32(m.y, -65536, 65536) && r.u8(anchor) && anchor < kInputAnchors
-             && r.u16(m.base) && m.base >= 320 && m.base <= 8192 && r.u64(m.revision)
+             && r.u8(window) && window < kInputWindows && r.u8(m.control) && m.control < kMaxInputControls
+             && r.u16(m.base) && m.base >= 320 && m.base <= kMaxAnchorSize && r.u16(m.w) && m.w <= kMaxAnchorSize
+             && r.u16(m.h) && m.h <= kMaxAnchorSize && inputPointValid(InputAnchor(anchor), InputWindow(window), m.w, m.h)
+             && r.u64(m.revision)
              && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt);
         m.slot = slot;
         m.kind = InputKind(kind);
         m.anchor = InputAnchor(anchor);
+        m.window = InputWindow(window);
         put(std::move(m));
         break;
     }

@@ -54,6 +54,8 @@ public:
     // is destroyed (seg7:6A35 / 6B32 / 6BA1): it stays with the light and button pressed.
     void drawResult(Uint32 now) { draw(heldLight_, now, pressed_); }
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return frame(); }
 private:
     SpriteLookup borderSprites_;
     SDL_Rect frame() const;

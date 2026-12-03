@@ -39,6 +39,12 @@ public:
     // card (SBBUTTON paint seg1:1902, state bit 0x10).
     void draw(SDL_Texture* disabled);
 
+    // The card buttons' rectangles in the group's order (network input, input_anchor.hpp).
+    std::vector<SDL_Rect> buttonRects() const {
+        std::vector<SDL_Rect> rects;
+        for (const SbButton& b : buttons_.buttons()) rects.push_back(b.rect);
+        return rects;
+    }
 private:
     SDL_Texture* picture(int type);
 

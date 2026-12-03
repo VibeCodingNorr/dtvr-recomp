@@ -37,6 +37,8 @@ public:
     // `compass`: the map around the player (96 x 96 world pixels, seg3:2557), or null.
     void draw(SDL_Texture* compass);
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return windowRect(); }
 private:
     SpriteLookup borderSprites_;
     SDL_Rect windowRect() const; // CreateWindow size, centred

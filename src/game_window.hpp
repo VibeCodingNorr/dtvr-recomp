@@ -172,8 +172,9 @@ private:
     void ownInput(const InputMessage& input);    // a client's own, sent back by the host
     void followHost(bool eventsPart = false);     // a client: the host's show of the frame shown
     static SDL_Event eventOf(const InputMessage& input, SDL_Point& mouse);
-    bool windowOverMap();                          // a window over the map takes a point
-    void anchor(InputMessage& input, int x, int y); // a point relative to its window (protocol 12)
+    InputWindow inputWindow();                     // the window that takes the mouse now
+    AnchorFrame anchorFrame(InputWindow window);   // this machine's geometry of it
+    void anchor(InputMessage& input, int x, int y); // a point relative to its window (protocol 13)
     InputMessage placed(InputMessage input);       // and back through this window's geometry
     SDL_Point ownMouse_{0, 0};
     void pointOf(InputMessage& input);           // this window's presentation point

@@ -24,7 +24,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 12; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 13; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -33,6 +33,8 @@ constexpr uint16_t kProtocolVersion = 12; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 11: Input, InputDone (the input owner's window input),
                                          //     ViewPass (the owner's drive-on at a view point)
                                          // 12: Tick (the host window's frames and clocks)
+                                         // 13: Input.window / control / w / h (a point
+                                         //     relative to the window it hit)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -198,11 +200,12 @@ struct SlotShowMessage { SlotShow slot; };
 // key or button of the input owner — the human whose input rally.exe takes at that moment
 // (seg1:00D2 drops everyone else's) — into the game window, sent before his window handles
 // it; the host relays it to every other machine, whose windows handle it the same way.
-// Coordinates are canvas pixels (the same resolution on every machine).
 // Motion: the owner's mouse position (user decision 2026-12-02: what reacts to the mouse's
 // position — menu focus, the steering cross — behaves the same; the cursor stays local).
-// Protocol 12: a point is sent relative to the window it is in (input_anchor.hpp: `anchor`,
-// the sender's original canvas width `base`), so each machine may have its own canvas.
+// Protocol 13: a point is sent relative to the window it is in (input_anchor.hpp: `anchor`,
+// `window`, `control`, the reference size `w` x `h`, the sender's original canvas width
+// `base`) and placed through the receiver's own layout, so each machine may have its own
+// canvas (resolution, widescreen).
 enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion };
 constexpr uint8_t kInputKinds = 6;
 // Motion: `button` is the held buttons' mask (SDL_BUTTON_LMASK .. X2MASK: bits 0-4).
@@ -216,7 +219,10 @@ struct InputMessage {
     uint8_t button = 0, clicks = 0; // mouse button and click count
     int32_t x = 0, y = 0;      // the point by `anchor` (buttons, motion); the wheel's steps
     InputAnchor anchor = InputAnchor::Canvas;
+    InputWindow window = InputWindow::None; // the window the point is in
+    uint8_t control = 0;       // Control: its hit-test rectangle
     uint16_t base = 640;       // the sender's original canvas width
+    uint16_t w = 0, h = 0;     // Window / Edge / Control: the sender's rectangle's size
     // The owner window's presentation point when it took the input: the game's revision it
     // showed, the field its current vehicle was drawn on and whether it moved, the message
     // in front (Notice::seq, -1 none). Another window replays the input only once its own
@@ -228,7 +234,7 @@ struct InputMessage {
     bool operator==(const InputMessage& o) const {
         return slot == o.slot && kind == o.kind && key == o.key && mod == o.mod && repeat == o.repeat
                && button == o.button && clicks == o.clicks && x == o.x && y == o.y && anchor == o.anchor
-               && base == o.base && revision == o.revision
+               && window == o.window && control == o.control && base == o.base && w == o.w && h == o.h && revision == o.revision
                && field == o.field && moving == o.moving && notice == o.notice;
     }
 };

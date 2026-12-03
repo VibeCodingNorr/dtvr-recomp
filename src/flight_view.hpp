@@ -36,6 +36,8 @@ public:
     int takeSound() { const int s = sound_; sound_ = -1; return s; }
     void draw();
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return windowRect(); }
 private:
     SpriteLookup borderSprites_;
     SDL_Rect windowRect() const; // CreateWindow size, centred

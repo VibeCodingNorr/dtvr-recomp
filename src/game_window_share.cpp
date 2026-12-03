@@ -135,24 +135,100 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     return m;
 }
 
-// Protocol 12: a point relative to the window it is in (input_anchor.hpp), placed through the
+// Protocol 13: a point relative to the window it is in (input_anchor.hpp), placed through the
 // receiving window's own geometry (each machine may have its own resolution and widescreen).
-bool GameWindow::windowOverMap() {
-    return menu_.isOpen() || gameWindowOpen();
+// The window that takes the mouse now, in the order of the input (dispatchEvent: STAT first,
+// then handleEvent's modal windows, handleGameDialog's dialogs, the map and the main window).
+InputWindow GameWindow::inputWindow() {
+    if (screen_.statement().isOpen() && !recompMenu_.isOpen() && !screen_.saveDialog().isOpen())
+        return InputWindow::Statement; // handleStatementEvent
+    if (screen_.film().active() || screen_.sight().isOpen()) return InputWindow::Canvas; // modal, a click anywhere
+    if (screen_.mouseControl().isOpen()) return InputWindow::Cross; // MCTRL keeps the cursor (seg4:103B)
+    if (screen_.carrying()) return InputWindow::Canvas;
+    if (screen_.messages().open()) return InputWindow::Message; // a click closes it (seg6:54C0)
+    if (menu_.isOpen()) return InputWindow::Menu;
+    if (screen_.pictureShown() || screen_.slotActive(screen_.presentationNow())) return InputWindow::Canvas;
+    if (screen_.overview().isOpen())
+        return screen_.overview().mouse().isOpen() ? InputWindow::Cross : InputWindow::Overview;
+    if (screen_.surroundings()) return InputWindow::Surroundings; // the map window's capture (seg6:3CB9)
+    if (play_.game().phase() == Game::Phase::Risiko) return InputWindow::Risiko;
+    if (screen_.invest().isOpen()) return InputWindow::Invest;
+    if (screen_.nails().isOpen()) return InputWindow::Nails;
+    if (screen_.flight().isOpen()) return InputWindow::Flight;
+    if (screen_.selectPlayer().isOpen()) return InputWindow::SelectPlayer;
+    if (cards_.isOpen()) return InputWindow::Cards;
+    if (screen_.cardShop().isOpen()) return InputWindow::CardShop;
+    if (screen_.estates().isOpen()) return InputWindow::Estates;
+    return InputWindow::None;
+}
+
+// This machine's geometry of `window`: its rectangle and hit-test rectangles.
+AnchorFrame GameWindow::anchorFrame(InputWindow window) {
+    AnchorFrame f = screen_.anchorFrame();
+    f.window = window;
+    const auto rect = [](const SDL_Rect& r) { return ScreenRect{r.x, r.y, r.w, r.h}; };
+    switch (window) {
+    case InputWindow::None: break;
+    case InputWindow::Canvas: f.frame = ScreenRect{0, 0, f.width, f.height}; break;
+    case InputWindow::Cross:
+        f.frame = rect(screen_.mouseControl().isOpen() || !screen_.overview().isOpen() ? screen_.mouseControl().box()
+                                                                                : screen_.overview().mouse().box());
+        break;
+    case InputWindow::Message: f.frame = rect(screen_.messages().inputFrame()); break;
+    case InputWindow::Menu: f.frame = rect(menu_.windowRect()); break;
+    case InputWindow::Statement: f.frame = rect(screen_.statement().window()); break;
+    case InputWindow::Risiko: f.frame = rect(screen_.risiko().inputFrame()); break;
+    case InputWindow::Invest: f.frame = rect(screen_.invest().inputFrame()); break;
+    case InputWindow::Nails: f.frame = rect(screen_.nails().inputFrame()); break;
+    case InputWindow::Flight: f.frame = rect(screen_.flight().inputFrame()); break;
+    case InputWindow::SelectPlayer:
+        f.frame = rect(screen_.selectPlayer().inputFrame());
+        for (const SDL_Rect& r : screen_.selectPlayer().inputControls()) f.controls.push_back(rect(r));
+        break;
+    case InputWindow::CardShop: f.frame = rect(screen_.cardShop().inputFrame()); break;
+    case InputWindow::Cards: // the buttons over the canvas (seg3:0887); a click beside them does nothing
+        f.frame = ScreenRect{0, 0, f.width, f.height};
+        for (const SDL_Rect& r : cards_.buttonRects()) f.controls.push_back(rect(r));
+        break;
+    case InputWindow::Estates: f.frame = rect(screen_.estates().box()); break;
+    case InputWindow::Overview: f.frame = rect(screen_.overview().inputFrame()); break;
+    case InputWindow::Surroundings: // client coordinates against the view's size (seg6:1798)
+        f.frame = ScreenRect{f.client.x, f.client.y, f.view.w, f.view.h};
+        break;
+    }
+    return f;
 }
 
 void GameWindow::anchor(InputMessage& m, int x, int y) {
-    const AnchoredPoint p = anchorPoint(screen_.anchorFrame(windowOverMap()), x, y);
+    const AnchoredPoint p = anchorPoint(anchorFrame(inputWindow()), x, y);
     m.anchor = p.anchor;
+    m.window = p.window;
+    m.control = uint8_t(p.control);
     m.x = p.x;
     m.y = p.y;
     m.base = uint16_t(p.base);
+    m.w = uint16_t(p.w);
+    m.h = uint16_t(p.h);
+    if (options_.netTrace && (m.kind == InputKind::ButtonDown || m.kind == InputKind::ButtonUp))
+        std::cerr << "TRACE input send canvas=" << x << "," << y << " window=" << int(m.window) << " anchor="
+                  << int(m.anchor) << " control=" << int(m.control) << " at=" << m.x << "," << m.y << "\n";
 }
 
 InputMessage GameWindow::placed(InputMessage m) {
     if (m.kind == InputKind::Wheel || m.kind == InputKind::KeyDown || m.kind == InputKind::KeyUp) return m;
     int x = 0, y = 0;
-    placePoint(screen_.anchorFrame(windowOverMap()), AnchoredPoint{m.anchor, m.x, m.y, m.base}, x, y);
+    const AnchoredPoint p{m.anchor, m.window, m.control, m.x, m.y, m.base, m.w, m.h};
+    const AnchorFrame frame = anchorFrame(m.window);
+    placePoint(frame, p, x, y);
+    if (options_.netTrace && (m.kind == InputKind::ButtonDown || m.kind == InputKind::ButtonUp)) {
+        // the point again from this machine's geometry: the same window and control it hit
+        const AnchoredPoint back = anchorPoint(frame, x, y);
+        std::cerr << "TRACE input " << (m.kind == InputKind::ButtonDown ? "down" : "up") << " window="
+                  << int(m.window) << " anchor=" << int(m.anchor) << " control=" << int(m.control) << " at=" << m.x
+                  << "," << m.y << " -> canvas=" << x << "," << y << " hit window=" << int(back.window)
+                  << " anchor=" << int(back.anchor) << " control=" << back.control << " at=" << back.x << ","
+                  << back.y << "\n";
+    }
     m.anchor = InputAnchor::Canvas;
     m.x = x;
     m.y = y;
