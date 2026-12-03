@@ -1857,7 +1857,8 @@ Rebuilt in `src/ai.cpp` (tables, graph, distances, score, route, town plan) and
 - **Recomp extension** (not rally.exe; `[Extensions] ComputerExtraCards`,
   `--computer-cards`, saved per game, off by default; since round 106 also a switch
   "Computer spielen alle Karten" in the player setup between stop and star, toggled
-  by a click or F9 — PLAYER handles F1–F8 and F10 itself): computers may also play
+  by a click or F9 — PLAYER handles F1–F8 and F10 itself, see "Player setup",
+  function keys): computers may also play
   these cards. Nägel (round 98): when another active player trails at most 8
   fields (flag-1 distances to the destination), the nails go into the available
   direction (Game::nailsDirections) whose neighbour lies farthest from the
@@ -3215,8 +3216,10 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (SbButtonGroup) and is used by the card window, SELPLAYER, OPTION and PLAYER;
   switches and drivers now change on release as SBBUTTON commands do.
   The setup star without players is disabled with EnableWindow, so a click on it
-  does nothing (PLAYER has no WM_LBUTTONDOWN handler, round 97); Return starts
-  PLAYER through seg1:0C3B; OPTION has no Return of its own (round 94). Rebuilt (`src/layout.cpp` cardWindowLayout,
+  does nothing (PLAYER has no WM_LBUTTONDOWN handler, round 97); in PLAYER Return
+  acts as Space on the focused button (bit 8 of +0x1B1, see "Player setup"; the old
+  reading "Return starts through seg1:0C3B" was wrong: 0C3B is F10); OPTION has no
+  Return of its own (round 94). Rebuilt (`src/layout.cpp` cardWindowLayout,
   `src/card_view.cpp`): a left click plays the card through the same path as
   the digit keys (target `T`, nail direction by arrow key); a played card closes
   it. **Cancel** (round 93): Escape / Backspace on a card post WM_COMMAND 0xFFFF
@@ -4999,7 +5002,8 @@ the town dialog) or while RIGHTBTN is open (its checked Zurück), otherwise noth
 X → Backspace; LB / RB → Shift+Tab (KMOD_LSHIFT) / Tab; Y → WM_COMMAND 1031 "Karte
 einsetzen" while ONFIELD has the input (its item has flags 0 in rally_d.dat, never
 grayed), F9 in PLAYER, otherwise nothing; A → Space instead of Return while PLAYER
-or OPTION has the input (SBBUTTON: Return is Start / nothing there). The right stick
+or OPTION has the input (OPTION: Return does nothing; PLAYER: the same as Space on a
+button, nothing more in a name field). The right stick
 posts arrow key-downs (the original repetition, no key-ups) only while Umfeld is
 open and no other pad key falls in the same tick (an Escape / Return of that tick
 closes Umfeld). These steps are no SDL key events: `PadOutput::scroll` goes straight to
@@ -5021,8 +5025,8 @@ the original windows is unchanged):
 
 - **PLAYER names.** The SBBUTTON walk already reaches the SBINPUT fields (z-order
   seg1:2474 ff.). While a name field has the focus (`SetupView::editingField`), A
-  posts no key (neither Return, which PLAYER takes as Start through seg1:2190 /
-  0C3B, nor Space) but opens the on-screen keyboard (`src/osk_view.cpp`, grid and
+  posts no key (neither Return, which SBINPUT turns into a focus move, seg1:2144, and
+  posts on to PLAYER, which ignores it, seg1:2190 / 0C74, nor Space) but opens the on-screen keyboard (`src/osk_view.cpp`, grid and
   rules in `src/osk.cpp`): wooden border B1–B8 (seg6:1A68), paper `butt/<n>/p1.bmp`,
   keys framed in colour 0x45 with the red SBBUTTON focus frame (seg1:19B6), the
   name in the SBINPUT font. Keys QWERTZ with Ä Ö Ü ß, digits, space; d-pad (arrows)
@@ -5492,7 +5496,37 @@ a recomp element and now reads the pad itself:
   changes the picture; afterwards the star is enabled only when a slot is in
   play (seg2:0368). Star: the names are read with GetWindowText(…, 0x13), i.e.
   up to 18 characters, and the window closes; stop or 0xFFFF closes it (cancel,
-  back to the title); Enter acts as star when a slot is in play (seg1:0C3B).
+  back to the title). *Correction (round player-fkeys):* seg1:0C3B is F10, not Enter;
+  PLAYER's WM_KEYDOWN ignores Return (seg1:0C7A → 0C74). Return on a focused SBBUTTON
+  sends it space when bit 8 of its create data +0x1B1 is set (seg1:0FD7); PLAYER sets
+  that byte for the star (seg1:0576) and the stop (0634) in one buffer cleared only once
+  (seg1:04FF) and passed to every SBBUTTON CreateWindow (lpParam bp−0x242, seg1:05C3,
+  0681, 082A; copied 0x1BA bytes at SBBUTTON's WM_CREATE seg1:157C), so the drivers carry
+  it too: Return acts as a click on the focused button (Plopp02; the star starts only
+  while focused and enabled, a driver cycles, the stop cancels). In a name field Return
+  moves the focus (seg1:2144) and is posted on to PLAYER (seg1:2190), which ignores it.
+  Rebuilt (`SetupView::handle`); the network lobby keeps the same rule.
+- **Function keys** (round player-fkeys): PLAYER's WM_KEYDOWN (dispatch seg1:0CE7 →
+  0C35, switch 0C7A) knows only F1–F8 and F10 and returns 1 for every other key
+  (0C74): F1–F8 (0x70–0x77) SendMessage(PLAYER, WM_COMMAND, 0x1392 + n, 0)
+  (seg1:0C5B: wParam + 0x1322), the driver button's own command 0A6E, so driver n
+  cycles 0 → 1 → 2 → 0, changes its picture and re-enables the star (seg2:0368) as a
+  click does, but without the button's press: no Plopp02 (that is SBBUTTON's space,
+  seg1:0FA5), no focus change, no pressed picture. F10 (0x79) sends WM_COMMAND 0x139A
+  (the star's start, seg1:0B7E) only when seg2:0368 counts a slot in play (seg1:0C3B),
+  also with the star disabled; it is silent too. F9 does nothing in PLAYER. The keys
+  reach PLAYER from a focused SBBUTTON (star, stop, a driver), which posts F1–F10 on
+  (seg1:10FD → 1096) and sends F10, a WM_SYSKEYDOWN, as WM_KEYDOWN (seg1:0F4B); a
+  focused name field (SBINPUT, keys seg1:21E5: only Backspace, Tab, Return and the
+  arrows) keeps them, so with a name field focused they do nothing. Windows repeats a
+  held key's WM_KEYDOWN, so a held F2 keeps cycling. Rebuilt in `SetupView::handle`
+  (`src/setup_view.cpp`, tests/setup_view_test.cpp). RECOMP, the network lobby: in the
+  host's lobby F1–F8 are the host's click on that driver (`HostDriver`: the cycle
+  through the network state, or the question whether a joined network player is to be
+  removed) and F10 the star (`host_.canStart`, the question over a running game as
+  before); in the joiner's PLAYER F1–F8 are his click on the driver (`SeatRequest` for
+  an open or computer driver, else sound 7) and F10 does nothing (his star is not
+  shown). In both a key repeat is ignored. F9 stays the recomp switch.
 - **Rebuilt** (`src/setup_view.cpp`, geometry in `src/layout.cpp`): the window
   with these pictures and positions; the start creates a new game with the
   chosen slots and names and a time-based seed (the original seeds once at

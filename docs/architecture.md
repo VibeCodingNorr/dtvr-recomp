@@ -477,13 +477,13 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   The star (or Return) starts like the lobby
   window's Start (`startNetworkGame`, with the Yes / No over a running game), the names
   from PLAYER's fields, the extra switch kept in [Extensions] and applied as TEMP's start
-  does (there is no TEMP in a network start, as before). Return (recomp rule of the
-  network lobby, user decision 2026-12-02): in rally.exe Return in a name field is posted
-  on to PLAYER (seg1:2190) and starts (seg1:0C3B), as everywhere in PLAYER; in the
-  network lobby Return in a name field only ends the editing (SBINPUT has moved the focus,
-  seg1:2144) and Return elsewhere starts only with the star focused
-  (`player_lobby::returnStarts`); a click on the star and Space / the pad's A on it start
-  as before. The single player PLAYER keeps rally.exe's Return. Stop / Escape ends the host and
+  does (there is no TEMP in a network start, as before). Return (user decision
+  2026-12-02 for the network lobby, which round player-fkeys found to be rally.exe's
+  rule everywhere in PLAYER): Return in a name field only ends the editing (SBINPUT moves
+  the focus, seg1:2144, and posts Return on to PLAYER, which ignores it, seg1:0C74); on a
+  button it acts as Space, i.e. as a click on the focused button (seg1:0FD7), so it
+  starts only with the star focused; F1–F8 and F10 are the click on a driver and the star
+  (docs/formats.md "Player setup"). Stop / Escape ends the host and
   returns to the title as PLAYER's cancel (a question first while connections exist); the
   host's slots are not written to [Player]. Outside host mode PLAYER is pixel-identical
   to before.
