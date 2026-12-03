@@ -38,6 +38,14 @@ public:
     int focusedPlayer() const { return buttons_.focus(); }
     void draw();
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return windowRect(); }
+    // Its drivers' buttons, the hit-test rectangles (seg2:53BD).
+    std::vector<SDL_Rect> inputControls() const {
+        std::vector<SDL_Rect> rects;
+        for (size_t i = 0; i < candidates_.size(); ++i) rects.push_back(button(i));
+        return rects;
+    }
 private:
     SpriteLookup borderSprites_;
     SDL_Rect windowRect() const; // CreateWindow size, centred

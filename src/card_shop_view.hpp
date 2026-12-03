@@ -48,6 +48,8 @@ public:
     // DS:A0EA = index, seg3:517A repaints the old and new card, seg3:553C the info line.
     void chooseCard(int index) { if (open_ && mode_ != 0) selected_ = index; }
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return box(); }
 private:
     struct Item { int type; int value; }; // offer: deck position; hand: slot
     std::vector<Item> items(const TableState& game) const;

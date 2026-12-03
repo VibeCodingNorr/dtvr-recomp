@@ -43,6 +43,9 @@ public:
     // it is not placed; the Q_FL flag marks it (seg1:A6A7).
     void draw(const TableState& game, SDL_Point drago = SDL_Point{-1, -1});
 
+    // OUTLINE's rectangle and its steering cross (network input, input_anchor.hpp).
+    SDL_Rect inputFrame() const { return SDL_Rect{layout_.overview.x, layout_.overview.y, layout_.overview.w, layout_.overview.h}; }
+    const MouseControlView& mouse() const { return mouse_; }
 private:
     void compose(const TableState& game, SDL_Point drago);
     SDL_Renderer* renderer_;

@@ -50,23 +50,19 @@ void GameScreen::followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t 
     animClock_.follow(sceneMs, realMs);
 }
 
-AnchorFrame GameScreen::anchorFrame(bool windowOpen) const {
+AnchorFrame GameScreen::anchorFrame() const {
     AnchorFrame f;
     f.width = layout_.width;
     f.height = layout_.height;
     f.baseWidth = layout_.baseWidth;
     f.map = layout_.map;
-    const ScreenRect client = layout_.mapClient();
+    f.client = layout_.mapClient();
     f.zoom = zoomFactor();
-    f.view = ScreenRect{client.x + layout_.viewport.x, client.y + layout_.viewport.y, layout_.viewport.w / f.zoom * f.zoom,
-                        layout_.viewport.h / f.zoom * f.zoom};
+    f.view = ScreenRect{f.client.x + layout_.viewport.x, f.client.y + layout_.viewport.y,
+                        layout_.viewport.w / f.zoom * f.zoom, layout_.viewport.h / f.zoom * f.zoom};
     const SDL_Point origin = viewOrigin();
     f.originX = origin.x;
     f.originY = origin.y;
-    f.crossOpen = mouseControl_.isOpen();
-    const SDL_Rect box = mouseControl_.box();
-    f.cross = ScreenRect{box.x, box.y, box.w, box.h};
-    f.windowOpen = windowOpen;
     return f;
 }
 

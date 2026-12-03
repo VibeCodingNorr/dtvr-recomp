@@ -65,6 +65,8 @@ public:
     }
     void draw(const TableState& game);
 
+    // The front message's window (network input, input_anchor.hpp).
+    SDL_Rect inputFrame() { return open() ? geometry().box : SDL_Rect{}; }
 private:
     SDL_Texture* bitmap(const std::filesystem::path& relative, int& w, int& h);
     // box: the window (CreateWindow size); client: inside the 8-pixel border of

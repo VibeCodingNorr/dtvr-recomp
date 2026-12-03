@@ -39,6 +39,8 @@ public:
     Result timeout() const { Result r; r.done = open_; r.sound = open_ ? 7 : -1; return r; }
     void draw();
 
+    // The window's rectangle for the network game's input (input_anchor.hpp).
+    SDL_Rect inputFrame() const { return windowRect(); }
 private:
     SpriteLookup borderSprites_;
     SDL_Rect windowRect() const; // CreateWindow size, centred

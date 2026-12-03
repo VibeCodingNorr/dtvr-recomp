@@ -474,7 +474,7 @@ Network play no longer needs the recomp menu (its page stays as a second way):
   SDL primitives, no original art) and his name in the name field, read-only (no text, no
   on-screen keyboard). The strip between stop and star shows only static information:
   below the extra-cards switch the port line and the joiners without a driver.
-  The star (or Return) starts like the lobby
+  The star (a click, or Return / Space with the star focused, seg1:0FD7) starts like the lobby
   window's Start (`startNetworkGame`, with the Yes / No over a running game), the names
   from PLAYER's fields, the extra switch kept in [Extensions] and applied as TEMP's start
   does (there is no TEMP in a network start, as before). Return (user decision
@@ -811,8 +811,9 @@ machine. Its commands are not sent: a client sends only its own slot's, the host
 `LocalInput` takes a network player's slot's commands from his machine alone
 (`LocalInput::act`), and the card window's immediate opening (seg2:0B08) is predicted the
 same everywhere. Until the replayed input's commands are in its game a window opens nothing
-by itself (`awaitingOwner`, like `awaitingHost` for a client's own commands). Coordinates are
-canvas pixels: all machines need the same resolution (not yet enforced by the lobby).
+by itself (`awaitingOwner`, like `awaitingHost` for a client's own commands). A point is sent
+relative to the window it hit and placed through the receiving machine's own layout (protocol
+13, below), so the machines need not share a resolution.
 The one screen's view and clock: the host's `ShowState` carries its map origin and the
 current player's zoom (a client's window takes them, `GameScreen::followView`) and its
 window clock, on which a client's water cycle runs (seg5:3BB9, 50 ms; without it the
@@ -884,11 +885,31 @@ User decisions of 2026-12-02 on the remaining points:
 - Screen sizes do not matter: Tschüss and Flugzeug avoid the map window of one canvas,
   1024, in every network game (`Game::setMapCanvas`, seg2:46C8; the largest original window
   and the rebuild's default), set before the game's rules are fixed; each machine still
-  displays its own size, widescreen and scaling. Not yet done: clicks are sent as canvas
-  pixels, so a click lands right only with the same layout. rally.exe's windows have their
-  own geometry per resolution (the map window's size and the cells under a click differ):
-  a click has to be sent relative to the window it hit and mapped through the receiving
-  machine's layout (open).
+  displays its own size, widescreen and scaling. Clicks and the owner's mouse movement are
+  sent relative to the window they hit (protocol 13, `src/input_anchor.{hpp,cpp}`,
+  `GameWindow::inputWindow` / `anchorFrame` in `src/game_window_share.cpp`) and placed
+  through the receiving machine's own layout:
+  - the sender names the window that takes the mouse now, in the order of the game window's
+    input (STAT, film / sight, the steering cross MCTRL, the balloon, the message window, the
+    menu, PICT / the slot machine, the overview or its cross, Umfeld, Risiko, the offer,
+    Nägel, the flight, SELPLAYER, the card window, the card shop, the town dialog; else none);
+  - without a window a click in the map window's client is a world pixel, placed by the
+    receiver's own view origin and zoom (the host's, `followView`): the same cell; beside the
+    map window (the panel) it keeps its distance to the canvas' right edge; elsewhere it is
+    scaled with the canvas;
+  - in a window with hit-test rectangles (the card buttons of seg3:0887, SELPLAYER's drivers
+    of seg2:53BD) a point on one is sent relative to it and scaled to the receiver's
+    rectangle of the same index: the same button, whatever its size at that resolution;
+  - Umfeld keeps the distance to the nearer edge of the view (its 0x3C strips, seg6:1798);
+  - every other point is relative to the window's rectangle and scaled to the receiver's
+    rectangle of that window. Most of rally.exe's dialogs have one size at every resolution
+    (CreateWindow immediates: MENU 0xC0 wide seg5:5254, ESTATES 0x22E x 0x1A4 seg1:4CB6,
+    the card shop seg3:456B, STAT seg1:975B, Risiko seg7:67F7, the offer seg8:7027, Nägel
+    seg3:1D27), centred by seg6:0000: there the point is the same pixel of the window, so the
+    same row, tab or button; the windows sized by the resolution (the message window, the
+    overview) are scaled.
+  Keys and wheel steps carry no point. The wire bounds the window (< 16), the button index
+  (< 32) and the reference size (1..8192 for a window-relative point; tests/protocol_test.cpp).
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).

@@ -278,7 +278,7 @@ int main() {
         click.clicks = 2;
         click.x = 838;
         click.y = 710;
-        click.anchor = InputAnchor::Right; // protocol 12: relative to its window
+        click.anchor = InputAnchor::Right; // protocol 12: relative to its place
         click.base = 1024;
         CHECK(roundTrip(click, towns, out) && std::get<InputMessage>(out) == click);
         { // an unknown anchor or an implausible canvas width is refused
@@ -289,6 +289,45 @@ int main() {
             tiny.base = 10;
             bad = ProtocolCodec::encode(tiny);
             CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        { // protocol 13: a point relative to a window's button, and malformed ones refused
+            InputMessage card = click;
+            card.anchor = InputAnchor::Control;
+            card.window = InputWindow::Cards;
+            card.control = 7;
+            card.x = 119;
+            card.y = 159;
+            card.w = 120;
+            card.h = 160;
+            CHECK(roundTrip(card, towns, out) && std::get<InputMessage>(out) == card);
+            auto refused = [&](const InputMessage& m) {
+                const auto bytes = ProtocolCodec::encode(m);
+                return !ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
+            };
+            auto bad = ProtocolCodec::encode(card);
+            bad[4 + 1 + 1 + 1 + 4 + 2 + 1 + 1 + 1 + 4 + 4 + 1] = kInputWindows; // no such window
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            InputMessage m = card;
+            m.control = kMaxInputControls; // no window has that many buttons
+            CHECK(refused(m));
+            m = card;
+            m.w = 0; // a rectangle without a size
+            CHECK(refused(m));
+            m = card;
+            m.h = kMaxAnchorSize + 1;
+            CHECK(refused(m));
+            m = card;
+            m.anchor = InputAnchor::Window;
+            m.window = InputWindow::None; // relative to no window
+            CHECK(refused(m));
+            m.anchor = InputAnchor::Edge;
+            m.window = InputWindow::Surroundings;
+            CHECK(roundTrip(m, towns, out) && std::get<InputMessage>(out) == m);
+            m = card;
+            m.anchor = InputAnchor::Map; // a world pixel needs no window size
+            m.window = InputWindow::None;
+            m.w = m.h = 0;
+            CHECK(roundTrip(m, towns, out) && std::get<InputMessage>(out) == m);
         }
         { // the owner's mouse position with every button held (the mask, tester round 3)
             InputMessage motion = click;
