@@ -3216,8 +3216,10 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (SbButtonGroup) and is used by the card window, SELPLAYER, OPTION and PLAYER;
   switches and drivers now change on release as SBBUTTON commands do.
   The setup star without players is disabled with EnableWindow, so a click on it
-  does nothing (PLAYER has no WM_LBUTTONDOWN handler, round 97); Return starts
-  PLAYER through seg1:0C3B; OPTION has no Return of its own (round 94). Rebuilt (`src/layout.cpp` cardWindowLayout,
+  does nothing (PLAYER has no WM_LBUTTONDOWN handler, round 97); in PLAYER Return
+  acts as Space on the focused button (bit 8 of +0x1B1, see "Player setup"; the old
+  reading "Return starts through seg1:0C3B" was wrong: 0C3B is F10); OPTION has no
+  Return of its own (round 94). Rebuilt (`src/layout.cpp` cardWindowLayout,
   `src/card_view.cpp`): a left click plays the card through the same path as
   the digit keys (target `T`, nail direction by arrow key); a played card closes
   it. **Cancel** (round 93): Escape / Backspace on a card post WM_COMMAND 0xFFFF
@@ -5000,7 +5002,8 @@ the town dialog) or while RIGHTBTN is open (its checked Zurück), otherwise noth
 X → Backspace; LB / RB → Shift+Tab (KMOD_LSHIFT) / Tab; Y → WM_COMMAND 1031 "Karte
 einsetzen" while ONFIELD has the input (its item has flags 0 in rally_d.dat, never
 grayed), F9 in PLAYER, otherwise nothing; A → Space instead of Return while PLAYER
-or OPTION has the input (SBBUTTON: Return is Start / nothing there). The right stick
+or OPTION has the input (OPTION: Return does nothing; PLAYER: the same as Space on a
+button, nothing more in a name field). The right stick
 posts arrow key-downs (the original repetition, no key-ups) only while Umfeld is
 open and no other pad key falls in the same tick (an Escape / Return of that tick
 closes Umfeld). These steps are no SDL key events: `PadOutput::scroll` goes straight to
@@ -5022,8 +5025,8 @@ the original windows is unchanged):
 
 - **PLAYER names.** The SBBUTTON walk already reaches the SBINPUT fields (z-order
   seg1:2474 ff.). While a name field has the focus (`SetupView::editingField`), A
-  posts no key (neither Return, which PLAYER takes as Start through seg1:2190 /
-  0C3B, nor Space) but opens the on-screen keyboard (`src/osk_view.cpp`, grid and
+  posts no key (neither Return, which SBINPUT turns into a focus move, seg1:2144, and
+  posts on to PLAYER, which ignores it, seg1:2190 / 0C74, nor Space) but opens the on-screen keyboard (`src/osk_view.cpp`, grid and
   rules in `src/osk.cpp`): wooden border B1–B8 (seg6:1A68), paper `butt/<n>/p1.bmp`,
   keys framed in colour 0x45 with the red SBBUTTON focus frame (seg1:19B6), the
   name in the SBINPUT font. Keys QWERTZ with Ä Ö Ü ß, digits, space; d-pad (arrows)
@@ -5493,7 +5496,16 @@ a recomp element and now reads the pad itself:
   changes the picture; afterwards the star is enabled only when a slot is in
   play (seg2:0368). Star: the names are read with GetWindowText(…, 0x13), i.e.
   up to 18 characters, and the window closes; stop or 0xFFFF closes it (cancel,
-  back to the title); Enter acts as star when a slot is in play (seg1:0C3B).
+  back to the title). *Correction (round player-fkeys):* seg1:0C3B is F10, not Enter;
+  PLAYER's WM_KEYDOWN ignores Return (seg1:0C7A → 0C74). Return on a focused SBBUTTON
+  sends it space when bit 8 of its create data +0x1B1 is set (seg1:0FD7); PLAYER sets
+  that byte for the star (seg1:0576) and the stop (0634) in one buffer cleared only once
+  (seg1:04FF) and passed to every SBBUTTON CreateWindow (lpParam bp−0x242, seg1:05C3,
+  0681, 082A; copied 0x1BA bytes at SBBUTTON's WM_CREATE seg1:157C), so the drivers carry
+  it too: Return acts as a click on the focused button (Plopp02; the star starts only
+  while focused and enabled, a driver cycles, the stop cancels). In a name field Return
+  moves the focus (seg1:2144) and is posted on to PLAYER (seg1:2190), which ignores it.
+  Rebuilt (`SetupView::handle`); the network lobby keeps the same rule.
 - **Function keys** (round player-fkeys): PLAYER's WM_KEYDOWN (dispatch seg1:0CE7 →
   0C35, switch 0C7A) knows only F1–F8 and F10 and returns 1 for every other key
   (0C74): F1–F8 (0x70–0x77) SendMessage(PLAYER, WM_COMMAND, 0x1392 + n, 0)

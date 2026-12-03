@@ -20,7 +20,7 @@ PadContext GameWindow::padContext() {
     const bool filtered = !recomp && computerInputFiltered();
     PadContext c;
     c.keyboard = !recomp && keyboard_.isOpen();
-    // OPTION (returnActivates = false) and PLAYER (Return = Start): A toggles like Space.
+    // OPTION (returnActivates = false) and PLAYER (Return = Space on a button): A as Space.
     // A message over PLAYER (the quit question, the lobby's questions, recomp) takes A as Return.
     c.aIsSpace = !recomp && !c.keyboard && !message && (screen_.options().isOpen() || screen_.setup().isOpen());
     // A PLAYER name field (SBINPUT) has the focus: A opens the on-screen keyboard.

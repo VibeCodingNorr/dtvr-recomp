@@ -66,6 +66,28 @@ int main() {
         CHECK(view.handle(keyDown(SDLK_F10)) == SetupView::Result::None);
         SDL_StopTextInput();
     }
+    { // Return (seg1:0FD7, bit 8 of +0x1B1 set at seg1:0576 / 0634): the focused button
+      // acts with Plopp02; from a name field it only moves the focus (seg1:2144 / 0C74).
+        SetupView view(nullptr, fs::path(), layout, text);
+        std::array<uint8_t, kPlayerSlots> status{};
+        status[0] = 1;
+        view.open(status, names); // the star has the focus (seg1:0409)
+        view.handle(click(g.driver[2], true));
+        view.handle(click(g.driver[2], false));
+        CHECK(view.status()[2] == 1);
+        view.takeSound();
+        CHECK(view.handle(keyDown(SDLK_RETURN)) == SetupView::Result::None); // driver 2 again
+        CHECK(view.status()[2] == 2);
+        CHECK(view.takeSound() == 2);
+        view.handle(click(g.name[5], true));
+        CHECK(view.handle(keyDown(SDLK_RETURN)) == SetupView::Result::None);
+        CHECK(view.editingField() < 0); // the focus went on to a button
+        SDL_StopTextInput();
+        view.handle(click(g.start, true));
+        CHECK(view.handle(keyDown(SDLK_RETURN)) == SetupView::Result::Start);
+        view.handle(click(g.stop, true));
+        CHECK(view.handle(keyDown(SDLK_KP_ENTER)) == SetupView::Result::Cancel);
+    }
     { // Host lobby: an F key is the host's click on that driver / the star.
         SetupView view(nullptr, fs::path(), layout, text);
         view.open({}, names);

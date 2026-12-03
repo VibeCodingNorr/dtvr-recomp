@@ -211,17 +211,9 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
             in = buttons_.fieldKey(key, event.key.keysym.mod);
             sound_ = in.sound;
             if (in.moved) followFocus();
-            // Posted on to PLAYER (seg1:2190), which starts (seg1:0C3B). RECOMP, the network
-            // lobby (user decision 2026-12-02): there Return only ends the editing (SBINPUT has
-            // moved the focus, seg1:2144); the game starts by the star alone.
-            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
-                return player_lobby::returnStarts(host_.active, true, false, startable) ? Result::Start : Result::None;
+            // Return moves the focus (seg1:2144) and is posted on to PLAYER (seg1:2190), whose
+            // WM_KEYDOWN ignores it (seg1:0C7A -> 0C74): it never starts from a name field.
             return Result::None;
-        }
-        if (key == SDLK_RETURN || key == SDLK_KP_ENTER) { // seg1:0C3B
-            // RECOMP, the network lobby: Return starts only with the star focused.
-            return player_lobby::returnStarts(host_.active, false, buttons_.focus() == kStar, startable) ? Result::Start
-                                                                                                    : Result::None;
         }
         if (key == SDLK_ESCAPE) return Result::Cancel;
         // PLAYER's own WM_KEYDOWN (seg1:0C35 -> 0C7A), reached from a focused SBBUTTON (F1-F9
@@ -240,7 +232,11 @@ SetupView::Result SetupView::handle(const SDL_Event& event) {
             if (event.key.repeat && (host_.active || client_.active)) return Result::None;
             return startable ? Result::Start : Result::None;
         }
-        in = buttons_.key(key, event.key.keysym.mod, false);
+        // Return on a button: PLAYER creates star, stop and drivers with bit 8 of the create
+        // data +0x1B1 (seg1:0576 / 0634, the buffer cleared once at seg1:04FF and never again),
+        // so SBBUTTON sends itself space (seg1:0FD7): the focused button acts as on a click
+        // (Plopp02); the star thus starts only while focused and enabled.
+        in = buttons_.key(key, event.key.keysym.mod, true);
         if (in.moved) followFocus();
         if (client_.active && buttons_.focus() == kStar) buttons_.setFocus(kStop); // not shown to him
     }

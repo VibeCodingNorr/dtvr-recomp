@@ -63,12 +63,6 @@ void choiceTests() {
 
 int main() {
     choiceTests();
-    // Return in PLAYER: rally.exe starts from a name field too (seg1:2190 -> 0C3B); the
-    // network lobby only with the star focused (recomp).
-    CHECK(player_lobby::returnStarts(false, true, false, true) && player_lobby::returnStarts(false, false, false, true));
-    CHECK(!player_lobby::returnStarts(false, false, true, false)); // nothing to start
-    CHECK(!player_lobby::returnStarts(true, true, false, true) && !player_lobby::returnStarts(true, true, true, true));
-    CHECK(!player_lobby::returnStarts(true, false, false, true) && player_lobby::returnStarts(true, false, true, true));
     Board board;
     board.fields.resize(3);
     std::vector<Town> towns(1);

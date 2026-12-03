@@ -97,7 +97,7 @@ private:
 // Which window has the input, as far as the recomp buttons need to know. The game
 // window fills it every tick (game_window_pad.cpp).
 struct PadContext {
-    bool aIsSpace = false;      // PLAYER / OPTION: Return is Start / nothing there, Space toggles
+    bool aIsSpace = false;      // PLAYER / OPTION: Return is Space on a button / nothing there
     bool backOpensMenu = false; // Backspace reaches RIGHTBTN (the map) or closes it (Zurück)
     bool surroundings = false;  // Umfeld is open: the right stick scrolls with arrows
     bool turnMenu = false;      // ONFIELD has the input: Y is "Karte einsetzen" (1031)
