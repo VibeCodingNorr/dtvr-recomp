@@ -146,7 +146,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with; `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
   with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`
-  (Dr. Drago's vehicle), `src/game_screen_obstacles.cpp` (obstacle tiles on the map), `src/game_screen_carry.cpp` (the Tschüss / Flugzeug balloon) with `src/carry_flight.{hpp,cpp}` (no SDL) its flight, `src/game_screen_map.cpp` (the map DIB's sprites and the Nägel compass) and
+  (Dr. Drago's vehicle), `src/game_screen_obstacles.cpp` (obstacle tiles on the map), `src/game_screen_drive.cpp` (the vehicles' drive, with `src/vehicle_legs.{hpp,cpp}` (no SDL) the remote steps waiting for the drawn arrival in a network game), `src/game_screen_carry.cpp` (the Tschüss / Flugzeug balloon) with `src/carry_flight.{hpp,cpp}` (no SDL) its flight, `src/game_screen_map.cpp` (the map DIB's sprites and the Nägel compass) and
   `src/map_foreground.{hpp,cpp}` (foreground tiles over sprites)
   and `src/game_window.{hpp,cpp}` its flow (class GameWindow: set-up, title, menu commands, loop) with
   `src/game_window_frame.cpp` (per frame), `src/game_window_input.cpp` (input order, with
