@@ -152,6 +152,8 @@ int main() {
         CHECK(au.submit(make(au, CommandKind::Roll, 4)).accepted);
         CHECK(!clock.propose(ClockKind::FinishSpin).made);
         CHECK(clock.advance(5000).empty() && g.spinPending() && clock.pending().size() == 1);
+        // User decision 2026-12-02: Risiko's ticks follow his window (the press counts on his screen).
+        CHECK(HostClock::waitsFor(au, ClockKind::RisikoTick) == 4);
         clock.release(3); // another client: nothing
         CHECK(clock.advance(0).empty() && g.spinPending());
         clock.release(4);
@@ -196,30 +198,26 @@ int main() {
             CHECK(r.reason != Rejection::StaleRevision);
         }
     }
-    // The host's own view of a remote CancelRoll (the reels drawn: one draw) and PressReturn.
+    // Round mp-net-hotseat: a remote CancelRoll / PressReturn keeps the owner's value (his
+    // window's presentation timing), whatever the host's own view says.
     {
         Game g(board, towns, kTwoHumans, 20, 3), d(board, towns, kTwoHumans, 20, 3);
         for (Game* x : {&g, &d}) x->setSpinPresentation(true);
         Authority au(g, kSession);
+        au.setHostView([] { return false; }, [] { return false; }); // the host: nothing drawn, not aligned
         CHECK(au.assignRemote(g.currentPlayer(), 2));
         CHECK(au.submit(make(au, CommandKind::Roll, 2)).accepted && d.roll());
-        Command cancel = make(au, CommandKind::CancelRoll, 2, 0); // the client says: not drawn
-        CHECK(au.submit(cancel).reason == Rejection::NoHostView && g.spinPending());
-        au.setHostView([] { return true; }, [] { return false; });
-        cancel = make(au, CommandKind::CancelRoll, 2, 0);
+        Command cancel = make(au, CommandKind::CancelRoll, 2, 5); // the owner: drawn (any non-zero)
         CHECK(au.submit(cancel).accepted && !g.spinPending());
-        CHECK(d.cancelRoll(true)); // the host's view: the reels were drawn
+        CHECK(d.cancelRoll(true));
         CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
-        // PressReturn: the host's vehicle is not aligned, whatever the client says.
         CHECK(au.submit(make(au, CommandKind::Roll, 2)).accepted && d.roll());
         CHECK(au.clock(ClockKind::FinishSpin).result == 1);
         d.finishSpin();
-        const CommandResult r = au.submit(make(au, CommandKind::PressReturn, 2, 1));
-        CHECK(r.accepted && !r.ruleResult);
-        d.pressReturn(false);
+        const CommandResult r = au.submit(make(au, CommandKind::PressReturn, 2, 1)); // the owner: aligned
+        CHECK(r.accepted);
+        d.pressReturn(true);
         CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
-        // A local command keeps its own value.
-        CHECK(au.assignLocal(g.currentPlayer()));
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

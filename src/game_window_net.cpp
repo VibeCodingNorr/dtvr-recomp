@@ -14,15 +14,9 @@ bool GameWindow::elsewhere(int slot) const {
     // not this window's (like a human's input on a computer's turn, seg1:00D2), its
     // dialogs are not opened here and its messages close by themselves.
     if (play_.game().isComputer(slot)) return true;
+    if (slot == replaySlot_) return false; // its owner's input replayed here (protocol 11)
     if (remoteSlot_ >= 0) return slot != remoteSlot_; // a client: every slot but its own
     return netHost_ && slot >= 0 && slot < kPlayerSlots // the host: a network player's slot
-           && play_.host().control(slot).controller == Controller::RemoteHuman;
-}
-
-// RECOMP: at the host, a network player's slot: his windows are shown, never answered by
-// a timeout here (he answers at his machine; the host's game follows his commands).
-bool GameWindow::networkPlayer(int slot) const {
-    return netHost_ && slot >= 0 && slot < kPlayerSlots
            && play_.host().control(slot).controller == Controller::RemoteHuman;
 }
 
@@ -31,6 +25,11 @@ void GameWindow::startHostSession(LobbyHost& host) {
     for (int s = 0; s < kPlayerSlots; ++s)
         if (host.slots()[size_t(s)].kind == LobbySlotKind::Remote) seats.emplace_back(host.slots()[size_t(s)].peer, s);
     play_.hostClock().setPolicy(AckPolicy::Network); // wait for a network player's view
+    // User decision 2026-12-02: the players' screen sizes do not matter. Tschüss and
+    // Flugzeug avoid the area of the map window of one session-constant canvas, 1024
+    // (Game::setMapCanvas, seg2:46C8; the largest original window, the rebuild's default),
+    // whatever each machine displays.
+    play_.host().setMapCanvas(1024);
     play_.host().setNetworkGame(true); // no takeover, no Mitspieler, the start's rules (recomp)
     std::array<bool, kPlayerSlots> follow{};
     for (const auto& seat : seats) follow[size_t(seat.second)] = true;
@@ -38,7 +37,18 @@ void GameWindow::startHostSession(LobbyHost& host) {
     netHost_ = std::make_unique<NetHostSession>(host.transport(), play_.host(), play_.hostClock(), play_.game(),
                                                 play_.board(), towns_, std::move(seats));
     netHost_->setEnglish(lobbyEnglish());
+    netHost_->setPublishInterval(0); // every frame's changes with that frame (protocol 12)
+    screen_.setFrameClock(true);
+    screen_.setTrace(options_.netTrace);
+    computerOps_ = hostComputerOps_ = 0;
+    computerCloses_ = hostComputerCloses_ = 0;
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
+    netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
+    netHost_->setInputOwner([this] { return sharedOwner(); });
+    netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
+                            [this](int, uint64_t revision) { ownerInputDone(revision); });
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
 }
 
 void GameWindow::startClientSession(LobbyClient& client) {
@@ -49,6 +59,17 @@ void GameWindow::startClientSession(LobbyClient& client) {
     if (slot < 0) return; // not seated: nothing to play (spectators come later)
     netClient_ = std::make_unique<NetClientSession>(client.transport(), client.peer(), slot, play_.board(), towns_);
     netClient_->setMirror(&play_.game());
+    netClient_->setClock([] { return uint32_t(SDL_GetTicks()); });
+    screen_.setFrameClock(true);
+    screen_.setTrace(options_.netTrace);
+    computerOps_ = hostComputerOps_ = 0;
+    computerCloses_ = hostComputerCloses_ = 0;
+    netClient_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
+    netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
+                              [this](int, uint64_t revision) { ownerInputDone(revision); });
+    netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
     remoteSlot_ = slot;
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
@@ -77,6 +98,15 @@ ShowState GameWindow::hostShow() {
     s.finishActive = screen_.finish().active();
     s.balanceActive = screen_.balance().active();
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
+    const GameScreen::MapView view = screen_.mapView(); // the one screen's view (protocol 11)
+    s.viewX = view.x;
+    s.viewY = view.y;
+    s.viewZoom = view.zoom;
+    s.clockMs = SDL_GetTicks();
+    s.computerOps = computerOps_;
+    s.computerCloses = computerCloses_;
+    s.views = screen_.settings().value[Settings::Views] != 0;
+    s.animations = screen_.settings().value[Settings::Animations] != 0;
     return s;
 }
 
@@ -129,7 +159,7 @@ void GameWindow::traceNet() {
     const Game& g = play_.game();
     std::ostringstream o;
     o << (netHost_ ? "HOST" : "CLIENT") << " phase=" << int(g.phase()) << " cur=" << g.currentPlayer()
-      << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " spin=" << g.spinPending() << "/" << g.spinSerial()
+      << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " bar=" << (g.barrierStopCell().x >= 0) << " spin=" << g.spinPending() << "/" << g.spinSerial()
       << " slot=" << screen_.slotActive(screen_.presentationNow()) << " menu=" << (menu_.isOpen() ? menu_.name() : "-")
       << " msg=" << (screen_.messages().open() ? screen_.messages().frontText() : 0)
       << " town=" << screen_.estates().isOpen() << " cards=" << cards_.isOpen() << " invest=" << screen_.invest().isOpen()
@@ -147,9 +177,27 @@ void GameWindow::traceNet() {
     std::cerr << "TRACE t=" << SDL_GetTicks() << " " << line << "\n";
 }
 
+void GameWindow::traceRevision(const char* part) {
+    if (!options_.netTrace) return;
+    const uint64_t r = netClient_ ? netClient_->mirrorRevision() : play_.host().revision();
+    if (r == tracedRevision_) return;
+    tracedRevision_ = r;
+    std::cerr << "TRACE rev=" << r << " " << part << " pres=" << screen_.presentationNow() << "\n";
+}
+
 void GameWindow::updateNet() {
     traceNet();
+    for (const GameScreen::ViewPass& v : screen_.takeViewPasses()) { // this window's player drove on
+        const ViewPassMessage m{v.turn, v.x, v.y};
+        if (netHost_) netHost_->shareViewPass(m);
+        else if (netClient_) netClient_->sendViewPass(m);
+    }
     if (netHost_) {
+        // Protocol 12: this frame's clocks first; every client's window shows this frame
+        // kPresentationDelayMs later (NetClientSession::update).
+        screen_.setFrameHostMs(frameTicks_);
+        netHost_->beginFrame(frameTicks_, screen_.presentationNow(), screen_.sceneNow());
+        traceRevision("frame");
         netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
@@ -159,11 +207,12 @@ void GameWindow::updateNet() {
         }
     }
     if (netClient_) {
+        updateHeldReplay(); // a held input whose point this window has reached now
         netClient_->update();
-        if (const ShowState* show = netClient_->show()) {
-            followHostShow(*show);
-            screen_.followSlot(show->slot); // another player's spin as his window plays it
-        }
+        if (const TickMessage* f = netClient_->frame()) // the host frame shown: its clocks
+            screen_.followFrame(f->hostMs, f->presentationMs, f->sceneMs, SDL_GetTicks());
+        traceRevision(netClient_->frameTaken() ? "frame" : "frame-none");
+        followHost();
         const Game& g = play_.game(); // this player's own spin: its events for the others
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
@@ -173,9 +222,42 @@ void GameWindow::updateNet() {
     }
 }
 
+// A client's window takes the host window's show (ShowState) of the host frame it shows:
+// after the frame's first part (update) and after its input part (eventsPart: then also the
+// computer's window steps the host's window made in its frame logic, so they come in the
+// same frame here).
+void GameWindow::followHost(bool eventsPart) {
+    if (!netClient_) return;
+    if (eventsPart) netClient_->drainEvents();
+    if (const ShowState* show = netClient_->show()) {
+        followHostShow(*show);
+        screen_.followSlot(show->slot); // another player's spin as his window plays it
+        if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
+        hostComputerOps_ = show->computerOps;
+        hostComputerCloses_ = show->computerCloses;
+        followHostSettings(*show);
+    }
+    if (!eventsPart || screen_.title() || !hostOpDue()) return;
+    updateComputerCard();
+    updateComputerTown();
+    updateComputerSale();
+    updateComputerShop();
+}
+
 // The network game ends (recomp): the client's connection is gone, or host or client left
 // for the title (MAIN1's Neues Spiel, 1060). Nothing of the session survives, so a game
 // loaded or started afterwards is a local game and never reaches the other machines.
+// RECOMP (round mp-net-hotseat): a client's window shows the view points and the map's
+// animations as the host's does ([Setup] Views, Animations); its own come back afterwards.
+void GameWindow::followHostSettings(const ShowState& host) {
+    Settings s = screen_.settings();
+    if ((s.value[Settings::Views] != 0) == host.views && (s.value[Settings::Animations] != 0) == host.animations) return;
+    if (!localSettings_) localSettings_ = s;
+    s.value[Settings::Views] = host.views ? 1 : 0;
+    s.value[Settings::Animations] = host.animations ? 1 : 0;
+    screen_.applySettings(s);
+}
+
 void GameWindow::endNetworkGame() {
     if (!netHost_ && !netClient_) return;
     netHost_.reset();
@@ -184,8 +266,20 @@ void GameWindow::endNetworkGame() {
     play_.hostClock().setPolicy(AckPolicy::Local);
     play_.hostClock().setMirrorHook({});
     play_.host().setNetworkGame(false);
+    play_.host().setMapCanvas(layout_.baseWidth); // this machine's original canvas again
     remoteSlot_ = -1;
+    replaySlot_ = -1;
+    heldReplay_.reset();
+    computerOps_ = hostComputerOps_ = 0;
+    computerCloses_ = hostComputerCloses_ = 0;
+    ownerBusy_ = false;
+    ownerAwait_ = 0;
     screen_.setFollowSlots({});
+    screen_.setCycleClock(0);
+    screen_.setFrameClock(false);
+    if (localSettings_) screen_.applySettings(*localSettings_); // this machine's own again
+    localSettings_.reset();
+    showSeen_ = 0;
     lobby_.close();
 }
 

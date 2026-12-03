@@ -66,6 +66,31 @@ void NetHostSession::update() {
         } else if (std::get_if<SnapshotRequestMessage>(&m)) {
             published_ = ~0ull; // sent again below
             sentShow_.reset();
+        } else if (auto* in = std::get_if<InputMessage>(&m)) {
+            // Only his own seat's input, and only while his player is the one whose input the
+            // host's window takes (seg1:00D2: everyone else's is dropped). The presentation
+            // point never lies ahead of the host's state (a later revision would hold every
+            // other client's stream for good).
+            const SlotControl& c = authority_.control(slot);
+            const bool owner = !inputOwner_ || inputOwner_() == slot;
+            in->revision = std::min(in->revision, authority_.revision());
+            if (in->slot == slot && owner && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (inputHook_) inputHook_(*in);
+                publish(true); // the state of its point first
+                relay(-1, *in); // also back to him: his window handles it in this frame (protocol 12)
+            }
+        } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
+            const SlotControl& c = authority_.control(slot);
+            if (Authority::actingSlot(game_) == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (viewPassHook_) viewPassHook_(*v);
+                relay(e.peer, *v);
+            }
+        } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
+            const SlotControl& c = authority_.control(slot);
+            if (d->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
+                if (doneHook_) doneHook_(slot, authority_.revision());
+                relay(e.peer, InputDoneMessage{slot, authority_.revision()});
+            }
         } else if (auto* sl = std::get_if<SlotShowMessage>(&m)) {
             // Only the player of the spin: the acting slot is this peer's network seat.
             const int acting = Authority::actingSlot(game_);
@@ -78,6 +103,24 @@ void NetHostSession::update() {
     publish();
 }
 
+void NetHostSession::relay(int except, const Message& m) {
+    const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
+    for (const auto& [peer, seat] : seats_)
+        if (peer != except && !lost_.count(seat)) net_.send(peer, frame);
+}
+
+void NetHostSession::beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs) {
+    tick_ = TickMessage{hostMs, presentationMs, sceneMs, false};
+    relay(-1, tick_);
+}
+
+void NetHostSession::beginEvents() {
+    TickMessage t = tick_;
+    t.events = true;
+    relay(-1, t);
+    publish(true); // what the frame logic made: a client takes it after its own frame logic
+}
+
 void NetHostSession::announcePending() {
     for (const PendingStep& p : clock_.pending())
         if (p.client != kHostClient && !announced_.count(p.id)) {
@@ -86,13 +129,13 @@ void NetHostSession::announcePending() {
         }
 }
 
-void NetHostSession::publish() {
+void NetHostSession::publish(bool force) {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
     const bool showChanged = !sentShow_ || *sentShow_ != show_;
     if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged) return;
-    const auto now = std::chrono::steady_clock::now();
-    if (now - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
-    lastPublish_ = now;
+    const auto clock = std::chrono::steady_clock::now();
+    if (!force && clock - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
+    lastPublish_ = clock;
     const bool changed = published_ != authority_.revision();
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);
@@ -170,6 +213,83 @@ void NetClientSession::update() {
             net_.disconnect(0);
             continue;
         }
+        if (const auto* t = std::get_if<TickMessage>(&m)) noteTick(*t);
+        inbox_.push_back(std::move(m));
+    }
+    frameTaken_ = false;
+    catchUp();
+    drain(Part::Frame);
+}
+
+void NetClientSession::release() {
+    held_ = false;
+    drain(frameTaken_ ? Part::Events : Part::Frame);
+}
+
+void NetClientSession::drainEvents() { drain(Part::Events); }
+
+// The host clock now is this clock plus the largest difference seen at a tick's arrival in the
+// last 512 ticks (a tick never arrives before it was sent: the largest is the least delayed).
+void NetClientSession::noteTick(const TickMessage& t) {
+    if (!clock_) return;
+    offsets_.push_back(int32_t(t.hostMs - clock_()));
+    if (offsets_.size() > 512) offsets_.pop_front();
+    hostOffset_ = uint32_t(*std::max_element(offsets_.begin(), offsets_.end()));
+}
+
+bool NetClientSession::due(const TickMessage& t) const {
+    if (!clock_ || !hostOffset_) return true;
+    return int32_t(clock_() + *hostOffset_ - t.hostMs) >= int32_t(kPresentationDelayMs);
+}
+
+namespace {
+bool frameTick(const Message& m) {
+    const auto* t = std::get_if<TickMessage>(&m);
+    return t && !t->events;
+}
+} // namespace
+
+// Behind: while the host frame after the next one is due as well, the next one is taken whole.
+void NetClientSession::catchUp() {
+    while (!held_ && !lost_) {
+        size_t first = 0;
+        while (first < inbox_.size() && !frameTick(inbox_[first])) ++first;
+        size_t next = first + 1;
+        while (next < inbox_.size() && !frameTick(inbox_[next])) ++next;
+        if (next >= inbox_.size() || !due(std::get<TickMessage>(inbox_[next]))) return;
+        for (size_t i = 0; i < next && !held_ && !lost_; ++i) {
+            Message m = std::move(inbox_.front());
+            inbox_.pop_front();
+            if (const auto* t = std::get_if<TickMessage>(&m)) {
+                if (!t->events) frame_ = *t;
+            } else {
+                handle(m);
+            }
+        }
+    }
+}
+
+void NetClientSession::drain(Part part) {
+    while (!held_ && !inbox_.empty() && !lost_) {
+        if (const auto* t = std::get_if<TickMessage>(&inbox_.front())) {
+            if (!t->events) { // a host frame: one per update, when due
+                if (part == Part::Events || frameTaken_ || !due(*t)) return;
+                frame_ = *t;
+                frameTaken_ = true;
+            } else if (part == Part::Frame && frameTaken_) {
+                return; // its input part comes with drainEvents
+            }
+            inbox_.pop_front();
+            continue;
+        }
+        Message m = std::move(inbox_.front());
+        inbox_.pop_front();
+        handle(m);
+    }
+}
+
+void NetClientSession::handle(Message& m) {
+    {
         if (auto* s = std::get_if<PublicSnapshotMessage>(&m)) {
             revision_ = s->revision;
             state_.reset();
@@ -196,6 +316,18 @@ void NetClientSession::update() {
             }
         } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
             show_ = sh->show;
+            ++showCount_;
+        } else if (auto* in = std::get_if<InputMessage>(&m)) {
+            // The window holds the stream until its presentation reached the owner's point.
+            if (in->slot == slot_) {
+                if (ownHook_) ownHook_(*in); // its own, sent back (protocol 12)
+            } else if (inputHook_ && !inputHook_(*in)) {
+                held_ = true;
+            }
+        } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
+            if (viewPassHook_) viewPassHook_(*v);
+        } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
+            if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());
@@ -275,6 +407,18 @@ void NetClientSession::sendSlotShow(const SlotShow& slot) {
     if (sentSlot_ && *sentSlot_ == slot) return;
     sentSlot_ = slot;
     net_.send(0, ProtocolCodec::encode(SlotShowMessage{slot}));
+}
+
+void NetClientSession::sendInput(const InputMessage& input) {
+    net_.send(0, ProtocolCodec::encode(input));
+}
+
+void NetClientSession::sendViewPass(const ViewPassMessage& pass) {
+    net_.send(0, ProtocolCodec::encode(pass));
+}
+
+void NetClientSession::sendInputDone() {
+    net_.send(0, ProtocolCodec::encode(InputDoneMessage{slot_, 0}));
 }
 
 void NetClientSession::presentationDone(uint64_t pending) {

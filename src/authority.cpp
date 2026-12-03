@@ -247,15 +247,13 @@ CommandResult Authority::submit(const Command& sent) {
                                  || command.kind == CommandKind::RisikoStop);
     Rejection why = command.expectedRevision != revision_ && !anyRevision ? Rejection::StaleRevision
                                                                           : senderCheck(command);
-    if (why == Rejection::None && command.client != kHostClient) { // the host judges its own view
-        if (command.kind == CommandKind::CancelRoll) {
-            if (reelsDrawn_) command.a = reelsDrawn_() ? 1 : 0;
-            else why = Rejection::NoHostView;
-        } else if (command.kind == CommandKind::PressReturn) {
-            if (aligned_) command.a = aligned_() ? 1 : 0;
-            else why = Rejection::NoHostView;
-        }
-    }
+    // Round mp-net-hotseat: the owner's window decides what depends on its presentation
+    // timing (the reels drawn at his cancel, his vehicle aligned at his Return), so his
+    // command keeps his value (0 or 1); before, the host's own view replaced it (A3b) and a
+    // host whose drawn vehicle had not stopped refused his arrival for ever.
+    if (why == Rejection::None && command.client != kHostClient
+        && (command.kind == CommandKind::CancelRoll || command.kind == CommandKind::PressReturn))
+        command.a = command.a ? 1 : 0;
     if (why == Rejection::None) why = legality(game_, command);
     if (why == Rejection::None) {
         const bool quiet = command.kind == CommandKind::Step && game_.stepRefusedQuietly(Direction(command.a));

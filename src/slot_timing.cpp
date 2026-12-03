@@ -117,6 +117,8 @@ SlotShow SlotTiming::show(int32_t spin) const {
     s.stopPass = stopKeyPass_;
     s.released = released_ != kNever;
     s.cancelled = cancelled_;
+    s.leverAt = lever_;
+    s.releasedAt = released_;
     return s;
 }
 
@@ -137,8 +139,9 @@ int SlotTiming::follow(const SlotShow& show, uint32_t now) {
     if (show.lever) {
         // The lever placed so that the reported pass is now (never before the slide-in,
         // never later than a lever placed before: a follower is not set back).
+        // Protocol 12: his window's lever time as it is (every window runs on the host's clock).
         const uint32_t back = uint32_t(std::max(0, int(show.pass))) * kTickMs;
-        const uint32_t at = std::max(slidIn_, now >= back ? now - back : 0u);
+        const uint32_t at = std::max(slidIn_, show.leverAt != kNever ? show.leverAt : now >= back ? now - back : 0u);
         if (lever_ == kNever || at < lever_) {
             if (lever_ == kNever) taken |= 1;
             lever_ = at;
@@ -153,7 +156,8 @@ int SlotTiming::follow(const SlotShow& show, uint32_t now) {
     if (changed) recompute();
     if (show.released && released_ == kNever && lever_ != kNever) {
         const uint32_t stop = stopTime();
-        released_ = stop == kNever ? now : std::max(now, stop);
+        const uint32_t key = show.releasedAt != kNever ? show.releasedAt : now;
+        released_ = stop == kNever ? key : std::max(key, stop);
     }
     return taken;
 }

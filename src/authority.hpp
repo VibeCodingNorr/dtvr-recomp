@@ -167,8 +167,9 @@ public:
     // The host's own presentation (stage A3b). CancelRoll.a (the reels drawn: the lever's
     // callback seg2:7671 had set them turning, one draw of the generator) and
     // PressReturn.a (the vehicle on the cell grid, seg2:2C0F) are views of the slot window
-    // and the drawn vehicle. A remote sender's values are replaced by the host's; without
-    // a view such a command is refused (NoHostView). Local commands keep their values.
+    // and the drawn vehicle. Since round mp-net-hotseat the owner's window decides them: a
+    // remote sender's values are kept (the views stay for the host's own use; NoHostView is
+    // no longer given). Local commands keep their values.
     void setHostView(std::function<bool()> reelsDrawn, std::function<bool()> aligned) {
         reelsDrawn_ = std::move(reelsDrawn);
         aligned_ = std::move(aligned);

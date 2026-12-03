@@ -28,6 +28,13 @@ public:
     void setRate(int rate, uint32_t realMs);
     void setPaused(bool paused, uint32_t realMs);
     uint32_t now() const { return now_; }
+    // RECOMP (network game): a client's window shows the host window's frames, whose
+    // presentation time it takes as it is (the next update counts from `realMs`).
+    void follow(uint32_t now, uint32_t realMs) {
+        now_ = now;
+        lastReal_ = realMs;
+        started_ = true;
+    }
     int rate() const { return rate_; }
     bool paused() const { return paused_; }
 

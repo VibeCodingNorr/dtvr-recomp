@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <deque>
 #include <functional>
 #include <set>
 #include <string>
@@ -52,9 +53,37 @@ public:
     // handed to the window at once, before any later command of his is taken (his
     // CancelRoll reads the host's view of the reels). Only the acting slot's player's.
     void setSlotHook(std::function<void(const SlotShow&)> hook) { slotHook_ = std::move(hook); }
+    // RECOMP (protocol 11): the input owner's window input. A network player's (only for his
+    // own seat) is handed to the window at once, in the order of his messages (before the
+    // commands it produced), and relayed to every other client; InputDone goes out with the
+    // host's revision after his commands. shareInput / shareInputDone send the host's own.
+    void setInputHooks(std::function<void(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
+        inputHook_ = std::move(input);
+        doneHook_ = std::move(done);
+    }
+    // The slot whose input the host's window takes now (GameWindow::sharedOwner): a network
+    // player's input is taken only while he is that owner (tester, round mp-net-hotseat3: a
+    // modified client rolled for the host by sending his own slot's keys on the host's turn).
+    void setInputOwner(std::function<int()> owner) { inputOwner_ = std::move(owner); }
+    void shareInput(const InputMessage& input) {
+        publish(true); // the state the input's point names goes out before it
+        relay(-1, input);
+    }
+    void shareInputDone(int slot) { relay(-1, InputDoneMessage{slot, authority_.revision()}); }
+    // RECOMP: view-point drive-ons of the owner (the host's own, or relayed from the acting
+    // network player's machine to the other clients and the hook).
+    void shareViewPass(const ViewPassMessage& pass) { relay(-1, pass); }
+    void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
+    // RECOMP (protocol 12): the start of the host window's frame with its clocks (sent before
+    // anything else of the frame), and the start of its input part, which begins with the
+    // state the frame logic made. See TickMessage.
+    void beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs);
+    void beginEvents();
 
 private:
-    void publish();
+    void relay(int except, const Message& m); // to every playing peer but `except`
+    TickMessage tick_;
+    void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();
     int slotOf(int peer) const;
     void send(int peer, const Message& m) { net_.send(peer, ProtocolCodec::encode(m)); }
@@ -79,6 +108,10 @@ private:
     ShowState show_;
     std::optional<ShowState> sentShow_;
     std::function<void(const SlotShow&)> slotHook_;
+    std::function<void(const InputMessage&)> inputHook_;
+    std::function<void(int, uint64_t)> doneHook_;
+    std::function<void(const ViewPassMessage&)> viewPassHook_;
+    std::function<int()> inputOwner_;
 };
 
 class NetClientSession {
@@ -115,8 +148,39 @@ public:
     void requestSnapshot();
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
+    uint32_t showCount() const { return showCount_; } // ShowMessages taken so far
+    // The window's clock (ms); the host's clock minus it, taken when a ShowMessage arrives.
+    void setClock(std::function<uint32_t()> clock) { clock_ = std::move(clock); }
+    std::optional<uint32_t> hostClockOffset() const { return hostOffset_; }
     // RECOMP: this client's slot window of its own spin, sent when it changed.
     void sendSlotShow(const SlotShow& slot);
+    // RECOMP (protocol 11): this client's player's window input (before it is handled) and
+    // its end (after); another owner's, relayed by the host, reaches the hooks at once, in
+    // order with the mirrors.
+    void sendInput(const InputMessage& input);
+    void sendInputDone();
+    void sendViewPass(const ViewPassMessage& pass);
+    void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
+    // The input hook returns false when the window keeps the input until its presentation
+    // has reached the owner's point: the host's later messages wait (in order) until release().
+    void setInputHooks(std::function<bool(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
+        inputHook_ = std::move(input);
+        doneHook_ = std::move(done);
+    }
+    // Protocol 12: this client's own input as the host sent it back (in the frame it took it).
+    void setOwnInputHook(std::function<void(const InputMessage&)> hook) { ownHook_ = std::move(hook); }
+    void release();
+    bool held() const { return held_; }
+    // RECOMP (protocol 12): the host's frames (TickMessage). update() takes at most one host
+    // frame, kPresentationDelayMs after the host made it (on the host clock, estimated from
+    // the ticks' arrival), up to its input part; drainEvents() takes the input part. A client
+    // that has fallen behind takes the older frames whole. Messages before the first tick
+    // are taken at once.
+    static constexpr uint32_t kPresentationDelayMs = 40;
+    void drainEvents();
+    // The host frame the window shows now (none before the first).
+    const TickMessage* frame() const { return frame_ ? &*frame_ : nullptr; }
+    bool frameTaken() const { return frameTaken_; } // a host frame was taken by the last update()
 
 private:
     NetTransport& net_;
@@ -134,6 +198,24 @@ private:
     uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;
+    uint32_t showCount_ = 0;
+    std::function<uint32_t()> clock_;
+    std::optional<uint32_t> hostOffset_;
+    enum class Part { Frame, Events };
+    void drain(Part part);
+    void catchUp();
+    bool due(const TickMessage& t) const;
+    void noteTick(const TickMessage& t);
+    std::optional<TickMessage> frame_;
+    bool frameTaken_ = false;
+    std::deque<int32_t> offsets_; // host clock minus this clock at the ticks' arrival (the latest)
+    void handle(Message& m);
+    std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)
+    bool held_ = false;
+    std::function<bool(const InputMessage&)> inputHook_;
+    std::function<void(const ViewPassMessage&)> viewPassHook_;
+    std::function<void(int, uint64_t)> doneHook_;
+    std::function<void(const InputMessage&)> ownHook_;
     bool lost_ = false;
     std::string reason_;
 };

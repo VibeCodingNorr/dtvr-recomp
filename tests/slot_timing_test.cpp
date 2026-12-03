@@ -58,7 +58,9 @@ int main() {
         CHECK(t.key(in + uint32_t(stop + 1) * T) == 0); // state 3: a further key does nothing
         uint32_t now = in + uint32_t(stop) * T;
         while (!t.stopped(now)) now += T;
+        CHECK(!t.released(now));
         CHECK(t.active(now) && t.key(now) == 2);
+        CHECK(t.released(now)); // seg2:6B08: its sound 2, then the slide-out
         CHECK(t.show(4).released);
         CHECK(t.active(now + SlotTiming::kSlideTime - 1) && !t.active(now + SlotTiming::kSlideTime));
     }
@@ -69,11 +71,38 @@ int main() {
         CHECK(t.leverPulled(in) && !t.leverPulled(in - 1));
         uint32_t now = in;
         while (!t.stopped(now)) now += T;
+        CHECK(!t.released(now + SlotTiming::kComputerHold - 1) && t.released(now + SlotTiming::kComputerHold));
         CHECK(t.active(now + SlotTiming::kComputerHold + SlotTiming::kSlideTime - 1));
         CHECK(!t.active(now + SlotTiming::kComputerHold + SlotTiming::kSlideTime + T));
     }
-    // Recomp: a follower plays the player's spin from his events: no keys of its own, the
-    // same lever, stop pass and frames, the slide-out when he lets it go.
+    // Protocol 12: every window runs on the host's presentation clock, so a follower takes
+    // the roller's lever and slide-out times as they are: the same frames at the same time,
+    // however late the messages come.
+    {
+        SlotTiming roller, follower;
+        roller.start(reels, 0, SlotTiming::Mode::Keys);
+        follower.start(reels, 0, SlotTiming::Mode::Follow);
+        CHECK(roller.key(in + 3) == 1);
+        CHECK(follower.follow(roller.show(1), in + 3 + 2 * T) == 1); // two passes late
+        CHECK(follower.passAt(in + 3) == 0 && follower.leverPulled(in + 3) && !follower.leverPulled(in + 2));
+        const int stop = firstStopPass(reels);
+        CHECK(roller.key(in + 3 + uint32_t(stop) * T + 7) == 3);
+        CHECK(follower.follow(roller.show(1), in + 3 + uint32_t(stop + 3) * T) == 2);
+        for (int p = 0; p < stop + 200; p += 7) CHECK(frames(follower, p) == frames(roller, p));
+        uint32_t now = in + 3 + uint32_t(stop) * T;
+        while (!roller.stopped(now)) now += T;
+        CHECK(roller.key(now + 11) == 2);
+        follower.follow(roller.show(1), now + 11 + 5 * T);
+        CHECK(follower.active(now + 11 + SlotTiming::kSlideTime - 1) && !follower.active(now + 11 + SlotTiming::kSlideTime));
+        CHECK(roller.active(now + 11 + SlotTiming::kSlideTime - 1) && !roller.active(now + 11 + SlotTiming::kSlideTime));
+    }
+    // Without the times (a report of protocol 10, `legacy`): a follower plays the player's spin
+    // from his events: no keys of its own, the same lever, stop pass and frames, the slide-out
+    // when he lets it go.
+    const auto legacy = [](SlotShow s) {
+        s.leverAt = s.releasedAt = SlotTiming::kNever;
+        return s;
+    };
     {
         SlotTiming roller, follower;
         roller.start(reels, 0, SlotTiming::Mode::Keys);
@@ -81,19 +110,19 @@ int main() {
         CHECK(follower.key(1000) == 0 && !follower.leverPulled(1000)); // waits for his lever
         CHECK(roller.key(in) == 1);
         const uint32_t lag = 100; // each message arrives 100 ms later
-        CHECK(follower.follow(roller.show(1), in + lag) == 1);
-        CHECK(follower.follow(roller.show(1), in + lag + 5 * T) == 0); // taken once
+        CHECK(follower.follow(legacy(roller.show(1)), in + lag) == 1);
+        CHECK(follower.follow(legacy(roller.show(1)), in + lag + 5 * T) == 0); // taken once
         const int stop = firstStopPass(reels);
         CHECK(roller.key(in + uint32_t(stop) * T) == 3);
         const uint32_t seen = in + lag + uint32_t(stop) * T;
-        CHECK(follower.follow(roller.show(1), seen) == 2);
+        CHECK(follower.follow(legacy(roller.show(1)), seen) == 2);
         CHECK(follower.stopKeyPass() == stop && follower.passAt(seen) == stop);
         for (int p = 0; p < stop + 200; p += 7) CHECK(frames(follower, p) == frames(roller, p));
         uint32_t now = in + uint32_t(stop) * T;
         while (!roller.stopped(now)) now += T;
         CHECK(roller.key(now) == 2);
         CHECK(follower.active(now + lag));
-        follower.follow(roller.show(1), now + lag);
+        follower.follow(legacy(roller.show(1)), now + lag);
         CHECK(follower.active(now + lag + SlotTiming::kSlideTime - 1) && !follower.active(now + lag + SlotTiming::kSlideTime));
     }
     // A lever message later than the stop's catches up (the pass reported is reached at
@@ -103,13 +132,13 @@ int main() {
         roller.start(reels, 0, SlotTiming::Mode::Keys);
         follower.start(reels, 0, SlotTiming::Mode::Follow);
         roller.key(in);
-        follower.follow(roller.show(1), in + 300); // 300 ms late
+        follower.follow(legacy(roller.show(1)), in + 300); // 300 ms late
         const int stop = firstStopPass(reels);
         roller.key(in + uint32_t(stop) * T);
         const uint32_t seen = in + 100 + uint32_t(stop) * T; // 100 ms late
-        follower.follow(roller.show(1), seen);
+        follower.follow(legacy(roller.show(1)), seen);
         CHECK(follower.passAt(seen) == stop);
-        SlotShow old = roller.show(1);
+        SlotShow old = legacy(roller.show(1));
         old.pass = 0;
         follower.follow(old, seen + 40 * T);
         CHECK(follower.passAt(seen + 40 * T) == stop + 40);

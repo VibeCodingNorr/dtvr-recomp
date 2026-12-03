@@ -49,6 +49,9 @@ public:
     void clear() { stage_ = Stage::Done; plan_.clear(); }
     bool active() const { return stage_ != Stage::Done; }
     CardShopOp poll(uint32_t now, const CardShopState& shop);
+    // RECOMP (network client): the host's window has made the next key already; the wait
+    // before it is over here too (the key comes at the host's time, not this window's).
+    void expireWait() { waitMs_ = 0; }
     size_t entry() const { return next_; } // the plan entry being played
 
 private:

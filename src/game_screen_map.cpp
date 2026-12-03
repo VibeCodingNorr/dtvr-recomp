@@ -42,6 +42,9 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
             key = balloonAnimKey_;
             facing = std::clamp(key % 8, 1, 4);
         }
+        // RECOMP (network game): the first animation runs from pass 0 of the host's clock, not
+        // from this window's first frame, so every machine draws the same frame.
+        if (frameClock_ && anim_[size_t(p)].key() < 0) anim_[size_t(p)].select(key, 0);
         if (rephase) anim_[size_t(p)].rephase(key, tick, 4 - p); // seg2:5E55-5E7D: +0x1E = 4 - slot
         else anim_[size_t(p)].select(key, tick);
         const int frameNo = anim_[size_t(p)].frame(tick) + 1;

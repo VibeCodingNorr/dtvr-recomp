@@ -44,6 +44,9 @@ public:
     void clear() { stage_ = Stage::Done; }
     bool active() const { return stage_ != Stage::Done; }
     ForcedSaleOp poll(uint32_t now, const ForcedSaleState& statistics);
+    // RECOMP (network client): the host's window has made the next key already; the wait
+    // before it is over here too (the key comes at the host's time, not this window's).
+    void expireWait() { waitMs_ = 0; }
     size_t entry() const { return next_; }
     // A wait inside the window procedure's answer to the last key, before the executor's
     // own wait (seg1:5896: seg6:0F60(0x2EE) when the sale lifts the lock).

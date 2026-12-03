@@ -289,11 +289,17 @@ void GameScreen::advanceVehicles(Uint32 now) {
         }
     }
     const Uint32 elapsed = advanced_ ? now - lastAdvance_ : 0;
+    int ticks = 0;
+    if (frameClock_) { // a network game: the passes on whole multiples of the host's clock
+        ticks = advanced_ ? std::max(0, int(now / kVehicleTickMs) - int(lastAdvance_ / kVehicleTickMs)) : 0;
+        carry_ = now % kVehicleTickMs;
+    } else {
+        carry_ += elapsed;
+        ticks = int(carry_ / kVehicleTickMs);
+        carry_ %= kVehicleTickMs;
+    }
     lastAdvance_ = now;
     advanced_ = true;
-    carry_ += elapsed;
-    const int ticks = int(carry_ / kVehicleTickMs);
-    carry_ %= kVehicleTickMs;
     dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
     advanceBalloon(); // seg3:28ED runs its own frames: no drive, no Dr. Drago (seg2:1C37)
     for (int p = 0; p < kPlayerSlots; ++p) {
@@ -321,6 +327,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
                 airSet_[size_t(p)] = true;
                 if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
             } else {
+                if (trace_) std::cerr << "TRACE step p=" << p << " " << from << "->" << field << " pres=" << now << "\n";
                 stepPending_[size_t(p)] = true; // consumed by the next movement tick
                 labelField_ = -1;               // seg2:1F36: leaving a field clears DS:B632
                 queueDragoTrail(p, from, 0); // seg2:1FF5: the field the holder leaves
@@ -335,9 +342,15 @@ void GameScreen::advanceVehicles(Uint32 now) {
         noteDragoPass(p, 0, at);
         auto sign = [](int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; };
         const bool viewsOn = settings_.value[Settings::Views] != 0;
-        if (viewStop_ && p == game_.currentPlayer() && arrowHeld_) { // a direction key drives on
+        // A direction key drives on (DS:A77A when the vehicle waits). Recomp, a network game:
+        // when that key came is the owner's presentation timing, so a followed player's
+        // vehicle drives on when his window did (ViewPassMessage), not by the key here.
+        const bool followed = followSlots_[size_t(p & 7)] && !game_.isComputer(p);
+        if (viewStop_ && p == game_.currentPlayer()
+            && (followed ? ownerPassed(viewCell_) : arrowHeld_)) {
             viewStop_ = false;
             viewPassed_ = viewCell_;
+            if (!followed) viewPasses_.push_back(ViewPass{game_.turnSerial(), viewCell_.x, viewCell_.y});
         }
         for (int t = 0; t < ticks; ++t) {
             if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point
@@ -598,7 +611,7 @@ SDL_Point GameScreen::viewOrigin() const {
 // (seg5:2FB4) while [Setup] Colorcycle is on.
 void GameScreen::cyclePalette(bool on) {
     if (!world_ || !world_->format->palette || world_->format->palette->ncolors < 0x9A) return;
-    const int phase = on ? int(SDL_GetTicks() / 50 % 10) : 0;
+    const int phase = on ? int(cycleNow() / 50 % 10) : 0;
     if (phase == cyclePhase_) return;
     cyclePhase_ = phase;
     SDL_Color colors[10];
@@ -649,7 +662,12 @@ void GameScreen::updateRouteArrows() {
         return;
     }
     const int field = game_.playerField(p);
-    if (p == arrowsPlayer_ && field == arrowsField_ && game_.turnSerial() == arrowsTurn_) return;
+    // The destination too: a network client's window built them for its own title game
+    // before the host's state came (round mp-net-hotseat3: the arrows pointed elsewhere).
+    if (p == arrowsPlayer_ && field == arrowsField_ && game_.turnSerial() == arrowsTurn_
+        && game_.destination() == arrowsDestination_)
+        return;
+    arrowsDestination_ = game_.destination();
     arrowsPlayer_ = p;
     arrowsField_ = field;
     arrowsTurn_ = game_.turnSerial();
@@ -701,9 +719,10 @@ void GameScreen::drawSurroundingsArrows(const SDL_Rect& target, SDL_Point origin
 }
 
 void GameScreen::tickAmbient(bool views) {
-    const Uint32 now = SDL_GetTicks();
+    const Uint32 now = frameClock_ ? frameHostMs_ : SDL_GetTicks(); // network: the host's frame
     // seg8:83B4: without [Setup] Animations nothing moves (the tiles keep their state).
     if (!ambientMap_ || !world_ || settings_.value[Settings::Animations] == 0) { ambientLast_ = now; return; }
+    if (frameClock_) ambientLast_ -= ambientLast_ % kVehicleTickMs; // passes on whole multiples
     int passes = int((now - ambientLast_) / kVehicleTickMs); // one per idle pass of seg2:1C37
     if (passes <= 0) return;
     ambientLast_ += Uint32(passes) * kVehicleTickMs;
@@ -717,6 +736,11 @@ void GameScreen::tickAmbient(bool views) {
     const std::array<int, 4> view{origin.x / WorldMap::kTile, origin.y / WorldMap::kTile, size.width, size.height};
     if (view != ambientView_) {
         ambientView_ = view;
+        // RECOMP (network game): the original draws these numbers from the game's rand at a
+        // rate that depends on waiting (ambient.hpp), the rebuild from a generator of its own;
+        // so that every machine's window shows the same animations, it starts the objects of a
+        // new view from a value of that view (the windows change their view in the same frame).
+        if (frameClock_) ambientRng_.srand(uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]));
         ambient_.setView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
     }
     for (int i = 0; i < passes; ++i) ambient_.tick(*ambientMap_, ambientRng_, changed, sounds);
@@ -756,7 +780,7 @@ void GameScreen::drawMap() {
         } catch (const std::exception&) {
             ambientMap_.reset();
         }
-        ambientLast_ = SDL_GetTicks();
+        ambientLast_ = frameClock_ ? frameHostMs_ : SDL_GetTicks();
         worldSeason_ = season;
         if (world_ && world_->format->palette && world_->format->palette->ncolors >= 0x9A)
             for (int i = 0; i < 10; ++i) cycleBase_[size_t(i)] = world_->format->palette->colors[0x90 + i];
@@ -880,6 +904,7 @@ void GameScreen::draw() {
                     p >= 0 && game_.isComputer(p) ? SlotTiming::Mode::Automatic
                     : p >= 0 && followSlots_[size_t(p & 7)] ? SlotTiming::Mode::Follow : SlotTiming::Mode::Keys);
         reelsPending_ = true; // the reels turn once the window has slid in
+        slotOutSound_ = true;
     }
     updateSlotFollow(slotNow);
     if (reelsPending_ && slot_.running(slotNow)) {
@@ -893,6 +918,13 @@ void GameScreen::draw() {
             sound_->stop(3);
             sound_->play(4, 6);
         }
+    }
+    // seg2:6B08: the key after the count plays seg1:2C9B(1, 2, 0) — sound 2 on channel 1,
+    // as the lever (6A97) and the stop key (6AF7) — before the slide-out (67B8); a
+    // computer's key posted after its hold (seg2:664E) takes the same path.
+    if (slotOutSound_ && slot_.timing().released(slotNow)) {
+        slotOutSound_ = false;
+        if (sound_) sound_->play(1, 2);
     }
     slot_.draw(layout_.mapClient(), slotNow); // a child of the map window: client coordinates
     if (estates_.isOpen()) {

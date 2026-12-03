@@ -8,7 +8,9 @@ int HostClock::waitsFor(const Authority& authority, ClockKind kind) {
     case ClockKind::FinishSpin:      // the slot window closes on the player's key (seg2:6B08)
     case ClockKind::SettleLastField: // his drawn vehicle reaches its last field (seg2:1CB0)
     case ClockKind::FlightReturn:    // the balloon has set him down (seg3:3302)
-    case ClockKind::AutoEndTurn: {   // the windows of his stop are closed (seg2:1618)
+    case ClockKind::AutoEndTurn:     // the windows of his stop are closed (seg2:1618)
+    case ClockKind::RisikoTick: {    // his light loop's wait passed (seg7:68C5): his presses
+                                     // before it count (user decision 2026-12-02, his screen)
         const Game& g = authority.game();
         const int slot = Authority::actingSlot(g);
         if (slot < 0 || slot >= kPlayerSlots || g.isComputer(slot)) return kHostClient;

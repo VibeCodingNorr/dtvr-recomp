@@ -3,7 +3,6 @@
 // codec and a byte-wise frame reader, a viewer's PublicState over the wire, Hello
 // matching, bounds, and fuzzed frames (mutated, cut, extended, random) that must be
 // refused or decode to valid fields, never crash.
-#include "client_view.hpp"
 #include "protocol.hpp"
 #include "save.hpp"
 #include "snapshot.hpp"
@@ -236,7 +235,7 @@ int main() {
         CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow.back() = 2; // a flag is 0 or 1
+        badShow[badShow.size() - 15] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count
@@ -252,9 +251,9 @@ int main() {
         auto badSlot = ProtocolCodec::encode(SlotShowMessage{SlotShow{4, true, 3, -2, false, false}});
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
         badSlot = ProtocolCodec::encode(SlotShowMessage{slot});
-        badSlot.back() = 2; // a flag is 0 or 1
+        badSlot[badSlot.size() - 9] = 2; // a flag is 0 or 1 (the last one before the two times)
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badSlot.begin() + 4, badSlot.end()), board, towns, out, error));
-        // A notice keeps its maker (protocol 9): the client's window needs it (client_view).
+        // A notice keeps its maker (protocol 9).
         Notice made;
         made.text = 5321;
         made.actor = 2;
@@ -264,13 +263,83 @@ int main() {
         bool refused = false;
         try { refused = !roundTrip(NoticesMessage{{made}}, towns, out); } catch (const std::exception&) { refused = true; }
         CHECK(refused);
-        // The client's view of other players' messages and offers (recomp).
-        CHECK(client_view::askedPlayer(3, 1, 0, 2) == 3);  // a sleeper's own (candidate)
-        CHECK(client_view::askedPlayer(-1, 1, 2, 2) == 1); // another player's message in my turn
-        CHECK(client_view::askedPlayer(-1, 1, 2, -1) == 2); // local play: the current player (rally.exe)
-        CHECK(client_view::askedPlayer(-1, -1, 2, 2) == 2);
-        CHECK(client_view::offerShown(1, 1, -1) && client_view::offerShown(2, 0, 2) && !client_view::offerShown(1, 2, 2));
-        CHECK(!client_view::offerShown(-1, 1, 2) && client_view::offerShown(-1, 2, 2));
+        // The input owner's window input (protocol 11).
+        InputMessage key;
+        key.slot = 3;
+        key.kind = InputKind::KeyDown;
+        key.key = 13;
+        key.mod = 0x40;
+        key.repeat = true;
+        CHECK(roundTrip(key, towns, out) && std::get<InputMessage>(out) == key);
+        InputMessage click;
+        click.slot = 1;
+        click.kind = InputKind::ButtonDown;
+        click.button = 1;
+        click.clicks = 2;
+        click.x = 838;
+        click.y = 710;
+        click.anchor = InputAnchor::Right; // protocol 12: relative to its window
+        click.base = 1024;
+        CHECK(roundTrip(click, towns, out) && std::get<InputMessage>(out) == click);
+        { // an unknown anchor or an implausible canvas width is refused
+            auto bad = ProtocolCodec::encode(click);
+            bad[4 + 1 + 1 + 1 + 4 + 2 + 1 + 1 + 1 + 4 + 4] = kInputAnchors;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            InputMessage tiny = click;
+            tiny.base = 10;
+            bad = ProtocolCodec::encode(tiny);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        { // the owner's mouse position with every button held (the mask, tester round 3)
+            InputMessage motion = click;
+            motion.kind = InputKind::Motion;
+            motion.button = kMotionButtons;
+            CHECK(roundTrip(motion, towns, out) && std::get<InputMessage>(out) == motion);
+            motion.button = kMotionButtons + 1;
+            auto bad = ProtocolCodec::encode(motion);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            InputMessage press = click;
+            press.button = 6; // no such button
+            bad = ProtocolCodec::encode(press);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        // The owner's drive-on at a view point (protocol 11).
+        CHECK(roundTrip(ViewPassMessage{12, 100, 200}, towns, out) && std::get<ViewPassMessage>(out).turn == 12
+              && std::get<ViewPassMessage>(out).x == 100 && std::get<ViewPassMessage>(out).y == 200);
+        auto badPass = ProtocolCodec::encode(ViewPassMessage{12, -1, 200});
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badPass.begin() + 4, badPass.end()), board, towns, out, error));
+        // The host's frames (protocol 12).
+        CHECK(roundTrip(TickMessage{123456, 7890, 4321, true}, towns, out)
+              && std::get<TickMessage>(out) == (TickMessage{123456, 7890, 4321, true}));
+        corpus.push_back(ProtocolCodec::encode(click));
+        auto badInput = ProtocolCodec::encode(click);
+        badInput[6] = 9; // no such kind
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
+        badInput = ProtocolCodec::encode(click);
+        badInput[5] = 8; // no such slot
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
+        { // the presentation point: revision first, then the message, then the standing vehicle
+            InputMessage owner, here;
+            owner.revision = 5, owner.field = 12, owner.notice = 3;
+            here.revision = 4;
+            CHECK(!inputPointReached(owner, here));
+            here.revision = 6;
+            CHECK(inputPointReached(owner, here));
+            here.revision = 5, here.notice = 2;
+            CHECK(!inputPointReached(owner, here));
+            here.notice = 3, here.field = 11;
+            CHECK(!inputPointReached(owner, here));
+            here.field = 12, here.moving = true;
+            CHECK(!inputPointReached(owner, here));
+            here.moving = false;
+            CHECK(inputPointReached(owner, here));
+            owner.moving = true, here.field = 30;
+            CHECK(inputPointReached(owner, here));
+            owner.notice = -1; // the owner had no message, this window still shows one
+            CHECK(!inputPointReached(owner, here));
+        }
+        CHECK(roundTrip(InputDoneMessage{2, 77}, towns, out) && std::get<InputDoneMessage>(out).revision == 77
+              && std::get<InputDoneMessage>(out).slot == 2);
         // The lobby (protocol 8: a reopened game's waiting slots and the resumed flag).
         LobbyMessage lobby;
         lobby.you = 3;

@@ -89,6 +89,12 @@ private:
     bool waitLogo(bool hold);
     static constexpr Uint32 kFrameMs = 16; // recomp frame period (as the former fixed wait)
     static void waitFrame(Uint32 frameStart);
+    static long long wallMs();
+    static void waitWallFrame();                  // --shot-every: frames on the wall clock's grid
+    void shootEvery();                            // --shot-every: numbered screenshot and stamp
+    std::string windowStamp();
+    long long frameWall_ = 0;                     // the current frame's start on the wall clock
+    Uint32 frameTicks_ = 0;                       // the current frame's start (SDL ticks)
     bool swallowLogoSkip(const SDL_Event& event); // the rest of the key / click that ended the logo
     Settings menuSettings();                 // the layout in use (--[no-]widescreen may override the setting)
     void applySettings(const Settings& s);   // saved; the OPTION window shows the same smoothing
@@ -152,18 +158,60 @@ private:
     HelloMessage lobbyHello() const;
     // game_window_net.cpp: the running network game (recomp, stage B4b)
     bool elsewhere(int slot) const;
-    bool networkPlayer(int slot) const; // recomp: the host's view of a network player's slot
     void startHostSession(LobbyHost& host);
     void startClientSession(LobbyClient& client);
     void updateNet();
     void answerPause(const LobbyScreen::Result& r);
     void endNetworkGame(); // recomp: the session ends (title, lost connection)
     void traceNet();       // developer option --net-trace
+    // Recomp (protocol 11, the network game as the hotseat screen): the input owner's
+    // window input goes to every machine; the others replay it (game_window_share.cpp).
+    void dispatchEvent(const SDL_Event& event);
+    std::optional<InputMessage> sharedInput(const SDL_Event& event);
+    void replayInput(const InputMessage& input);
+    void ownInput(const InputMessage& input);    // a client's own, sent back by the host
+    void followHost(bool eventsPart = false);     // a client: the host's show of the frame shown
+    static SDL_Event eventOf(const InputMessage& input, SDL_Point& mouse);
+    bool windowOverMap();                          // a window over the map takes a point
+    void anchor(InputMessage& input, int x, int y); // a point relative to its window (protocol 12)
+    InputMessage placed(InputMessage input);       // and back through this window's geometry
+    SDL_Point ownMouse_{0, 0};
+    void pointOf(InputMessage& input);           // this window's presentation point
+    bool pointReached(const InputMessage& input); // this window has reached the owner's
+    bool takeReplay(const InputMessage& input);   // a client: now, or held until reached
+    void updateHeldReplay();
+    std::optional<InputMessage> heldReplay_;
+    // Recomp (protocol 11): a computer's window operations (town plan seg1:49D4, shop
+    // seg3:4266, forced sale seg1:50D1, card press seg3:4161, target choice) are made by the
+    // host's window on its clock; a client makes each only after the host has (ShowState).
+    bool computerOpAllowed() const { return !netClient_ || computerOps_ < hostComputerOps_; }
+    // RECOMP (round mp-net-hotseat3): a client makes the computer's next window step when the
+    // host's window has made it (at the host's time), not by its own wait.
+    bool hostOpDue() const { return netClient_ && computerOps_ < hostComputerOps_; }
+    void computerOpDone() { ++computerOps_; }
+    uint32_t computerOps_ = 0, hostComputerOps_ = 0;
+    uint32_t computerCloses_ = 0, hostComputerCloses_ = 0; // seg6:0FB4's closes of a computer's messages
+    SDL_Point replayMouse_{0, 0}; // the owner's last replayed mouse position
+    void ownerInputDone(uint64_t revision);
+    bool awaitingOwner() const;
+    int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)
+    int sharedOwner();         // STAT's player while it is open, else inputOwner()
+    int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
+    bool replaying_ = false;
+    bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
+    uint64_t ownerAwait_ = 0;  // the revision its commands produced
+    uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)
+    void followHostSettings(const ShowState& host);
+    std::optional<Settings> localSettings_; // a client's own [Setup] while it shows the host's
     std::string lastTrace_;
+    uint64_t tracedRevision_ = 0;
+    void traceRevision(const char* part); // --net-trace: the revision shown, with the frame's clock
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every
     void scriptedDrive(bool hold); // --press Drive / DriveStop
     SDL_Keycode scriptedDriveKey_ = SDLK_UNKNOWN;
+    int driveTurn_ = -1;
+    std::map<int, int> driveVisits_; // --press Drive: fields visited in this turn
     ShowState hostShow();                       // recomp: the host's presentations for the clients
     ShowState shows_; // recomp: presentations this window started in a network game (counts)
     void followHostShow(const ShowState& host); // recomp: a client follows them

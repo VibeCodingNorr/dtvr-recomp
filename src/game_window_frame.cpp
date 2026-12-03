@@ -6,7 +6,6 @@
 // limit and the turn menu.
 #include "game_window.hpp"
 
-#include "client_view.hpp"
 
 #include "computer_replay.hpp"
 #include "event_scenes.hpp"
@@ -110,10 +109,6 @@ void GameWindow::updateFrame(int frame) {
             // seg8:6FBF: the offer text (5321 + random(2) / 5401 + random(2)) belongs
             // to the investment window, not to the message window.
             const bool offerText = n.text == 5321 || n.text == 5322 || n.text == 5401 || n.text == 5402;
-            // Recomp, a network client: the offer belongs to the player it was made for (its
-            // actor). Another player's offer (a computer's declines by the timeout at the
-            // host, seg6:0FB4 -> seg8:73B9 / 714C) is neither a window nor a question here.
-            if (offerText && !client_view::offerShown(n.actor, play_.game().currentPlayer(), remoteSlot_)) continue;
             if (offerText && play_.game().investmentOffer() != EventKind::None) {
                 const auto t = screen_.texts().find(n.text);
                 const std::string offer = t == screen_.texts().end() ? std::string() : formatNotice(t->second, n, play_.game());
@@ -203,7 +198,7 @@ void GameWindow::updateFrame(int frame) {
     // seg3:1057: after text 403 the card window opens in discard mode (seg3:0887(0)) and
     // stays until a card is dropped (a computer's through updateComputerCard).
     if (!screen_.title() && !moving_ && play_.game().yellowCardPending() && !screen_.messages().open() && !cards_.isOpen()
-        && !elsewhere(play_.game().currentPlayer()) && cards_.open(play_.game(), -1))
+        && !play_.game().isComputer(play_.game().currentPlayer()) && cards_.open(play_.game(), -1))
         cardWindowState_ = turnState();
     // The town dialog belongs to a stop in a town (seg2:1588 / 141A -> seg1:4BDD): once per
     // stop, at a destination after the finish and the reward's message. A computer's opens
@@ -213,7 +208,7 @@ void GameWindow::updateFrame(int frame) {
     {
         const Game& g = play_.game();
         const int p = g.currentPlayer();
-        const int town = p >= 0 && g.phase() == Game::Phase::Arrived && (!elsewhere(p) || g.computerTown().pending)
+        const int town = p >= 0 && g.phase() == Game::Phase::Arrived && (!g.isComputer(p) || g.computerTown().pending)
             ? g.townAt(g.playerField(p)) : -1;
         const bool shown = estatesStopSerial_ == g.turnSerial() && estatesStopTown_ == town;
         townDialogDue = town >= 0 && !shown && !estates.statistics() && options_.openEstates < 0;
@@ -253,11 +248,9 @@ void GameWindow::updateFrame(int frame) {
     // a human closes it.
     const Game& cur = play_.game();
     const Notice* shown = screen_.messages().front(); // DS:94E2 then: a sleeper's own (Notice::candidate)
-    // Recomp, a network client: a message of another player's turn closes by itself also when
-    // it is still shown in the client's own turn (client_view::askedPlayer).
-    const int asked = shown ? client_view::askedPlayer(shown->candidate, shown->actor, cur.currentPlayer(), remoteSlot_)
-                            : cur.currentPlayer();
-    const bool computerWaits = asked >= 0 && elsewhere(asked);
+    // A network player's message waits for his key on every machine (replayed, protocol 11).
+    const int asked = shown && shown->candidate >= 0 ? shown->candidate : cur.currentPlayer();
+    const bool computerWaits = asked >= 0 && cur.isComputer(asked);
     if (!screen_.title() && (computerWaits || !cur.humansLeft()) && screen_.messages().open()
         && !screen_.film().active()) {
         const Uint32 wait = cur.demoEnding() ? 100 : Uint32(2500 * screen_.settings().pauseFactor())
@@ -265,9 +258,12 @@ void GameWindow::updateFrame(int frame) {
         // The wait starts with the window: an event's animation plays before it (seg8).
         if (screen_.eventSceneActive(screen_.sceneNow())) messageShown_ = 0;
         else if (messageShown_ == 0) messageShown_ = SDL_GetTicks();
-        else if (SDL_GetTicks() - messageShown_ > wait) {
+        // Recomp, a network client: the message closes when the host's has (its count,
+        // ShowState::computerCloses), not on this window's clock.
+        else if (netClient_ ? computerCloses_ < hostComputerCloses_ : SDL_GetTicks() - messageShown_ > wait) {
             screen_.messages().dismiss();
             messageShown_ = 0;
+            ++computerCloses_;
         }
     } else {
         messageShown_ = 0;
@@ -276,7 +272,7 @@ void GameWindow::updateFrame(int frame) {
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
         && stopSequencesDone(stopSequences())
-        && (!elsewhere(play_.game().currentPlayer()) || play_.game().computerSale().pending))
+        && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending))
         estates.openForcedSale(play_.game().currentPlayer());
     updateComputerSale(); // a computer's forced sale (seg1:50D1): game_window_computer_sale.cpp
     // The card shop of a stop on a card field (seg2:15AE -> seg3:4437); a computer's opens
@@ -284,7 +280,7 @@ void GameWindow::updateFrame(int frame) {
     {
         const Game& g = play_.game();
         const bool shopDue = g.phase() == Game::Phase::Arrived && g.atCardField() && g.currentPlayer() >= 0
-                             && (!elsewhere(g.currentPlayer()) || g.computerShop().pending);
+                             && (!g.isComputer(g.currentPlayer()) || g.computerShop().pending);
         if (!shopDue && !options_.cardShop) screen_.cardShop().close();
         else if (shopDue && !moving_ && !screen_.carrying() && !screen_.cardShop().isOpen()
                  && shopSerial_ != g.turnSerial()) {
@@ -383,8 +379,12 @@ void GameWindow::updateFrame(int frame) {
     // of the game lies between).
     if (menu_.isOpen() && menu_.name() == "ONFIELD" && computerMenuTurn_ == play_.game().turnSerial()
         && frame > computerMenuFrame_ && play_.game().isComputer(play_.game().currentPlayer())
-        && replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming()))
+        && computerOpAllowed()
+        && (replayNow() - computerMenuAt_ >= computerFirstCommandMs(replayTiming())
+            || netClient_)) { // a client: when the host's window has closed it (its count)
         menu_.close();
+        computerOpDone(); // recomp: a client closes it when the host's window has
+    }
     modal_ = recompMenu_.isOpen() || lobby_.isOpen() || menu_.isOpen() || screen_.title() || gameWindowOpen()
              || !stopSequencesDone(stopSequences());
     const bool paused = std::any_of(pendingSounds_.begin(), pendingSounds_.end(),
@@ -400,9 +400,10 @@ void GameWindow::updateFrame(int frame) {
         const int p = g.currentPlayer();
         // A follow-up of the stop (Game::endTurn false) runs first: its message, the
         // announcement and Dr. Drago's placement are shown before the next call.
-        // Recomp (round mp-net-turn2): at the host also a network player's stop; the step
-        // waits for his window's answer (HostClock), which proposes it after his windows.
-        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && (!elsewhere(p) || networkPlayer(p)) && g.phase() == Game::Phase::Arrived
+        // Recomp (round mp-net-turn2): every window, also for a network player's stop; the
+        // host's step waits for his window's answer (HostClock).
+        if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !g.isComputer(p) && !awaitingOwner()
+            && g.phase() == Game::Phase::Arrived
             && !estates.isOpen() && !townDialogDue && !g.hasNotices() && stopSequencesDone(stopSequences())
             && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && play_.hostClock().propose(ClockKind::AutoEndTurn).event.result)
             report();
@@ -449,7 +450,7 @@ void GameWindow::updateFrame(int frame) {
 
 // --press Drive / DriveStop (smoke tests): lets go of the arrow the last Drive held and,
 // for Drive, holds the first arrow the current vehicle can step along without turning
-// back (straight on first), as a player would keep a key down.
+// back (straight on first; back only in a dead end), as a player would keep a key down.
 void GameWindow::scriptedDrive(bool hold) {
     auto post = [](SDL_Keycode key, bool down) {
         SDL_Event e{};
@@ -463,15 +464,38 @@ void GameWindow::scriptedDrive(bool hold) {
     scriptedDriveKey_ = SDLK_UNKNOWN;
     const Game& g = play_.game();
     if (!hold || g.phase() != Game::Phase::Move || g.currentPlayer() < 0) return;
+    // In front of a barrier (seg2:2246) the vehicle never arrives (seg2:0D38): only the
+    // reversing key goes on, so the helper holds it there.
+    const bool barrier = g.barrierStopCell().x >= 0;
+    if (!barrier && (g.lastFieldPending() || g.stepsTaken() >= g.allowance())) return; // the last field: let it settle
     static const SDL_Keycode kKeys[5] = {SDLK_UNKNOWN, SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT};
     const Direction facing = Direction(g.facing(g.currentPlayer()) & 7);
-    std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
-    for (const Direction d : order) {
-        if (d == Direction::None || int(d) > 4 || d == opposite(facing) || g.stepRefusedQuietly(d)) continue;
-        scriptedDriveKey_ = kKeys[int(d)];
-        post(scriptedDriveKey_, true);
+    // The field visited least often in this turn first (a dead end is not taken twice),
+    // straight on before the others, back last.
+    if (driveTurn_ != g.turnSerial()) driveTurn_ = g.turnSerial(), driveVisits_.clear();
+    if (barrier) {
+        const Direction back = opposite(facing);
+        if (back != Direction::None && int(back) <= 4) {
+            scriptedDriveKey_ = kKeys[int(back)];
+            post(scriptedDriveKey_, true);
+        }
         return;
     }
+    const int at = g.playerField(g.currentPlayer());
+    const std::array<Direction, 5> order{facing, Direction::Up, Direction::Right, Direction::Down, Direction::Left};
+    Direction best = Direction::None;
+    int bestScore = 1 << 30;
+    for (const Direction d : order) {
+        if (d == Direction::None || int(d) > 4 || g.stepRefusedQuietly(d)) continue;
+        const int next = at >= 0 && at < int(play_.board().fields.size())
+                             ? play_.board().fields[size_t(at)].next[size_t(int(d) - 1)] : -1;
+        const int score = 2 * driveVisits_[next] + (d == opposite(facing) ? 1 : 0);
+        if (score < bestScore) best = d, bestScore = score;
+    }
+    if (best == Direction::None) return;
+    ++driveVisits_[at];
+    scriptedDriveKey_ = kKeys[int(best)];
+    post(scriptedDriveKey_, true);
 }
 
 StopSequences GameWindow::stopSequences() {

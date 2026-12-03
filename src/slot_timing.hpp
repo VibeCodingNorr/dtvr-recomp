@@ -31,9 +31,12 @@ struct SlotShow {
     int32_t stopPass = -1;  // the pass his stop key was taken in (seg2:6AA2), -1 none
     bool released = false;  // he let the window slide out (seg2:6B08)
     bool cancelled = false; // he took the roll back: the window closed at once (seg2:69AD)
+    // Protocol 12: the presentation time (the host window's clock every window runs on) of
+    // the lever and of the slide-out key, 0xFFFFFFFF none: a follower takes them as they are.
+    uint32_t leverAt = 0xFFFFFFFFu, releasedAt = 0xFFFFFFFFu;
     bool operator==(const SlotShow& o) const {
         return spin == o.spin && lever == o.lever && pass == o.pass && stopPass == o.stopPass && released == o.released
-               && cancelled == o.cancelled;
+               && cancelled == o.cancelled && leverAt == o.leverAt && releasedAt == o.releasedAt;
     }
     bool operator!=(const SlotShow& o) const { return !(*this == o); }
 };
@@ -66,6 +69,11 @@ public:
     bool active(uint32_t now) const;
     bool running(uint32_t now) const { return !reels_.empty() && reelStart() != kNever && now >= reelStart(); }
     bool stopped(uint32_t now) const;
+    // The slide-out has begun (seg2:6B08 -> 67B8: a human's key, a computer's posted key
+    // after its hold, or a followed player's).
+    bool released(uint32_t now) const {
+        return !reels_.empty() && releaseTime() != kNever && now >= releaseTime();
+    }
     bool leverPulled(uint32_t now) const { return lever_ != kNever && now >= lever_; }
     int passAt(uint32_t now) const { return int((now - lever_) / kTickMs); } // the lever's pass is 0
     int stopKeyPass() const { return stopKeyPass_; }
