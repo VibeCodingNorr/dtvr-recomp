@@ -55,6 +55,20 @@ int main() {
     CHECK(p.anchor == InputAnchor::Map && p.x == 1018);
     placePoint(margin, p, x, y);
     CHECK(x == 42 && y == 42);
+    // A click far right in a 1024 view (688 px) on a 640 receiver (432 px) with the same
+    // origin: kept in the receiver's map client, so its steering cross opens there too.
+    {
+        AnchorFrame host = big, client = small;
+        host.client = host.view = ScreenRect{16, 64, 688, 640};
+        client.client = client.view = ScreenRect{24, 48, 432, 400};
+        p = anchorPoint(host, 16 + 600, 64 + 620);
+        CHECK(p.anchor == InputAnchor::Map);
+        placePoint(client, p, x, y);
+        CHECK(inside(client.client, x, y) && x == 24 + 431 && y == 48 + 399);
+        p = anchorPoint(host, 16 + 100, 64 + 10); // inside both views: unchanged
+        placePoint(client, p, x, y);
+        CHECK(x == 24 + 100 && y == 48 + 10);
+    }
 
     // A fixed-size window (the menu, 0xC0 wide at every resolution): the same pixel of it,
     // so the same row, on a 640, a 1024 and a widescreen canvas.
@@ -90,6 +104,24 @@ int main() {
     CHECK(p.anchor == InputAnchor::Window && p.window == InputWindow::Cards);
     placePoint(cardsSmall, p, x, y);
     CHECK(!inside(cardsSmall.controls[0], x, y) && !inside(cardsSmall.controls[1], x, y));
+    // The gap between two buttons (tester F3: 4 cards, 1024 -> 640): scaled it would fall on
+    // the receiver's next button; it hits none there either, the nearest free pixel beside it.
+    {
+        AnchorFrame gapBig = centred(big, InputWindow::Cards, 1024, 768);
+        gapBig.controls = {ScreenRect{247, 300, 120, 160}, ScreenRect{377, 300, 120, 160}};
+        AnchorFrame gapSmall = centred(small, InputWindow::Cards, 640, 480);
+        gapSmall.controls = {ScreenRect{154, 187, 75, 100}, ScreenRect{233, 187, 75, 100}};
+        p = anchorPoint(gapBig, 374, 350); // 367..376 is the sender's gap
+        CHECK(p.anchor == InputAnchor::Window && p.window == InputWindow::Cards);
+        placePoint(gapSmall, p, x, y); // 374 * 640 / 1024 = 233: the second button's first pixel
+        CHECK(!inside(gapSmall.controls[0], x, y) && !inside(gapSmall.controls[1], x, y));
+        CHECK(x == 232 && y == 218);
+        // Buttons without a gap at the receiver: no free side horizontally, so above / below.
+        gapSmall.controls = {ScreenRect{158, 187, 75, 100}, ScreenRect{233, 187, 75, 100}};
+        placePoint(gapSmall, p, x, y);
+        CHECK(!inside(gapSmall.controls[0], x, y) && !inside(gapSmall.controls[1], x, y));
+        CHECK(x == 233 && y == 186);
+    }
     // A control index the receiver lacks: unscaled in its window.
     p = anchorPoint(cardsBig, 231, 101);
     cardsSmall.controls.resize(1);
@@ -106,8 +138,22 @@ int main() {
     placePoint(surSmall, p, x, y);
     CHECK(x == 40 + 304 - 10 && y == 40 + 5);
     p = anchorPoint(surBig, 40 + 300, 40 + 400); // nearer the left and the bottom edge
+    placePoint(surSmall, p, x, y); // x between the strips at the sender: kept out of them
+    CHECK(x == 40 + 304 - 61 && y == 40 + 400 - 288);
+    // Tester F2: a widescreen view (1088 px) on a 640 receiver (432 px): a middle click would
+    // keep its distance to the far edge and land in the left strip; it stays between them.
+    surBig.frame = ScreenRect{40, 40, 1088, 688};
+    surSmall.frame = ScreenRect{40, 40, 432, 400};
+    p = anchorPoint(surBig, 40 + 700, 40 + 100);
     placePoint(surSmall, p, x, y);
-    CHECK(x == 40 + 300 && y == 40 + 400 - 288);
+    CHECK(x == 40 + 61 && y == 40 + 100);
+    // The strips' bounds are inclusive (seg6:17C3 ff.): 0x3C stays in, 0x3D stays out.
+    p = anchorPoint(surBig, 40 + 1088 - 0x3C, 40 + 0x3C);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 432 - 0x3C && y == 40 + 0x3C);
+    p = anchorPoint(surBig, 40 + 1088 - 0x3D, 40 + 0x3D);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 432 - 0x3D && y == 40 + 0x3D);
 
     // The panel beside the map window: relative to the right edge.
     p = anchorPoint(big, 1000, 300);

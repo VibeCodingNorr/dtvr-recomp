@@ -894,18 +894,25 @@ User decisions of 2026-12-02 on the remaining points:
     menu, PICT / the slot machine, the overview or its cross, Umfeld, Risiko, the offer,
     Nägel, the flight, SELPLAYER, the card window, the card shop, the town dialog; else none);
   - without a window a click in the map window's client is a world pixel, placed by the
-    receiver's own view origin and zoom (the host's, `followView`): the same cell; beside the
+    receiver's own view origin and zoom (the host's, `followView`): the same cell, kept in the
+    receiver's map client (a world pixel beyond a smaller view goes to its nearest edge, so the
+    steering cross MCTRL still opens there, seg6:1798 -> seg4:0F52, and steers relative to its
+    own box, seg4:103B); beside the
     map window (the panel) it keeps its distance to the canvas' right edge; elsewhere it is
     scaled with the canvas;
   - in a window with hit-test rectangles (the card buttons of seg3:0887, SELPLAYER's drivers
     of seg2:53BD) a point on one is sent relative to it and scaled to the receiver's
-    rectangle of the same index: the same button, whatever its size at that resolution;
-  - Umfeld keeps the distance to the nearer edge of the view (its 0x3C strips, seg6:1798);
+    rectangle of the same index: the same button, whatever its size at that resolution; a
+    point there that hit no rectangle (a gap between card buttons) hits none at the receiver
+    either (moved just beside the rectangle it would fall into);
+  - Umfeld keeps the distance to the nearer edge of the view (its 0x3C strips, seg6:1798,
+    bounds inclusive); a point between the strips stays between them on a narrower view;
   - every other point is relative to the window's rectangle and scaled to the receiver's
     rectangle of that window. Most of rally.exe's dialogs have one size at every resolution
     (CreateWindow immediates: MENU 0xC0 wide seg5:5254, ESTATES 0x22E x 0x1A4 seg1:4CB6,
     the card shop seg3:456B, STAT seg1:975B, Risiko seg7:67F7, the offer seg8:7027, Nägel
-    seg3:1D27), centred by seg6:0000: there the point is the same pixel of the window, so the
+    seg3:1D27, the flight 0x100 x 0x114 pushed at seg3:3212 / 3215 for seg3:3226), centred
+    by seg6:0000: there the point is the same pixel of the window, so the
     same row, tab or button; the windows sized by the resolution (the message window, the
     overview) are scaled.
   Keys and wheel steps carry no point. The wire bounds the window (< 16), the button index
