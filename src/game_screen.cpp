@@ -23,9 +23,6 @@ namespace dtvr {
 static_assert(RisikoView::kUnpaintedLight == Game::RisikoState::kUnpainted, "the Risiko creation paint");
 namespace {
 
-constexpr int kVehicleWidth = 48, kVehicleHeight = 32;     // frames of sbs/<letter>.sbs
-constexpr int kVehiclePixelsPerTick = 2 << 1;
-
 SDL_Rect toSdl(const ScreenRect& r) { return {r.x, r.y, r.w, r.h}; }
 
 // Widescreen extension: full-canvas windows (PLAYER, OPTION) draw in their original
@@ -302,110 +299,8 @@ void GameScreen::advanceVehicles(Uint32 now) {
     advanced_ = true;
     dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
     advanceBalloon(); // seg3:28ED runs its own frames: no drive, no Dr. Drago (seg2:1C37)
-    for (int p = 0; p < kPlayerSlots; ++p) {
-        if (!game_.players()[size_t(p)].status || balloon_.active()) continue;
-        const int field = game_.playerField(p);
-        const Field& f = board_.fields[size_t(field)];
-        const SDL_Point target = vehicleTarget(p);
-        SDL_Point& at = shown_[size_t(p)];
-        int& from = shownField_[size_t(p)];
-        if (game_.positionJumps(p) != shownJumps_[size_t(p)]) { // seg2:04AD / 5CDE set the pixel position
-            shownJumps_[size_t(p)] = game_.positionJumps(p);
-            from = -1;
-        }
-        if (from != field) {
-            // Only a step along a link is driven; any other change (start, flight,
-            // Konferenz, a computer turn done at once) puts the vehicle there directly.
-            bool linked = false;
-            if (from >= 0)
-                for (int16_t n : board_.fields[size_t(from)].next) linked |= n == field;
-            if (!linked || (at.x != target.x && at.y != target.y)) {
-                at = target;
-                // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361).
-                panelDistance_.placed(p, field, p == game_.currentPlayer() && game_.flightReturnPending());
-                air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
-                airSet_[size_t(p)] = true;
-                if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
-            } else {
-                if (trace_) std::cerr << "TRACE step p=" << p << " " << from << "->" << field << " pres=" << now << "\n";
-                stepPending_[size_t(p)] = true; // consumed by the next movement tick
-                labelField_ = -1;               // seg2:1F36: leaving a field clears DS:B632
-                queueDragoTrail(p, from, 0); // seg2:1FF5: the field the holder leaves
-                if (p == game_.currentPlayer()) viewPassed_ = SDL_Point{-1, -1};
-            }
-            from = field;
-        }
-        if (!airSet_[size_t(p)]) {
-            air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
-            airSet_[size_t(p)] = true;
-        }
-        noteDragoPass(p, 0, at);
-        auto sign = [](int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; };
-        const bool viewsOn = settings_.value[Settings::Views] != 0;
-        // A direction key drives on (DS:A77A when the vehicle waits). Recomp, a network game:
-        // when that key came is the owner's presentation timing, so a followed player's
-        // vehicle drives on when his window did (ViewPassMessage), not by the key here.
-        const bool followed = followSlots_[size_t(p & 7)] && !game_.isComputer(p);
-        if (viewStop_ && p == game_.currentPlayer()
-            && (followed ? ownerPassed(viewCell_) : arrowHeld_)) {
-            viewStop_ = false;
-            viewPassed_ = viewCell_;
-            if (!followed) viewPasses_.push_back(ViewPass{game_.turnSerial(), viewCell_.x, viewCell_.y});
-        }
-        for (int t = 0; t < ticks; ++t) {
-            if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point
-            const SDL_Point before = at;
-            const int dx = sign(target.x - at.x), dy = sign(target.y - at.y);
-            int budget = kVehiclePixelsPerTick;
-            auto approach = [&](int& v, int goal) {
-                const int d = std::clamp(goal - v, -budget, budget);
-                v += d;
-                budget -= std::abs(d);
-            };
-            approach(at.x, target.x);
-            approach(at.y, target.y);
-            const bool moved = at.x != before.x || at.y != before.y;
-            if (moved && at.x == target.x && at.y == target.y) {
-                labelField_ = field; // seg2:20CF
-                panelDistance_.reached(p, field); // seg2:1DDE, repainted at seg2:20E8
-                queueDragoTrail(p, field, t + 1); // seg2:20C7: the stop on the next pass
-            }
-            // Plane (seg2:1EB5 / 2866): the cell next in the driving direction decides
-            // the take-off, the cell three ahead the landing; the height moves by 2.
-            const int cx = before.x / WorldMap::kTile, cy = before.y / WorldMap::kTile;
-            const bool stepStart = stepPending_[size_t(p)];
-            stepPending_[size_t(p)] = false;
-            airTick(air_[size_t(p)], stepStart, game_.cellProperties(cx + dx, cy + dy), moved,
-                    game_.cellProperties(at.x / WorldMap::kTile + 3 * dx, at.y / WorldMap::kTile + 3 * dy));
-            // seg2:239F: every movement tick of the current vehicle keeps it 32 pixels
-            // inside the view (seg2:29EB); only a vehicle that moves is checked. The
-            // rectangle is the drawn frame, player +0x30..+0x36 written by seg2:1A91:
-            // (x - 16, y + 2 - height - 16) and the frame's size (round 131), so a rising
-            // plane scrolls the view before it is cut off.
-            if (p == game_.currentPlayer() && originSet_ && moved) {
-                const int left = at.x - kSpriteShift, top = at.y + 2 - air_[size_t(p)].height - kSpriteShift;
-                edgeScroll(origin_, left, top, left + kVehicleWidth, top + kVehicleHeight, viewSize());
-            }
-            noteDragoPass(p, t, at); // seg2:1C6C, then seg2:9F61 sees this position
-            // seg2:1DE2 / 1E35: a view point cell (bit 0x10) stops a human's vehicle with
-            // [Setup] Views like a field unless the cell ahead in the driving direction
-            // (DS:A77A) has the properties exactly 0x20 (seg2:1E2D); computers drive on.
-            const SDL_Point cell{at.x / WorldMap::kTile, at.y / WorldMap::kTile};
-            if (moved && viewsOn && p == game_.currentPlayer() && !game_.isComputer(p) && at.x % WorldMap::kTile == 0
-                && at.y % WorldMap::kTile == 0 && (at.x != target.x || at.y != target.y)
-                && (game_.cellProperties(cell.x, cell.y) & TileProperties::kViewPoint)
-                && (cell.x != viewPassed_.x || cell.y != viewPassed_.y)) {
-                const int dx = (at.x > before.x) - (at.x < before.x), dy = (at.y > before.y) - (at.y < before.y);
-                if (game_.cellProperties(cell.x + dx, cell.y + dy) == 0x20) {
-                    viewPassed_ = cell;
-                } else {
-                    viewStop_ = true;
-                    viewCell_ = cell;
-                    break;
-                }
-            }
-        }
-    }
+    for (int p = 0; p < kPlayerSlots; ++p)
+        if (game_.players()[size_t(p)].status && !balloon_.active()) driveVehicle(p, ticks, now);
     // The balloon's passes (seg3:2A41 / 2BB3) call seg2:4F7D, so Dr. Drago's frames go on
     // (seg2:AF38), but nothing drives him (seg2:1C37 does not run).
     if (!balloon_.active()) advanceDrago(ticks);

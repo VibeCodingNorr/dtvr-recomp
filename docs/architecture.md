@@ -831,6 +831,17 @@ them, the messages the owner had already closed taken away; reported on stderr) 
 replays it; an input is never replayed on another state (a point still not reached is
 reported as an error and the stream stays held).
 
+The drive of a remote step (round mp-net-vehicle-drive, tester finding F1 of
+mp-net-hotseat3): rally.exe takes a step only once the drawn vehicle has reached its field
+(the drive seg2:1C37 ends on the field at seg2:20CF before the next key starts a step), so its
+window never sees the field change while the vehicle drives. The host applies a network
+player's `Step` when it comes, which can be before its own drawn vehicle has arrived (its
+frame takes the session's commands before the drive, `GameWindow::updateNet`); the vehicle was
+then placed on the new field. In a network game such a step now waits in the vehicle's legs
+(`src/vehicle_legs.hpp`, `GameScreen::driveVehicle` in `src/game_screen_drive.cpp`): the vehicle
+finishes the leg it drives, arrives there as usual and then starts the step, so every window
+drives every field. Presentation only; locally a step never waits (it is taken on arrival).
+
 A computer's window operations (its town plan seg1:49D4, the shop seg3:4266, the forced sale
 seg1:50D1, the card press seg3:4161 with the target choice, the closing of its ONFIELD) are
 made by the host's window on its clock; it counts them (`ShowState::computerOps`) and a

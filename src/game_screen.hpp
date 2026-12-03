@@ -13,6 +13,7 @@
 #include "film_view.hpp"
 #include "vehicle_air.hpp"
 #include "vehicle_anim.hpp"
+#include "vehicle_legs.hpp"
 #include "carry_flight.hpp"
 #include "panel.hpp"
 #include "drago_vehicle.hpp"
@@ -161,7 +162,7 @@ public:
     void advanceVehicles(Uint32 now);
     // RECOMP (network game): every vehicle is put where the game has it at the next
     // advance (a client catching up with the host's state, game_window_share.cpp).
-    void snapVehicles() { shownField_.fill(-1); }
+    void snapVehicles() { shownField_.fill(-1); for (VehicleLegs& l : legs_) l.clear(); }
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
     // The players of a message of the player change while it is open or waiting, else
@@ -455,6 +456,10 @@ private:
     int masterStartsShown_ = 0; // Game::masterStartSerial when the frame phases were set
     std::array<bool, kPlayerSlots> airSet_{};
     std::array<bool, kPlayerSlots> stepPending_{};  // a step began, its first tick is still due
+    std::array<VehicleLegs, kPlayerSlots> legs_{};  // steps waiting for the drawn arrival (network)
+    std::array<SDL_Point, kPlayerSlots> driving_{}; // the point the drive went to last frame
+    void driveVehicle(int player, int ticks, Uint32 now); // game_screen_drive.cpp
+    void startStep(int player, int from, int to, Uint32 now, int pass);
     // seg2:482C / 4A7B: the route arrows of the current vehicle, set when it comes to
     // rest on a field (or a new turn starts there) and cleared when it drives off.
     RouteArrows routeArrows_;
