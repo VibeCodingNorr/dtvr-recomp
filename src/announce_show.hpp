@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace dtvr {
 
@@ -22,6 +23,25 @@ extern const SceneRecord kAnnounceRisen; // DS:4B48 sm_rlyy5 twice, delay 2
 // at seg7:3C12 / 3E3D / 3F28 / 406C / 417B / 4795 / 4A53). A client's own device ends a
 // voice at another pass, so a client's loop takes these exits from the host's record
 // instead, at the pass the host took them, and never makes a pass the host has not made.
+// RECOMP (network game, round mp-net-announce-poses): the answers one of the loop's device
+// questions (seg1:4071 talking, seg1:414C cue) gave, call by call, as the value at call
+// `base` and the calls since at which the answer changed (at most kMaxToggles, the oldest
+// dropped first; a client further behind asks its own device).
+struct AnnounceCalls {
+    static constexpr size_t kMaxToggles = 64;
+    int32_t calls = 0;          // the questions asked so far
+    int32_t base = 0;           // the oldest call still known (== calls when none)
+    bool baseValue = false;     // the answer at call `base`
+    std::vector<int32_t> toggles; // base < t < calls, increasing: the answer changed at call t
+    bool operator==(const AnnounceCalls& o) const {
+        return calls == o.calls && base == o.base && baseValue == o.baseValue && toggles == o.toggles;
+    }
+    void record(bool answer);
+    // The answer of call `call` if still known.
+    bool answer(int32_t call, bool& out) const;
+    bool valid() const; // the decoder's bounds
+};
+
 struct AnnounceProgress {
     static constexpr int kStates = 7; // [bp-0x34]: 1..6 (modes 1 / 2), 0..2 (mode 3)
     int32_t passes = 0;               // the passes the host's loop has made
@@ -29,8 +49,13 @@ struct AnnounceProgress {
     std::array<int32_t, kStates> entered{{-1, -1, -1, -1, -1, -1, -1}};
     uint32_t keys = 0;   // the keys the host's loop took (seg7:44B1 / 4B38)
     int32_t keyPass = -1; // the passes made before the last of them
+    // Round mp-net-announce-poses: the device's answers to the talk test (seg1:4071 at
+    // seg7:3BF3 / 3F09 / 404D / 42FA / 476E / 496B) and the cue test (seg1:414C at seg7:4331 /
+    // 49A2) the loop asked, in call order (the show master's poses).
+    AnnounceCalls talk, cue;
     bool operator==(const AnnounceProgress& o) const {
-        return passes == o.passes && entered == o.entered && keys == o.keys && keyPass == o.keyPass;
+        return passes == o.passes && entered == o.entered && keys == o.keys && keyPass == o.keyPass && talk == o.talk
+               && cue == o.cue;
     }
     bool operator!=(const AnnounceProgress& o) const { return !(*this == o); }
     // Host: one pass made, from state `before` to `after`; a key taken.
@@ -78,8 +103,10 @@ public:
     // RECOMP (network game): the loop as far as it has come (recorded in every window; the
     // host sends it). A following loop takes its states' exits by a voice's end from the
     // host's record (`hostProgress`, AnnounceProgress::left) instead of Io::voicePlaying,
-    // the host's keys before the pass they came before, and makes no pass the host has not:
-    // followPass returns false while it waits. The own voices still play.
+    // the host's keys before the pass they came before, the host's talk / cue answers for its
+    // own questions (AnnounceProgress::talk / cue, by call; its own device only for calls the
+    // record no longer holds), and makes no pass the host has not: followPass returns false
+    // while it waits. The own voices still play.
     const AnnounceProgress& progress() const { return progress_; }
     void hostProgress(const AnnounceProgress& host) { host_ = host; }
     bool followPass(Io& io);
@@ -92,6 +119,8 @@ public:
 private:
     void hold(int frame); // a talk interval: countdown 2 and the frame
     bool voiceEnded(Io& io) const; // !seg1:3E64, or the host's exit (following)
+    bool talking(Io& io);          // seg1:4071, or the host's answer (following); recorded
+    bool cue(Io& io);              // seg1:414C, likewise
     void step(Io& io); // one pass without the record
     ShowRecord master_;
     int mode_ = 1, state_ = 0, counter_ = 0;

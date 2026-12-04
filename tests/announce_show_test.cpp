@@ -165,6 +165,18 @@ void testModeThree() {
     check(k.finished() && kio.pass == 31, "key during Master2 ends the loop");
 }
 
+struct Pose {
+    const SceneRecord* def;
+    int frame, countdown, repeats;
+    bool lever;
+    bool operator==(const Pose& o) const {
+        return def == o.def && frame == o.frame && countdown == o.countdown && repeats == o.repeats && lever == o.lever;
+    }
+};
+Pose pose(const AnnounceShow& s) {
+    return Pose{s.master().def, s.master().frame, s.master().countdown, s.master().repeats, s.leverShown()};
+}
+
 // RECOMP (network game): a client's loop follows the host's record. The host runs with its
 // voices; the client's own voices last longer (its device ends them later) and the host's
 // record reaches it `lag` passes late. The client must take every exit and key at the
@@ -172,11 +184,14 @@ void testModeThree() {
 void testClientFollowsHost(int mode, int keyAt, bool endsByKey, const char* what) {
     AnnounceShow host;
     FakeIo hio;
+    hio.cueAt = 20;
     host.start(mode);
     hio.begin(hio.length, mode == 3 ? "master1" : "part01");
     std::vector<AnnounceProgress> record{host.progress()}; // after each host pass
+    std::vector<Pose> hostPoses;
     for (; hio.pass < 600 && !host.finished(); ++hio.pass) {
         host.pass(hio);
+        hostPoses.push_back(pose(host));
         if (hio.pass == keyAt) host.key(hio);
         record.push_back(host.progress());
     }
@@ -184,16 +199,24 @@ void testClientFollowsHost(int mode, int keyAt, bool endsByKey, const char* what
     FakeIo cio;
     cio.length = 90;
     cio.hebelLength = 70;
+    cio.talkFrom = 8; // its own device talks and cues at other passes (round mp-net-announce-poses)
+    cio.talkTo = 30;
+    cio.cueAt = 45;
     client.start(mode, true);
     cio.begin(cio.length, mode == 3 ? "master1" : "part01");
     const int lag = 3;
     int held = 0;
     bool ahead = false;
+    std::vector<Pose> clientPoses;
     for (int tick = 0; tick < 1200 && !client.finished(); ++tick) {
         const AnnounceProgress& seen = record[size_t(std::max(0, std::min(int(record.size()) - 1, tick - lag)))];
         client.hostProgress(seen);
-        if (client.followPass(cio)) ++cio.pass;
-        else ++held;
+        if (client.followPass(cio)) {
+            ++cio.pass;
+            clientPoses.push_back(pose(client));
+        } else {
+            ++held;
+        }
         ahead = ahead || client.progress().passes > seen.passes;
         if (tick > int(record.size()) + lag + 5) break; // the host's end closes the window (followHostShow)
     }
@@ -210,6 +233,56 @@ void testClientFollowsHost(int mode, int keyAt, bool endsByKey, const char* what
           (label + ": the same light passes").c_str());
     check(client.state() == host.state() && client.progress().entered == host.progress().entered, (label + ": the host's states").c_str());
     check(host.finished() && client.finished() == endsByKey, (label + ": ends only by the host's key").c_str());
+    // The show master's pose of every pass is the host's: the talk / cue answers by call.
+    check(clientPoses.size() == hostPoses.size() && std::equal(clientPoses.begin(), clientPoses.end(), hostPoses.begin()),
+          (label + ": the host's show master pose in every pass").c_str());
+    check(client.progress().talk == record.back().talk && client.progress().cue == record.back().cue,
+          (label + ": the host's talk / cue answers").c_str());
+}
+
+// Without the host's answers the client's own device decides the poses (the old drift):
+// the test above would see it, so the device answers must differ here.
+void testOwnDeviceDiffers() {
+    FakeIo a, b;
+    b.talkFrom = 8;
+    b.talkTo = 30;
+    AnnounceShow x, y;
+    x.start(1);
+    y.start(1);
+    a.begin(a.length, "part01");
+    b.begin(b.length, "part01");
+    bool differs = false;
+    for (int i = 0; i < 40; ++i, ++a.pass, ++b.pass) {
+        x.pass(a);
+        y.pass(b);
+        differs = differs || !(pose(x) == pose(y));
+    }
+    check(differs, "own devices give other poses");
+}
+
+// The call record: the answers by call, the oldest changes dropped beyond the bound.
+void testCalls() {
+    AnnounceCalls c;
+    bool v = true;
+    check(c.valid() && !c.answer(0, v), "empty record");
+    for (int i = 0; i < 10; ++i) c.record(i >= 4 && i < 7);
+    check(c.calls == 10 && c.base == 0 && !c.baseValue && c.toggles == std::vector<int32_t>{4, 7} && c.valid(), "toggles");
+    bool ok = true;
+    for (int i = 0; i < 10; ++i) ok = ok && c.answer(i, v) && v == (i >= 4 && i < 7);
+    check(ok && !c.answer(10, v), "answers by call, none beyond");
+    AnnounceCalls d;
+    for (int i = 0; i < 200; ++i) d.record(i % 2 == 0);
+    check(d.toggles.size() == AnnounceCalls::kMaxToggles && d.base == 200 - 1 - int(AnnounceCalls::kMaxToggles) && d.valid(),
+          "the oldest changes dropped");
+    ok = !d.answer(d.base - 1, v);
+    for (int i = d.base; i < 200; ++i) ok = ok && d.answer(i, v) && v == (i % 2 == 0);
+    check(ok, "the kept calls answer exactly, older ones not");
+    AnnounceCalls bad = c;
+    bad.toggles = {7, 4};
+    check(!bad.valid(), "toggles out of order refused");
+    bad = c;
+    bad.base = 10;
+    check(!bad.valid(), "the last call unknown refused");
 }
 
 // The hotseat / host loop is unchanged by the record: the same events with and without it.
@@ -238,6 +311,8 @@ int main() {
     testKeyEndsLateStates();
     testModeThree();
     testRecordOnly();
+    testCalls();
+    testOwnDeviceDiffers();
     testClientFollowsHost(1, -1, false, "mode 1");
     testClientFollowsHost(2, 130, false, "mode 2, key in state 3");
     testClientFollowsHost(1, 278, true, "mode 1, key in state 6");
