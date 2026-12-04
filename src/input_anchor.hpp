@@ -21,8 +21,8 @@
 //   Control relative to the hit-test rectangle it is in (the card buttons, SELPLAYER's
 //           drivers), scaled to the receiver's rectangle of the same index;
 //   Edge    relative to the nearer edge of the window per axis, unscaled (Umfeld: the 0x3C
-//           strips at the view's edges, seg6:1798; map_scroll.cpp surroundingsClickTarget),
-//           a point between the strips kept between them;
+//           strips at the view's edges in client pixels / zoom, seg6:1798; map_scroll.cpp
+//           surroundingsClickTarget), a point between the strips kept between them;
 //   Window  relative to the window's rectangle, scaled to the receiver's rectangle of that
 //           window (1:1 for the fixed-size windows); in a window with controls a point that
 //           hit none hits none at the receiver.

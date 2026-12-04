@@ -154,6 +154,28 @@ int main() {
     p = anchorPoint(surBig, 40 + 1088 - 0x3D, 40 + 0x3D);
     placePoint(surSmall, p, x, y);
     CHECK(x == 40 + 432 - 0x3D && y == 40 + 0x3D);
+    // Tester A1: at zoom 2 seg6:17A1 halves the client point before the strip tests, so a
+    // strip is 0x3D * 2 canvas pixels wide. Sender 1088 x 688 (544 world), receiver
+    // 432 x 400 (216 world): x 312 (world 156) is between the strips at the sender and lands
+    // on the receiver's last pixel before its right strip (world 155 = 216 - 0x3D).
+    surBig.zoom = surSmall.zoom = 2;
+    p = anchorPoint(surBig, 40 + 312, 40 + 100);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 311 && y == 40 + 100);
+    CHECK((x - 40) / 2 > 0x3C && (x - 40) / 2 < 432 / 2 - 0x3C);
+    // the left side: an offset of world 0x3D (canvas 0x7A) stays out of the strip, the
+    // strip's last canvas pixel (0x79, world 0x3C) stays in it
+    p = anchorPoint(surBig, 40 + 0x7A, 40 + 0x79);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 0x7A && y == 40 + 0x79);
+    // a middle click nearer the sender's far edge: kept at the receiver's left / top bound
+    p = anchorPoint(surBig, 40 + 700, 40 + 344);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 2 * 0x3D && y == 40 + 2 * 0x3D);
+    // in the sender's right / bottom strip: the same distance to that edge
+    p = anchorPoint(surBig, 40 + 1088 - 20, 40 + 688 - 1);
+    placePoint(surSmall, p, x, y);
+    CHECK(x == 40 + 432 - 20 && y == 40 + 400 - 1);
 
     // The panel beside the map window: relative to the right edge.
     p = anchorPoint(big, 1000, 300);
