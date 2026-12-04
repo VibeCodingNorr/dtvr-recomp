@@ -24,7 +24,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 14; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 15; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -37,6 +37,9 @@ constexpr uint16_t kProtocolVersion = 14; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     relative to the window it hit)
                                          // 14: ComputerStep (a computer's window steps
                                          //     made by the host's window)
+                                         // 15: Show.announceSeed (the light of the host's
+                                         //     announcement), Show.ambient* (the host's
+                                         //     ambient list), the mirror's roll undo flag
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -168,12 +171,20 @@ struct ShowState {
     // The messages the host's window closed by seg6:0FB4's timeout (a computer's, 2500 ms):
     // a client closes its own when the host has, not on its own clock.
     uint32_t computerCloses = 0;
+    // Protocol 15: the light generator's seed of the host window's last announcement
+    // (StageView::lightSeed): a client's light jumps over the same towns (seg7:3D75).
+    uint32_t announceSeed = 0;
+    // Protocol 15: the host window's ambient animation list (GameScreen::ambientOrigin): the
+    // view's tile origin and the host clock of the pass it started from.
+    int32_t ambientX = -1, ambientY = -1;
+    uint32_t ambientSince = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
-               && animations == o.animations && computerCloses == o.computerCloses;
+               && animations == o.animations && computerCloses == o.computerCloses && announceSeed == o.announceSeed
+               && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

@@ -364,13 +364,14 @@ void GameScreen::prepareSubtitles() {
     subtitles_.close();
 }
 
-bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now) {
+bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed) {
     prepareSubtitles();
     StageView::LightRule rule;
     rule.start = game_.announceLightStart();
     rule.reached = game_.announceLightReached();
     rule.mask = game_.routeMaskForDisplay();
     rule.players = &game_.players();
+    rule.seed = seed;
     return stage_.start(mode, variant, game_.destination(), rule, sound_, now);
 }
 
@@ -620,6 +621,7 @@ void GameScreen::tickAmbient(bool views) {
     if (frameClock_) ambientLast_ -= ambientLast_ % kVehicleTickMs; // passes on whole multiples
     int passes = int((now - ambientLast_) / kVehicleTickMs); // one per idle pass of seg2:1C37
     if (passes <= 0) return;
+    const Uint32 first = ambientLast_; // the clock of this frame's first pass
     ambientLast_ += Uint32(passes) * kVehicleTickMs;
     passes = std::min(passes, 10); // no long catch-up after a stall
     std::vector<AmbientCell> changed;
@@ -631,12 +633,20 @@ void GameScreen::tickAmbient(bool views) {
     const std::array<int, 4> view{origin.x / WorldMap::kTile, origin.y / WorldMap::kTile, size.width, size.height};
     if (view != ambientView_) {
         ambientView_ = view;
-        // RECOMP (network game): the original draws these numbers from the game's rand at a
-        // rate that depends on waiting (ambient.hpp), the rebuild from a generator of its own;
-        // so that every machine's window shows the same animations, it starts the objects of a
-        // new view from a value of that view (the windows change their view in the same frame).
-        if (frameClock_) ambientRng_.srand(uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]));
-        ambient_.setView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
+        ambientSince_ = first;
+        startAmbientView(view, changed);
+    }
+    // RECOMP (network client): the host's window started this view's list from an earlier
+    // pass than this window noticed it (its zoom came here a host frame later): the list is
+    // started again from the host's pass and brought to this frame's first pass, without the
+    // sounds of those passes (their time is gone). Bounded: older origins are left alone.
+    constexpr Uint32 kMaxAmbientCatchUp = 250; // passes, 5 s
+    if (frameClock_ && hostAmbient_.x == view[0] && hostAmbient_.y == view[1] && hostAmbient_.sinceMs != ambientSince_
+        && hostAmbient_.sinceMs <= first && (first - hostAmbient_.sinceMs) / kVehicleTickMs <= kMaxAmbientCatchUp) {
+        ambientSince_ = hostAmbient_.sinceMs;
+        startAmbientView(view, changed);
+        std::vector<int> gone;
+        for (Uint32 t = ambientSince_; t < first; t += kVehicleTickMs) ambient_.tick(*ambientMap_, ambientRng_, changed, gone);
     }
     for (int i = 0; i < passes; ++i) ambient_.tick(*ambientMap_, ambientRng_, changed, sounds);
     if (!changed.empty() && SDL_LockSurface(world_.get()) == 0) {
@@ -648,6 +658,15 @@ void GameScreen::tickAmbient(bool views) {
         SDL_UnlockSurface(world_.get());
     }
     if (sound_) for (int s : sounds) sound_->play(6, s); // seg8:848C: channel 6
+}
+
+void GameScreen::startAmbientView(const std::array<int, 4>& view, std::vector<AmbientCell>& changed) {
+    // RECOMP (network game): the original draws these numbers from the game's rand at a rate
+    // that depends on waiting (ambient.hpp), the rebuild from a generator of its own; so that
+    // every machine's window shows the same animations, it starts the objects of a new view
+    // from a value of that view, at the host's pass (followAmbientOrigin).
+    if (frameClock_) ambientRng_.srand(uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]));
+    ambient_.setView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
 }
 
 void GameScreen::drawMap() {

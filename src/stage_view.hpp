@@ -34,9 +34,18 @@ public:
     // mode 2 game start, 1 new stage, 3 last stage; variant 0-4 of Part01-04. The light's
     // rule (AnnouncementLight): DS:A10B / A10D when the announcement begins, the mask
     // DS:A10F and the players (seg5:1E2C's occupied test); `players` must outlive the scene.
-    struct LightRule { int start = -1, reached = -1; uint16_t mask = 0; const std::vector<PlayerSlot>* players = nullptr; };
+    // `seed`: the light's presentation generator; 0 takes it from `now` (a local window).
+    // RECOMP: a network client gets the host window's seed (ShowState::announceSeed), so
+    // the light jumps over the same towns on every machine.
+    struct LightRule {
+        int start = -1, reached = -1;
+        uint16_t mask = 0;
+        const std::vector<PlayerSlot>* players = nullptr;
+        uint32_t seed = 0;
+    };
     bool start(int mode, int variant, int destination, const LightRule& rule, SoundPlayer* sound, Uint32 now);
     bool active() const { return active_; }
+    uint32_t lightSeed() const { return lightSeed_; } // the seed of the last start
     void setSubtitles(SubtitleView* subtitles) { subtitles_ = subtitles; }
     // seg7:3AC8: with subtitles on, seg6:160B(hwnd, 0, -22) lifts the centred window.
     int lift() const { return subtitles_ && subtitles_->enabled() ? 22 : 0; }
@@ -76,6 +85,7 @@ private:
     const VoiceSyncRecord* voiceSync_ = nullptr;
     bool voiceOn_ = false; // a voice was started and not stopped (DS:3E44 clear)
     int pass_ = 0, voicePass_ = 0;
+    uint32_t lightSeed_ = 0;
     Uint32 nextPass_ = 0, started_ = 0;
     bool active_ = false;
 };

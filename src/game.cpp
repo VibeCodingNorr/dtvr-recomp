@@ -263,7 +263,7 @@ bool Game::finishSpin() {
 }
 
 bool Game::cancelRoll(bool reelsDrawn) {
-    if (!rollCancellable()) return false;
+    if (!rollCancellable() || rollUndo_ == kMirroredRollUndo) return false;
     std::string before;
     before.swap(rollUndo_);
     std::string error;
@@ -726,10 +726,12 @@ void Game::advanceTurn() {
             int text = 0;
             const double payout = investmentPayout(gone.amount, rng_, &text); // seg8:652C / 6394
             const bool professor = gone.type == kProfessorInvestment;
-            if (payout > 0) notice((professor ? 5341 : 5421) + text, {playerArg(gone.player), moneyArg(payout)});
-            else notice((professor ? 5381 : 5441) + text, {playerArg(gone.player)});
-            // seg8:65C0 / 66AC prof.bmp, seg8:6428 / 6514 fuss.bmp (butt directory)
-            notices_.back().picture = professor ? Notice::Picture::Professor : Notice::Picture::Football;
+            Notice result = payout > 0 ? Notice{(professor ? 5341 : 5421) + text, {playerArg(gone.player), moneyArg(payout)}}
+                                       : Notice{(professor ? 5381 : 5441) + text, {playerArg(gone.player)}};
+            // seg8:65C0 / 66AC prof.bmp, seg8:6428 / 6514 fuss.bmp (butt directory); part of
+            // the notice when it is published (the network tap copies it then).
+            result.picture = professor ? Notice::Picture::Professor : Notice::Picture::Football;
+            pushNotice(std::move(result));
             economy_.addMoney(gone.player, payout);
             messages_.push_back("Investition von " + playerName(gone.player)
                                 + (payout > 0 ? ": doppelt zurueck!" : ": verloren"));

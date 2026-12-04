@@ -857,7 +857,7 @@ unchanged:
 | Rule (rally.exe) | Depends on | Made by / transport |
 |---|---|---|
 | Lever, stop key pass, slide-out of the slot window (seg2:6A09, 6AA2, 6B08) | when his key came in the reels' passes | owner: `SlotShow` (protocol 10) |
-| CancelRoll's one reel draw (seg2:69AD -> 776A, reels set turning by seg2:7671) | whether his reels already turned | owner: `CancelRoll.a` kept by the authority |
+| CancelRoll's one reel draw (seg2:69AD -> 776A, reels set turning by seg2:7671) | whether his reels already turned | owner: `CancelRoll.a` kept by the authority (protocol 15: a client's mirror tells it that the roll can be taken back) |
 | Return's arrival (seg2:0BC3 -> 0D38: the vehicle stopped on the cell grid, seg2:2C0F) | where his drawn vehicle stood | owner: `PressReturn.a` kept by the authority |
 | Drive-on from a view point (seg2:1DE2 / 1E35 with the held key DS:A77A) | whether his key was held when his vehicle waited there | owner: `ViewPassMessage` (protocol 11); a followed vehicle waits there until it comes |
 | The last field's pass or stop (seg2:1CB0 -> 3620 MoveCounter / 207C) | his held key when his vehicle aligns | owner: his `Step`, else his answer to `SettleLastField` (HostClock waits for him) |
@@ -943,6 +943,70 @@ User decisions of 2026-12-02 on the remaining points:
 Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slot),
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).
+
+### Network game: pixel parity (round mp-net-parity, 2026-12-04; protocol 15)
+
+The tester's paired screenshots of host and client (base f99a155) found four content
+differences; their fixes:
+
+- *The client's first stage announcement showed another destination.* Its window started
+  the start's announcement (seg4:0E92 -> seg7:372F(2)) in `startGame(true)` right after asking
+  for the snapshot, on its own default game (destination 259 instead of the host's 426). A
+  client now waits (`GameWindow::firstAnnounceDue_`) until the host's mirror has been applied
+  (`NetClientSession::mirrored`) and the host's ShowState is there, then starts it if the host's
+  window runs it, or counts it as skipped if the host has passed it. Every later announcement
+  starts at a client only while the host's window runs that one (`announceSeedReady`: the
+  host's count one ahead, active), never before it.
+- *The announcement light jumped differently.* rally.exe draws the jumps from the game's rand
+  (seg7:3D6D-3D75 -> seg5:1E2C); the rebuild gives the light a presentation generator (their
+  number depends on the voice's playback and keys, docs/formats.md "Stage announcement
+  light"), seeded by the window's clock. The host sends the seed its window used
+  (`ShowState::announceSeed`, `StageView::lightSeed`) and a client's light uses it
+  (`StageView::LightRule::seed`), so the jumps go over the same towns; the game's generator is
+  untouched (no draw, nothing of it sent). Locally the seed stays the window's clock. Not
+  equal: how many jumps a window makes depends on its own voice device (rally.exe: Part02's
+  playback, seg7:3F28), so a client whose voice ends a pass later may make one jump more of
+  the same sequence before the destination takes the light.
+- *Messages lost their picture at the client.* `Game::pushNotice` hands the notice to the
+  network tap when it is made; the investment result (prof.bmp / fuss.bmp, seg8:65C0 / 6428),
+  Dr. Drago's action messages (qp.bmp, seg2:BAB5 ...), his sit-out texts 3251-3255 (seg2:C040)
+  and the Weihnachten gift's card (seg3:126F) set the picture afterwards on the queued copy.
+  They now build the notice with its picture before it is published (no caller changes a
+  notice after `pushNotice` any more; the gift's card is taken from the deck before the
+  message, which draws nothing). Tests: `tests/drago_laugh_test.cpp` (every tapped notice
+  equals the queued one), `tests/public_state_test.cpp` (the investment result's picture).
+- *A network player could not take back his roll; the host's window closed his slot window
+  alone.* seg2:69AD asks DS:A780 <= 2, DS:9AD8 != 0 and seg2:5C02 (a human) on the screen
+  where the key comes in. The mirror had no undo at all, so `rollCancellable` was false at
+  every client while the host's replay of the owner's key closed the host's window. The mirror
+  now carries the fact that the roll can be taken back (`Game::kMirroredRollUndo`, never
+  restored: `cancelRoll` refuses it; not the save before the roll, which holds the generator).
+  The owner's window decides by its own slot window as in hotseat and sends `CancelRoll` with
+  its reel value; the host takes the roll back; the host's and the other clients' windows close
+  their follower windows on the replayed key on the same condition, and every machine shows the
+  state the host made. Test: `tests/protocol_test.cpp` (the mirror's flag, no save text in it).
+- *Ambient map animations a pass out of phase after a zoom.* A client noticed the zoom a host
+  frame later and started the view's list (srand of the view, seg8:7F7D's list) from its own
+  pass. The host now sends its list's tile origin and the host clock of the pass it started
+  from (`ShowState::ambientX` / `ambientY` / `ambientSince`, `GameScreen::ambientOrigin`); a
+  client whose list of the same origin started from another pass starts it again from the
+  host's pass and runs the passes up to its own (at most 250, without their sounds). Exact
+  only for windows of the same view size (the list depends on it, as before).
+
+Rand of a network game and of hotseat (the tester's note): a network game and a `--no-title`
+hotseat game with the same `--seed` differ from turn 1 because they are not started the same
+way. `--no-title` plays the start-up game built from the seed (shuffle, destination); a game
+started through the title (hotseat: TEMP; network: the host's lobby) is a new game drawn by
+`PlayView::newGame` from the session generator, with the same draws in both (the set-up
+windows draw nothing; the name codes of a network game are skipped, they draw nothing
+either). The deviation found: the start-up game's own shuffle and destination advanced the
+session generator before the title, which rally.exe never does (seg5:0029 -> seg1:028A
+srand(time); the shuffle seg3:01AD is called only from the new game, seg4:0E67; the
+destination seg5:1E2C only from seg7:3755 / 3D75; seg5:01B7 -> seg3:0000 builds the deck
+without rand). A start through the title now takes the session generator back to its seed
+(`PlayView::restartSessionRandom`, `GameWindow::start`); `--no-title` is unchanged. Not proven:
+that no other start-up function of seg5:0029..020C reaches rand (only the intro, seg7:0000, is
+known to; the others were not traced call by call).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
@@ -1039,7 +1103,8 @@ with everything the slot may not know replaced (`SnapshotCodec::encodeFor`) — 
 generator reset, the deck reduced to one card of each type left (the shop's offer) at
 shuffled positions with the rest taken (neither the next card nor the deck's content, and
 every hand as the host has it (since 2026-12-02; before, placeholders of their size), no
-undo text, no viewer log, no countdowns, the obstacle question only for the acting
+undo text (since protocol 15 a placeholder `Game::kMirroredRollUndo` for a roll that can be
+taken back, see "pixel parity" below), no viewer log, no countdowns, the obstacle question only for the acting
 player and only the slot's own investments. `PublicState(mirror, slot)` equals
 `PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
 cues its window has not taken yet, and gets the host's messages (`Notices`) and the

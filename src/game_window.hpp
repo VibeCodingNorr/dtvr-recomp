@@ -221,6 +221,13 @@ private:
     ShowState hostShow();                       // recomp: the host's presentations for the clients
     ShowState shows_; // recomp: presentations this window started in a network game (counts)
     void followHostShow(const ShowState& host); // recomp: a client follows them
+    // RECOMP: a client's start announcement waits for the host's state and the host's start
+    // (its destination and light seed); see beginStartAnnouncement.
+    bool firstAnnounceDue_ = false;
+    void beginStartAnnouncement(bool show, uint32_t seed); // seg4:0E92 -> seg7:372F(2)
+    // The light seed an announcement may start with now: 0 (this window's own) locally and at
+    // the host; at a client the host's, once the host's window runs that announcement.
+    std::optional<uint32_t> announceSeedReady() const;
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
     void handleKey(const SDL_Event& event);

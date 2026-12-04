@@ -48,7 +48,8 @@ bool StageView::start(int mode, int variant, int destination, const LightRule& r
     // key (seg7:45E4), so the recomp gives them a presentation generator of their own and
     // keeps the game's numbers apart (docs/formats.md "Stage announcement light").
     players_ = rule.players;
-    light_.reset(rule.start, rule.reached, rule.mask, now | 1u);
+    lightSeed_ = rule.seed != 0 ? rule.seed : now | 1u;
+    light_.reset(rule.start, rule.reached, rule.mask, lightSeed_);
     active_ = background_ != nullptr && destination >= 0;
     if (!active_) return false;
     pass_ = 0;

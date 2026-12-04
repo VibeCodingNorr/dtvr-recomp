@@ -198,6 +198,37 @@ int main() {
         CHECK(investments(PublicState(a, investor)) == 1);
         CHECK(investments(PublicState(a, (investor + 1) % 2)) == 0 && investments(PublicState(a, -1)) == 0);
     }
+    // The investment's result (seg8:65C0 prof.bmp) carries its picture when it is published:
+    // a network game's tap copies the notice then (tester finding F2, round mp-net-parity).
+    {
+        const std::array<uint8_t, kPlayerSlots> two{1, 1, 0, 0, 0, 0, 0, 0};
+        Game a(board, towns, two, 20, 4);
+        a.setRandomEvents(false);
+        std::vector<Notice> tapped;
+        a.setNoticeTap([&](const Notice& n) { tapped.push_back(n); });
+        a.triggerEvent(EventKind::Professor);
+        CHECK(a.invest(2000));
+        const auto result = [](const Notice& n) { return n.text >= 5341 && n.text < 5421; };
+        bool seen = false;
+        for (int i = 0; i < 400 && !seen; ++i) {
+            if (a.phase() == Game::Phase::Roll) a.roll();
+            else if (a.phase() == Game::Phase::Move && !a.step(Direction::Right)) a.pressReturn();
+            else a.endTurn();
+            for (const Notice& n : a.takeNotices()) {
+                if (!result(n)) continue;
+                seen = true;
+                CHECK(n.picture == Notice::Picture::Professor);
+            }
+        }
+        CHECK(seen);
+        int published = 0;
+        for (const Notice& n : tapped)
+            if (result(n)) {
+                CHECK(n.picture == Notice::Picture::Professor);
+                ++published;
+            }
+        CHECK(published == 1);
+    }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

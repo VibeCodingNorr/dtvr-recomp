@@ -88,6 +88,8 @@ int main() {
             if (game.drago().holder != 0 || game.currentPlayer() != 0) continue;
             game.takeNotices();
             game.takeSounds();
+            std::vector<Notice> tapped; // what a network game publishes (NetHostSession)
+            game.setNoticeTap([&](const Notice& n) { tapped.push_back(n); });
             MsRandom ref;
             ref.setState(rngState(game));
             if (!game.roll()) continue;
@@ -98,6 +100,11 @@ int main() {
             const auto sounds = game.takeSounds();
             const Notice* drago = nullptr;
             for (const Notice& n : notices) if (n.picture == Notice::Picture::Drago) drago = &n;
+            // The picture is part of the notice when it is published (qp.bmp, seg2:BAB5).
+            CHECK(tapped.size() == notices.size());
+            for (size_t i = 0; i < tapped.size() && i < notices.size(); ++i)
+                CHECK(tapped[i].seq == notices[i].seq && tapped[i].picture == notices[i].picture
+                      && tapped[i].cardPicture == notices[i].cardPicture);
             int laughs = 0;
             for (const SoundCue& c : sounds) {
                 if (!isLaugh(c)) continue;

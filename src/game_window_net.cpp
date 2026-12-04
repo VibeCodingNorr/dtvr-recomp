@@ -107,6 +107,10 @@ ShowState GameWindow::hostShow() {
     s.clockMs = SDL_GetTicks();
     s.computerOps = computerOps_;
     s.computerCloses = computerCloses_;
+    const GameScreen::AmbientOrigin ambient = screen_.ambientOrigin(); // protocol 15
+    s.ambientX = ambient.x;
+    s.ambientY = ambient.y;
+    s.ambientSince = ambient.sinceMs;
     s.views = screen_.settings().value[Settings::Views] != 0;
     s.animations = screen_.settings().value[Settings::Animations] != 0;
     return s;
@@ -152,6 +156,18 @@ void GameWindow::followHostShow(const ShowState& host) {
         [this, &g] { finishSeen_ = g.finishSerial(); });
     one(screen_.balance().active(), g.balanceSerial() != balanceSeen_, host.balanceSerial, host.balanceActive,
         shows_.balanceSerial, [this] { screen_.balance().stop(); }, [this, &g] { balanceSeen_ = g.balanceSerial(); });
+}
+
+// RECOMP: a client starts an announcement only when the host's window runs it (its count
+// one ahead of this window's, followHostShow) and with the host's light seed, so every
+// machine announces the same destination with the same light (seg7:3D75 draws the jumps
+// from the one game's rand()). Locally and at the host the window's own seed (0).
+std::optional<uint32_t> GameWindow::announceSeedReady() const {
+    if (!netClient_) return 0u;
+    const ShowState* host = netClient_->show();
+    if (firstAnnounceDue_ || !host || !host->announceActive || host->announceSerial != shows_.announceSerial + 1)
+        return std::nullopt;
+    return host->announceSeed;
 }
 
 // Developer option --net-trace: one line whenever the network game's visible state changes
@@ -234,10 +250,15 @@ void GameWindow::followHost(bool eventsPart) {
     if (eventsPart) netClient_->drainEvents();
     if (const ShowState* show = netClient_->show()) {
         followHostShow(*show);
+        if (firstAnnounceDue_ && netClient_->mirrored()) { // the host's game is here: its start
+            firstAnnounceDue_ = false;
+            beginStartAnnouncement(show->announceSerial == 1 && show->announceActive, show->announceSeed);
+        }
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;
         hostComputerCloses_ = show->computerCloses;
+        screen_.followAmbientOrigin({show->ambientX, show->ambientY, show->ambientSince});
         followHostSettings(*show);
     }
 }
@@ -279,6 +300,7 @@ void GameWindow::endNetworkGame() {
     if (localSettings_) screen_.applySettings(*localSettings_); // this machine's own again
     localSettings_.reset();
     showSeen_ = 0;
+    firstAnnounceDue_ = false;
     lobby_.close();
 }
 

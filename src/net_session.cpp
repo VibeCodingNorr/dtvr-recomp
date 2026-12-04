@@ -302,6 +302,7 @@ void NetClientSession::handle(Message& m) {
                 net_.disconnect(0);
             } else {
                 mirrorRevision_ = mm->revision;
+                mirrored_ = true;
             }
         } else if (auto* n = std::get_if<NoticesMessage>(&m)) {
             for (Notice& x : n->notices) {
