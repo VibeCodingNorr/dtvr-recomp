@@ -326,6 +326,8 @@ void NetClientSession::handle(Message& m) {
             }
         } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
             if (viewPassHook_) viewPassHook_(*v);
+        } else if (auto* cs = std::get_if<ComputerStepMessage>(&m)) {
+            if (stepHook_ && !stepHook_(*cs)) held_ = true;
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
             if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
         } else if (auto* a = std::get_if<AckMessage>(&m)) {

@@ -165,9 +165,10 @@ bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
     return true;
 }
 
-void GameWindow::cardShopDone(bool sale, bool done) {
+void GameWindow::cardShopDone(bool sale, bool done, int count, bool handEmpty) {
     sound_.play(2, done ? 2 : 7); // seg3:4782 / 4850: Plopp02 or Zaehler2
-    if (done && sale && screen_.cardShop().afterSale(play_.game())) { // the posted VK_BACK
+    CardShopView& shop = screen_.cardShop();
+    if (done && sale && (count >= 0 ? shop.afterSale(count, handEmpty) : shop.afterSale(play_.game()))) { // the posted VK_BACK
         SDL_Event back = keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
         SDL_PushEvent(&back);
     }
@@ -242,25 +243,25 @@ void GameWindow::openEstateCards() {
     }
 }
 
-void GameWindow::estatesRowDone(bool done) {
+void GameWindow::estatesRowDone(bool done, int count) {
     sound_.play(2, done ? 2 : 7); // seg1:5598 / 55D0 (5633 / 566B): Plopp02 or Zaehler2
     if (!done) return;
-    screen_.estates().afterAction(int(screen_.estateRows().size())); // seg1:55A5 / 5646: VK_DOWN
+    screen_.estates().afterAction(count >= 0 ? count : int(screen_.estateRows().size())); // seg1:55A5 / 5646: VK_DOWN
     report();
 }
 
-bool GameWindow::forcedSellDone(bool sold) {
+bool GameWindow::forcedSellDone(bool sold, int count, int unlocked) {
     EstatesView& estates = screen_.estates();
     Game& g = play_.game();
     sound_.play(2, sold ? 2 : 7); // seg1:57F7 / 58DE
     if (!sold) return false;
-    estates.afterForcedSale(int(screen_.estateRows().size()));
+    estates.afterForcedSale(count >= 0 ? count : int(screen_.estateRows().size()));
     report();
     // seg1:5857: no sellable value left or cash >= 0 in the forced variant: unlock, wait
     // seg6:0F60(0x2EE) (23 passes of 20 ms) and post VK_BACK twice (seg1:58A7 / 58BB): the
     // first leaves the sale mode, the second closes the dialog (round 147). On a computer's
     // turn seg1:00D2 drops both posted keys (WM_KEYDOWN), as computerTurnFilter does here.
-    if (!estates.forced() || g.forcedSaleLocked()) return false;
+    if (unlocked >= 0 ? !unlocked : !estates.forced() || g.forcedSaleLocked()) return false;
     estates.unlock();
     forcedCloseAt_ = SDL_GetTicks() + Uint32(passWaitPasses(0x2EE) * 20);
     return true;

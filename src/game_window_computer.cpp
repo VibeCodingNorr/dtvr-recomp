@@ -29,10 +29,10 @@ void GameWindow::updateComputerCard() {
         }
     }
     if (targetChoice_.active()) {
-        if (recompMenu_.isOpen() || !computerOpAllowed()) return; // recomp: behind the Escape menu / the host
-        const int choice = hostOpDue() ? targetChoice_.takeNow(replayNow()) : targetChoice_.take(replayNow());
-        if (choice == kTargetChoiceClose) {
+        if (recompMenu_.isOpen()) return; // recomp: behind the Escape menu
+        if (targetChoice_.take(replayNow()) == kTargetChoiceClose) {
             computerOpDone();
+            shareComputerStep(ComputerWindow::Target, 1); // protocol 14: the clients' window too
             screen_.selectPlayer().close(); // seg2:5580 (a human's click may have closed it)
             if (play_.hostClock().propose(ClockKind::PressComputerCard).event.result) report(); // the handler goes on with DS:94BC
         }
@@ -48,16 +48,27 @@ void GameWindow::updateComputerCard() {
         cardWindowState_ = turnState();
         cardPressTurn_ = g.turnSerial();
         cardPress_.start(cardPressSteps(), replayTiming(), replayNow());
+        shareComputerStep(ComputerWindow::Card, kComputerStepOpen, card.discard ? 0 : 2); // protocol 14
         return;
     }
-    if (recompMenu_.isOpen() || !computerOpAllowed()) return; // recomp: behind the Escape menu / the host
-    const int pressStep = hostOpDue() ? cardPress_.takeNow(replayNow()) : cardPress_.take(replayNow());
+    if (recompMenu_.isOpen()) return; // recomp: behind the Escape menu
+    const int pressStep = cardPress_.take(replayNow());
     if (pressStep >= 0) computerOpDone();
     switch (pressStep) {
     case kCardPressFocus:
         if (cards_.isOpen()) cards_.focusSlot(card.slot); // SetFocus: the red frame, no sound
+        shareComputerStep(ComputerWindow::Card, 1, card.slot);
         break;
     case kCardPressSpace: {
+        // Protocol 14: the clients press Space too; the discard's drop closes their window, a
+        // target choice opens SELPLAYER there with the candidates and the target.
+        const CardWindowChoice spaceChoice = cardWindowChoice(g, card.slot);
+        uint32_t candidates = 0;
+        if (!card.discard && spaceChoice.step == CardWindowChoice::Step::ChooseTarget)
+            for (int p : spaceChoice.candidates)
+                if (p >= 0 && p < kPlayerSlots) candidates |= 1u << p;
+        shareComputerStep(ComputerWindow::Card, 2, int(candidates), candidates ? card.target : -1,
+                          card.discard ? kStepExtra : 0);
         if (!cards_.isOpen()) { // a human who took over closed the window: Space finds no card
             play_.hostClock().propose(ClockKind::DropComputerCard).event.result;
             break;

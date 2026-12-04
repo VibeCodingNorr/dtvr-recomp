@@ -68,6 +68,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
+    netClient_->setComputerStepHook([this](const ComputerStepMessage& m) { return takeComputerStep(m); });
+    heldComputerStep_.reset();
     ownerBusy_ = false;
     ownerAwait_ = 0;
     remoteSlot_ = slot;
@@ -166,7 +168,8 @@ void GameWindow::traceNet() {
       << " ann=" << screen_.announcement().active() << " modal=" << modal_ << " moving=" << moving_
       << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
       << " rev=" << play_.host().revision();
-    if (netClient_) o << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+    o << " shop=" << screen_.cardShop().isOpen() << " cops=" << computerOps_; // the computer's window steps
+    if (netClient_) o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
     if (netHost_) {
         o << " pending=";
         for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
@@ -208,6 +211,7 @@ void GameWindow::updateNet() {
     }
     if (netClient_) {
         updateHeldReplay(); // a held input whose point this window has reached now
+        updateHeldComputerStep(); // a computer's window step held until the drive is there
         netClient_->update();
         if (const TickMessage* f = netClient_->frame()) // the host frame shown: its clocks
             screen_.followFrame(f->hostMs, f->presentationMs, f->sceneMs, SDL_GetTicks());
@@ -223,9 +227,8 @@ void GameWindow::updateNet() {
 }
 
 // A client's window takes the host window's show (ShowState) of the host frame it shows:
-// after the frame's first part (update) and after its input part (eventsPart: then also the
-// computer's window steps the host's window made in its frame logic, so they come in the
-// same frame here).
+// after the frame's first part (update) and after its input part (eventsPart). A computer's
+// window steps come in the stream as the host made them (ComputerStepMessage).
 void GameWindow::followHost(bool eventsPart) {
     if (!netClient_) return;
     if (eventsPart) netClient_->drainEvents();
@@ -237,11 +240,6 @@ void GameWindow::followHost(bool eventsPart) {
         hostComputerCloses_ = show->computerCloses;
         followHostSettings(*show);
     }
-    if (!eventsPart || screen_.title() || !hostOpDue()) return;
-    updateComputerCard();
-    updateComputerTown();
-    updateComputerSale();
-    updateComputerShop();
 }
 
 // The network game ends (recomp): the client's connection is gone, or host or client left
@@ -270,6 +268,7 @@ void GameWindow::endNetworkGame() {
     remoteSlot_ = -1;
     replaySlot_ = -1;
     heldReplay_.reset();
+    heldComputerStep_.reset();
     computerOps_ = hostComputerOps_ = 0;
     computerCloses_ = hostComputerCloses_ = 0;
     ownerBusy_ = false;

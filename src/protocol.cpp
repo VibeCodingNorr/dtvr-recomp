@@ -202,6 +202,15 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
     } else if (const auto* m = std::get_if<TickMessage>(&message)) {
         for (uint32_t v : {m->hostMs, m->presentationMs, m->sceneMs}) wire::u32(o, v);
         wire::u8(o, m->events);
+    } else if (const auto* m = std::get_if<ComputerStepMessage>(&message)) {
+        if (uint8_t(m->window) >= kComputerWindows || m->op > kComputerStepMaxOp[uint8_t(m->window)]
+            || m->flags > kStepFlags)
+            throw std::length_error("protocol: computer step out of range");
+        wire::u8(o, uint8_t(m->window));
+        wire::u8(o, m->op);
+        wire::i32(o, m->value);
+        wire::i32(o, m->aux);
+        wire::u8(o, m->flags);
     }
     const size_t body = o.size() - 4;
     if (body > kMaxFrameBytes) throw std::length_error("protocol: frame too large");
@@ -393,6 +402,15 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     case MessageType::Tick: {
         TickMessage m;
         ok = r.u32(m.hostMs) && r.u32(m.presentationMs) && r.u32(m.sceneMs) && r.flag(m.events);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::ComputerStep: {
+        ComputerStepMessage m;
+        uint8_t window = 0;
+        ok = r.u8(window) && window < kComputerWindows && r.u8(m.op) && m.op <= kComputerStepMaxOp[window]
+             && r.i32(m.value, -1, 65535) && r.i32(m.aux, -1, 65535) && r.u8(m.flags) && m.flags <= kStepFlags;
+        m.window = ComputerWindow(window);
         put(std::move(m));
         break;
     }

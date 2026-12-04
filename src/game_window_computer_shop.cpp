@@ -36,20 +36,20 @@ void GameWindow::updateComputerShop() {
     d.modeOpen = shop.modeOpen();
     d.activeChoice = shop.activeChoice();
     d.entryIndex = g.computerShopIndex();
-    if (!computerOpAllowed()) return; // a client: the host's window has not made it yet
-    CardShopOp op = shopReplay_.poll(replayNow(), d);
-    for (int i = 0; op.kind == CardShopOp::None && hostOpDue() && i < 8; ++i) { // at the host's time
-        shopReplay_.expireWait();
-        op = shopReplay_.poll(replayNow(), d);
-    }
-    if (op.kind != CardShopOp::None) computerOpDone();
-    performShopOp(op);
+    const CardShopOp op = shopReplay_.poll(replayNow(), d);
+    if (op.kind == CardShopOp::None) return;
+    computerOpDone();
+    const uint8_t flags = performShopOp(op);
+    // A network game's clients make the same step (protocol 14), with the cards after it.
+    shareComputerStep(ComputerWindow::Shop, uint8_t(op.kind), op.value,
+                      op.kind == CardShopOp::CardReturn ? screen_.cardShop().itemCount(g) : -1, flags);
 }
 
-void GameWindow::performShopOp(const CardShopOp& op) {
+uint8_t GameWindow::performShopOp(const CardShopOp& op) {
     Game& g = play_.game();
     CardShopView& shop = screen_.cardShop();
     using Op = CardShopOp;
+    uint8_t flags = 0;
     switch (op.kind) {
     case Op::None: break;
     case Op::Back: handleCardShop(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE)); break; // seg3:46D6, silent
@@ -71,12 +71,16 @@ void GameWindow::performShopOp(const CardShopOp& op) {
         const int type = sale ? g.deck().typeOfSlot(g.hand(g.currentPlayer())[size_t(action.value)]) : action.value;
         const bool planned = plan.next < plan.actions.size() && plan.actions[plan.next].value == type
                              && (plan.actions[plan.next].kind == 1) == sale;
+        bool done = false;
         if (planned) {
-            cardShopDone(sale, play_.hostClock().propose(ClockKind::PressComputerShop).event.result);
+            done = play_.hostClock().propose(ClockKind::PressComputerShop).event.result;
         } else { // the card reached is not the planned one (a human who took over chose another)
             play_.hostClock().propose(ClockKind::SkipComputerShop).event.result;
-            cardShopDone(sale, play_.input().act(sale ? CommandKind::SellCard : CommandKind::BuyCard, action.value));
+            done = play_.input().act(sale ? CommandKind::SellCard : CommandKind::BuyCard, action.value);
         }
+        cardShopDone(sale, done);
+        const bool handEmpty = g.currentPlayer() >= 0 && g.handCount(g.currentPlayer()) == 0; // seg3:4A1B
+        flags = uint8_t(kStepActed | (done ? kStepResult : 0) | (handEmpty ? kStepExtra : 0));
         break;
     }
     case Op::Close: // seg3:4423: DestroyWindow, no sound
@@ -84,6 +88,7 @@ void GameWindow::performShopOp(const CardShopOp& op) {
         play_.hostClock().propose(ClockKind::CloseComputerShop).event.result;
         break;
     }
+    return flags;
 }
 
 } // namespace dtvr
