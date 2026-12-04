@@ -27,7 +27,9 @@ std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuf
     c.deck_.restore(order, game.deck_.pointer(), game.deck_.returnPointer());
     // Every hand as the host has it (user decision 2026-12-02: a network game shows what the
     // hotseat screen shows; the panel shows the hand of the player on turn).
-    c.rollUndo_.clear();  // a whole save, generator included
+    // The state before a human's roll is a whole save, generator included: the mirror gets
+    // only whether the roll can be taken back (seg2:69AD asks DS:9AD8 on the owner's screen).
+    if (!c.rollUndo_.empty()) c.rollUndo_ = Game::kMirroredRollUndo;
     c.aiCarry_.clear();
     c.messages_.clear();  // the viewer log names drawn cards
     c.drago_.countdown = 0;     // DS:3DB4, not shown

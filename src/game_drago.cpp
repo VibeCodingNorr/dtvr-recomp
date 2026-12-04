@@ -21,20 +21,26 @@ int pickText(MsRandom& rng, int count) { return rng.random(count - 1); }
 void Game::dragoAct(int player) {
     if (drago_.holder < 0 || drago_.holder != player) return;
     const DragoAction action = chooseDragoAction(drago_.form, rng_);
-    const size_t firstNotice = notices_.size();
     const std::string who = "Dr. Drago (bei Spieler " + std::to_string(player + 1) + "): ";
     const double limit = 30000.0 * calendar_.inflation; // DS:8676 x inflation (seg2:B957)
     // seg2:BB48 right before each action's seg6:51EA (seg2:BB24, BC8B, BD84, BE78, BF8C):
     // the laugh's random(1) follows every other draw of the action and the sound starts
     // with the message, not after it has been closed.
     auto laugh = [&]() { sound(kDragoLaughChannel, dragoLaugh(rng_)); };
+    // seg2:BAB5 / BBB8 / BCE1 / BE51 / BEC7: "%s\%d\qp.bmp" replaces the showmaster; the
+    // picture is part of the notice when it is published (the network tap copies it then).
+    auto say = [&](int text, std::vector<NoticeArg> args = {}) {
+        Notice n{text, std::move(args)};
+        n.picture = Notice::Picture::Drago;
+        pushNotice(std::move(n));
+    };
     auto buy = [&]() {               // seg2:BB95
         const auto free = economy_.pickProperty(kNoOwner, limit, rng_); // seg2:BBD8
         if (free.town < 0) return;
         economy_.buyWithFactor(player, free, 1.5); // DS:8686, seg1:7DC5 / seg6:137F
         const int text = 3101 + pickText(rng_, 3); // seg2:BC41
         laugh();                                   // seg2:BC8B
-        notice(text, {townArg(free.town), moneyArg(propertyPrice(free) * 1.5)}); // seg2:BC9E
+        say(text, {townArg(free.town), moneyArg(propertyPrice(free) * 1.5)}); // seg2:BC9E
         messages_.push_back(who + "kauft teuer ein Grundstueck");
     };
     auto giveProperty = [&]() {      // seg2:BCAF
@@ -43,7 +49,7 @@ void Game::dragoAct(int player) {
         economy_.sellWithFactor(player, p, 0.0);   // DS:867E: given away (seg1:8327)
         const int text = 3001 + pickText(rng_, 11); // seg2:BD42
         laugh();                                    // seg2:BD84
-        notice(text, {townArg(p.town)});            // seg2:BD97
+        say(text, {townArg(p.town)});            // seg2:BD97
         messages_.push_back(who + "verschenkt ein Grundstueck");
     };
     switch (action) {
@@ -52,7 +58,7 @@ void Game::dragoAct(int player) {
         const double sum = dragoAmount(calendar_.month, drago_.form, calendar_.inflation, rng_); // seg2:BAE6
         economy_.addMoney(player, -sum);            // seg2:BB02
         laugh();                                    // seg2:BB24
-        notice(text, {moneyArg(sum)});              // seg2:BB37
+        say(text, {moneyArg(sum)});              // seg2:BB37
         messages_.push_back(who + "gibt " + amount(sum) + " aus");
         break;
     }
@@ -64,7 +70,7 @@ void Game::dragoAct(int player) {
         economy_.addMoney(player, -sum);           // seg2:BF38
         economy_.addMoney(to, sum);                // seg2:BF55
         laugh();                                   // seg2:BF8C
-        notice(text, {moneyArg(sum), playerArg(to)}); // seg2:BF9F
+        say(text, {moneyArg(sum), playerArg(to)}); // seg2:BF9F
         messages_.push_back(who + "schenkt Spieler " + std::to_string(to + 1) + " " + amount(sum));
         break;
     }
@@ -78,7 +84,7 @@ void Game::dragoAct(int player) {
         discard(player, index);                    // seg2:BE3A -> seg2:3C62
         const int text = 3051 + pickText(rng_, 8); // seg2:BE70
         laugh();                                   // seg2:BE78
-        notice(text);                              // seg2:BE8B
+        say(text);                              // seg2:BE8B
         break;
     }
     case DragoAction::GiveProperty: giveProperty(); break;
@@ -88,8 +94,6 @@ void Game::dragoAct(int player) {
         messages_.push_back(who + "blockiert den naechsten Zug");
         break;
     }
-    // seg2:BAB5 / BBB8 / BCE1 / BE51 / BEC7: "%s\%d\qp.bmp" replaces the showmaster.
-    for (size_t i = firstNotice; i < notices_.size(); ++i) notices_[i].picture = Notice::Picture::Drago;
     if (action == DragoAction::Block) notice(3351); // seg2:BFD6: text 3351, no picture (DS:3E2F "")
 }
 
@@ -163,9 +167,10 @@ bool Game::playWeihnachten() {
     } else if (handCount(current_) < 4 && deck_.peek() != Deck::kTaken) {
         const int text = 13006 + pickText(rng_, 3); // seg3:1223
         sound(2, 19); // Hebel05 (seg3:1257) starts before the message seg3:126F
-        notice(text, {playerArg(current_)});
-        const int slot = deck_.take(); // seg2:4327
-        notices_.back().cardPicture = deck_.typeOfSlot(slot); // seg3:126F: the gift's card picture
+        const int slot = deck_.take(); // seg2:4327 (no draw, no notice)
+        Notice gift{text, {playerArg(current_)}};
+        gift.cardPicture = deck_.typeOfSlot(slot); // seg3:126F: the gift's card picture
+        pushNotice(std::move(gift));
         addToHand(hands_[size_t(current_)], slot);
         messages_.push_back(who + " bekommt zu Weihnachten die Karte " + cardName(slot));
     } else {

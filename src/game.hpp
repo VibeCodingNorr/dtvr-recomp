@@ -123,6 +123,11 @@ public:
     // (round 129: a shut-in roll is not taken back, see docs/formats.md).
     bool rollCancellable() const { return !rollUndo_.empty() && spinPending(); }
     bool cancelRoll(bool reelsDrawn);
+    // RECOMP: a network client's mirror carries this instead of the state before the roll
+    // (a whole save with the generator, SnapshotCodec::encodeFor): it tells only that the
+    // roll can be taken back, so the owner's window decides seg2:69AD as in hotseat; it is
+    // never restored (the host takes the roll back).
+    static constexpr const char* kMirroredRollUndo = "mirror";
     // seg2:6426 returns only when the slot window has closed (DS:A780 = 0); then a
     // human with sum 0 (cancelled) gets no move (seg2:66A6), otherwise seg2:66B9 ->
     // seg2:61B7 starts the move (reach, shut-in notices). With a window

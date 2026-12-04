@@ -212,6 +212,25 @@ int main() {
         CHECK(SnapshotCodec::encodeFor(g, 0, 7) == mirrorText && SnapshotCodec::encodeFor(g, 0, 8) != mirrorText);
         CHECK(roundTrip(MirrorMessage{9, mirrorText}, towns, out) && std::get<MirrorMessage>(out).text == mirrorText);
         CHECK(mirrorText.size() > 1000 && !roundTrip(MirrorMessage{9, "bad\tbyte"}, towns, out));
+        // Protocol 15 (seg2:69AD on the owner's screen): a human's roll that can be taken back
+        // reaches the mirror as that fact only (not the save before it with its generator);
+        // the mirror's window may cancel, the mirror itself never restores anything.
+        {
+            Game host(board, towns, slots, 20, 7), mirror(board, towns, slots, 20, 3);
+            host.setRandomEvents(false);
+            host.setSpinPresentation(true);
+            CHECK(host.currentPlayer() >= 0 && !host.isComputer(host.currentPlayer()));
+            std::string why;
+            CHECK(SnapshotCodec::applyMirror(mirror, SnapshotCodec::encodeFor(host, 1, 1), why) && !mirror.rollCancellable());
+            const std::string before = SaveCodec::encode(host);
+            CHECK(host.roll() && host.rollCancellable());
+            const std::string rolled = SnapshotCodec::encodeFor(host, 1, 1);
+            CHECK(rolled.find(before) == std::string::npos);
+            CHECK(SnapshotCodec::applyMirror(mirror, rolled, why) && mirror.rollCancellable());
+            CHECK(!mirror.cancelRoll(false) && mirror.rollCancellable() && mirror.spinPending());
+            CHECK(host.cancelRoll(false) && !host.rollCancellable());
+            CHECK(SnapshotCodec::applyMirror(mirror, SnapshotCodec::encodeFor(host, 1, 1), why) && !mirror.rollCancellable());
+        }
         CuesMessage cues;
         cues.sounds.push_back(SoundCue{2, 19, 0, 5, 0});
         cues.sounds.push_back(SoundCue{-1, 0, 0, 6, 620}); // a pause
@@ -235,7 +254,22 @@ int main() {
         CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow[badShow.size() - 15] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
+        badShow[badShow.size() - 31] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
+        CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
+        // Protocol 15: the host's light seed and ambient list origin go through; an ambient
+        // origin below -1 is refused.
+        ShowState seeded = show;
+        seeded.announceSeed = 0x12345679u;
+        seeded.ambientX = 76;
+        seeded.ambientY = 86;
+        seeded.ambientSince = 40440;
+        CHECK(roundTrip(ShowMessage{seeded}, towns, out) && std::get<ShowMessage>(out).show == seeded
+              && std::get<ShowMessage>(out).show.announceSeed == 0x12345679u
+              && std::get<ShowMessage>(out).show.ambientSince == 40440);
+        CHECK(!(seeded == show));
+        badShow = ProtocolCodec::encode(ShowMessage{seeded});
+        badShow[badShow.size() - 9] = 0xFF; // ambientX's high byte: -... below -1
+        badShow[badShow.size() - 12] = 0x00;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count

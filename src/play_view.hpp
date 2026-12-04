@@ -28,6 +28,13 @@ public:
     Game& game() { return *game_; }
     const Board& board() const { return board_; }
     LocalInput& input() { return input_; }
+    // The session's generator as srand left it (seg5:0029 -> seg1:028A: srand(time) at the
+    // start-up). rally.exe's start-up neither shuffles (seg3:01AD is called only by the new
+    // game, seg4:0E67) nor draws a destination (seg5:1E2C only in seg7:372F, 3755 / 3D75),
+    // but the start-up game built here for a direct start (--no-title) does; a start through
+    // the title takes its generator back to the seed, so the title's first game draws as
+    // rally.exe's (and a network game as a hotseat game started the same way).
+    void restartSessionRandom() { game_->sessionRandom() = MsRandom(seed_); }
     const Authority& authority() const { return authority_; }
     // The host's clock steps and session rules (stage A3a).
     Authority& host() { return authority_; }
@@ -68,6 +75,7 @@ private:
     HostClock clock_;                         // local policy: every step at once
     LocalInput input_;
     int rounds_ = 0;
+    uint16_t seed_ = 1;                       // the session generator's seed (srand)
     int cardTarget_ = -1;                     // T: target player with three or more players
     int pendingNails_ = -1;                   // hand slot waiting for a direction key
     int offerCursor_ = 0;                     // card field: selected offer (PgUp / PgDn)

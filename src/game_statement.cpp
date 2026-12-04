@@ -14,8 +14,9 @@ void Game::announceSitOut(const SitOutText& t) {
     if (text >= 1000 && text < 1010) sound(5, 15);      // Zucker: Sfx08 (seg2:095B)
     else if (text >= 1010 && text < 1020) sound(5, 20); // Schlafen: Schlaf01 (seg2:09F9)
     else if (t.sound >= 0) sound(kDragoLaughChannel, t.sound);
-    notice(text, {playerArg(player)});
-    if (text >= 3251 && text < 3256) notices_.back().picture = Notice::Picture::Drago; // qp.bmp (seg2:C040)
+    Notice n{text, {playerArg(player)}};
+    if (text >= 3251 && text < 3256) n.picture = Notice::Picture::Drago; // qp.bmp (seg2:C040)
+    pushNotice(std::move(n));
 }
 
 void Game::announceChange(const TurnChange& change) {

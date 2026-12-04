@@ -126,7 +126,8 @@ public:
     VictoryView& victory() { return victory_; }
     BalanceView& balance() { return balance_; }
     StageView& announcement() { return stage_; }
-    bool startAnnouncement(int mode, int variant, Uint32 now);
+    // `seed`: the light's generator (StageView::LightRule), 0 for this window's own.
+    bool startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed = 0);
     bool startBalance(Uint32 now, BalanceView::Commands commands = {});
     bool startVictory(Uint32 now);
     // seg5:0174 -> seg7:0000 before the title with [Setup] ShowIntro.
@@ -202,12 +203,20 @@ public:
     // takes the host frame's clocks (followFrame) instead of its own.
     void setFrameClock(bool network) {
         frameClock_ = network;
+        hostAmbient_ = AmbientOrigin{};
         if (!network) return;
         anim_.fill(VehicleAnimation{}); // the first animations from pass 0 (game_screen_map.cpp)
         worldSeason_ = -1; // the world and its ambient animations afresh, as at every machine
     }
     void followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs, uint32_t realMs);
     void setFrameHostMs(uint32_t hostMs) { frameHostMs_ = hostMs; } // the host's own frames
+    // RECOMP (protocol 15): the ambient animations' list of the current view (tile origin) and
+    // the host clock of the pass it was started from (tickAmbient). A client whose window
+    // noticed the same view in another host frame starts its list from the host's pass again
+    // (followAmbientOrigin), so its animations run in the host's phase.
+    struct AmbientOrigin { int x = -1, y = -1; uint32_t sinceMs = 0; };
+    AmbientOrigin ambientOrigin() const { return {ambientView_[0], ambientView_[1], ambientSince_}; }
+    void followAmbientOrigin(const AmbientOrigin& host) { hostAmbient_ = host; }
     // Developer option --net-trace: a line on stderr whenever a vehicle starts a step.
     void setTrace(bool trace) { trace_ = trace; }
     // Developer aid (--shot-every, recomp): the presentation's moving quantities of the frame
@@ -332,6 +341,9 @@ private:
     MsRandom ambientRng_{1};
     Uint32 ambientLast_ = 0;
     std::array<int, 4> ambientView_{-1, -1, -1, -1}; // origin (tiles) and size of the listed view
+    Uint32 ambientSince_ = 0;    // network: the host clock of the pass the list started from
+    AmbientOrigin hostAmbient_;  // a client: the host window's (followAmbientOrigin)
+    void startAmbientView(const std::array<int, 4>& view, std::vector<AmbientCell>& changed);
     using SpriteSet = std::map<std::string, DacTexture>; // they follow the DAC writes (dac_colours.hpp)
     // `transparent`: the colour key (0 for SBS frames; seg2:9497 callers pass their own).
     void loadSprites(const std::filesystem::path& relative, SpriteSet& into, int transparent = 0);

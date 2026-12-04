@@ -152,6 +152,7 @@ void GameWindow::start() {
     play_.host().setHostView([this] { return screen_.slotReelsDrawn(screen_.presentationNow()); },
                              [this] { return !moving_; });
     busyCursor_.release(); // seg5:0207: the cursor from before, then the logo goes (seg5:020C)
+    if (options_.title) play_.restartSessionRandom(); // the start-up game is not the user's: srand's state
     introShown_ = options_.title && (options_.intro || (!options_.noIntro && screen_.settings().showIntro != 0))
                       && screen_.startIntro(play_.game().sessionRandom(), SDL_GetTicks());
     // The intro removes the logo once its files are loaded (seg7:044D), the set-up
@@ -463,11 +464,12 @@ void GameWindow::startGame(bool fresh) {
     // the player change writes the autosave (seg2:0837 -> seg8:A870), so not this turn.
     gameRunning_ = true;
     autosaved_ = play_.game().turnSerial();
+    firstAnnounceDue_ = false;
     if (fresh) {
-        screen_.startAnnouncement(2, 3, SDL_GetTicks());
-        ++shows_.announceSerial; // recomp: counted for a network game's clients
-        music_.interrupt("a1"); // seg4:0E8A, starting a game
-        stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
+        // Recomp: a network client's game is its own until the host's mirror has come; it
+        // announces the host's destination with the host's light (GameWindow::followHost).
+        if (netClient_) firstAnnounceDue_ = true;
+        else beginStartAnnouncement(true, 0);
     } else {
         // seg4:069B / 061D: no cue a1, only seg1:275E: the next background cue g0-g5 from
         // zero. Its DS:A111 = 6 holds the turn-based change for six player changes, as
@@ -477,6 +479,18 @@ void GameWindow::startGame(bool fresh) {
     }
     screen_.loadDriverSprites();
     report();
+}
+
+// `show` false: a client whose host has already passed the start announcement counts it
+// as skipped (the host's skip applies to all, user decision 2026-12-01).
+void GameWindow::beginStartAnnouncement(bool show, uint32_t seed) {
+    if (show) {
+        screen_.startAnnouncement(2, 3, SDL_GetTicks(), seed);
+        shows_.announceSeed = screen_.announcement().lightSeed(); // recomp: for the clients
+    }
+    ++shows_.announceSerial; // recomp: counted for a network game's clients
+    music_.interrupt("a1"); // seg4:0E8A, starting a game
+    stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
 }
 
 void GameWindow::askQuit(bool reopenMain) {

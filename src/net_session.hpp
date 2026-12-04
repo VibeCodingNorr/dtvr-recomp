@@ -127,6 +127,7 @@ public:
     // and gets the messages and cues in its queues; without one they are kept here.
     void setMirror(Game* mirror) { mirror_ = mirror; }
     uint64_t mirrorRevision() const { return mirrorRevision_; }
+    bool mirrored() const { return mirrored_; } // a mirror of the host's game was applied
 
     void update();
     bool lost() const { return lost_; }
@@ -205,6 +206,7 @@ private:
     std::map<ClockKind, uint64_t> reached_; // steps the window reached before their Pending
     Game* mirror_ = nullptr;
     uint64_t mirrorRevision_ = 0;
+    bool mirrored_ = false;
     uint64_t lastSent_ = 0;
     std::optional<ShowState> show_;
     std::optional<SlotShow> sentSlot_;

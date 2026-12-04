@@ -315,14 +315,16 @@ void GameWindow::updateFrame(int frame) {
         stopMusic_.afterAnnouncement = false;
         music_.nextBackground();
     }
-    if (!screen_.title()
+    const std::optional<uint32_t> announceSeed = announceSeedReady();
+    if (!screen_.title() && announceSeed
         && announcementMayStart(play_.game().announceSerial() != announceSeen_, stopSequences(), modalState(),
                                 estates.isOpen(), play_.game().hasNoticesBefore(play_.game().announceNotice()))) {
         announceSeen_ = play_.game().announceSerial();
         announceHeld_ = true;
         music_.interrupt("a1"); // seg2:1449 / 147C: A1 (DS:1A52 / 1A55) before seg7:372F
         stopMusic_.afterAnnouncement = true;
-        screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks());
+        screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks(), *announceSeed);
+        shows_.announceSeed = screen_.announcement().lightSeed(); // recomp: for the clients
         ++shows_.announceSerial; // recomp: counted for a network game's clients
     }
     if (!screen_.title() && play_.game().balanceSerial() != balanceSeen_ && !moving_ && !screen_.messages().open()
@@ -548,7 +550,8 @@ bool GameWindow::gameWindowOpen() {
            || screen_.estates().statistics() || screen_.overview().isOpen()
            || screen_.surroundings() || screen_.options().isOpen() || screen_.finish().active()
            || screen_.victory().active() || screen_.balance().active()
-           || screen_.announcement().active() || screen_.cardShop().isOpen()
+           || screen_.announcement().active() || firstAnnounceDue_ // recomp: a client's start announcement waits for the host
+           || screen_.cardShop().isOpen()
            || screen_.selectPlayer().isOpen() || screen_.flight().isOpen()
            || screen_.nails().isOpen() || screen_.invest().isOpen() || screen_.film().active()
            || screen_.sight().isOpen() || screen_.intro().active()

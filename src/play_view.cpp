@@ -16,7 +16,8 @@ PlayView::PlayView(const Board& board, const std::vector<Town>& towns, std::uniq
                    int rounds, uint16_t seed)
     : board_(board), towns_(towns), map_(std::move(map)), props_(std::move(props)),
       game_(std::make_unique<Game>(board, towns, slots, rounds, seed, 1, map_.get(), props_.get())),
-      authority_(*game_, kLocalSession), clock_(authority_, AckPolicy::Local), input_(authority_), rounds_(rounds) {}
+      authority_(*game_, kLocalSession), clock_(authority_, AckPolicy::Local), input_(authority_), rounds_(rounds),
+      seed_(seed) {}
 
 bool PlayView::newGame(const std::array<uint8_t, kPlayerSlots>& slots,
                        const std::array<std::string, kPlayerSlots>& names, std::string& error,
