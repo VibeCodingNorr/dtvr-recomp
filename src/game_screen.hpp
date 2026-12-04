@@ -127,7 +127,7 @@ public:
     BalanceView& balance() { return balance_; }
     StageView& announcement() { return stage_; }
     // `seed`: the light's generator (StageView::LightRule), 0 for this window's own.
-    bool startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed = 0);
+    bool startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed = 0, bool followHost = false);
     bool startBalance(Uint32 now, BalanceView::Commands commands = {});
     bool startVictory(Uint32 now);
     // seg5:0174 -> seg7:0000 before the title with [Setup] ShowIntro.

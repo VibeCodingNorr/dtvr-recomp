@@ -171,6 +171,11 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, s.ambientX);
         wire::i32(o, s.ambientY);
         wire::u32(o, s.ambientSince);
+        const AnnounceProgress& a = s.announceProgress;
+        wire::i32(o, a.passes);
+        for (int32_t e : a.entered) wire::i32(o, e);
+        wire::u32(o, a.keys);
+        wire::i32(o, a.keyPass);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -368,6 +373,10 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
              && r.flag(s.viewZoom) && r.u32(s.clockMs) && r.u32(s.computerOps) && r.flag(s.views)
              && r.flag(s.animations) && r.u32(s.computerCloses) && r.u32(s.announceSeed)
              && r.i32(s.ambientX, -1, 65536) && r.i32(s.ambientY, -1, 65536) && r.u32(s.ambientSince);
+        AnnounceProgress& a = s.announceProgress;
+        ok = ok && r.i32(a.passes, 0, kInt);
+        for (int32_t& e : a.entered) ok = ok && r.i32(e, -1, kInt);
+        ok = ok && r.u32(a.keys) && r.i32(a.keyPass, -1, kInt);
         put(std::move(m));
         break;
     }

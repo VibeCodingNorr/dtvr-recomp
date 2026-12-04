@@ -323,7 +323,8 @@ void GameWindow::updateFrame(int frame) {
         announceHeld_ = true;
         music_.interrupt("a1"); // seg2:1449 / 147C: A1 (DS:1A52 / 1A55) before seg7:372F
         stopMusic_.afterAnnouncement = true;
-        screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks(), *announceSeed);
+        screen_.startAnnouncement(play_.game().announceMode(), play_.game().announceVariant(), SDL_GetTicks(), *announceSeed,
+                                   netClient_ != nullptr);
         shows_.announceSeed = screen_.announcement().lightSeed(); // recomp: for the clients
         ++shows_.announceSerial; // recomp: counted for a network game's clients
     }

@@ -8,10 +8,40 @@
 #include "balance_players.hpp" // ShowRecord and the shared definitions DS:4800 / 4A30 / 4968 / 4938
 #include "scene_record.hpp"
 
+#include <array>
+#include <cstdint>
+
 namespace dtvr {
 
 extern const SceneRecord kAnnounceRise; // DS:4B1E intro\sm_rlyy1-5, delay 3, at (0x50, 0x8F)
 extern const SceneRecord kAnnounceRisen; // DS:4B48 sm_rlyy5 twice, delay 2
+
+// RECOMP (network game, round mp-net-announce-follow): how far the host window's
+// announcement has come, for the clients (ShowState::announceProgress). rally.exe has one
+// screen; its loop leaves a state when the voice device reports the voice ended (seg1:3E64
+// at seg7:3C12 / 3E3D / 3F28 / 406C / 417B / 4795 / 4A53). A client's own device ends a
+// voice at another pass, so a client's loop takes these exits from the host's record
+// instead, at the pass the host took them, and never makes a pass the host has not made.
+struct AnnounceProgress {
+    static constexpr int kStates = 7; // [bp-0x34]: 1..6 (modes 1 / 2), 0..2 (mode 3)
+    int32_t passes = 0;               // the passes the host's loop has made
+    // The pass in which the host's loop entered state s (-1: not by a pass).
+    std::array<int32_t, kStates> entered{{-1, -1, -1, -1, -1, -1, -1}};
+    uint32_t keys = 0;   // the keys the host's loop took (seg7:44B1 / 4B38)
+    int32_t keyPass = -1; // the passes made before the last of them
+    bool operator==(const AnnounceProgress& o) const {
+        return passes == o.passes && entered == o.entered && keys == o.keys && keyPass == o.keyPass;
+    }
+    bool operator!=(const AnnounceProgress& o) const { return !(*this == o); }
+    // Host: one pass made, from state `before` to `after`; a key taken.
+    void recordPass(int before, int after);
+    void recordKey();
+    // Client: the host's loop left `state` by a pass no later than `pass`; the host made `pass`;
+    // the host took a key the client has not (`applied` of them taken) before `pass`.
+    bool left(int state, int pass) const;
+    bool made(int pass) const { return pass < passes; }
+    bool keyDue(uint32_t applied, int pass) const { return keys > applied && keyPass <= pass; }
+};
 
 class AnnounceShow {
 public:
@@ -35,7 +65,8 @@ public:
     // Modes 1 / 2 (seg7:3935..3BB0): record 0 = DS:4800 at (0x4F, 0x9B), repetitions 999,
     // record 2 = the lever, Part01 plays, state 1. Mode 3 (seg7:46EF..472A): the same
     // records, Master1 plays, state 0. The caller starts the first voice.
-    void start(int mode);
+    // RECOMP: `followHost` for a network client's window (followHost / followPass).
+    void start(int mode, bool followHost = false);
     // One pass: the state tests, the step of the records (seg2:6DCB) and the end test
     // (seg7:46C1 / 4B5E: the last state, 30 passes and the voice ended).
     void pass(Io& io);
@@ -44,6 +75,14 @@ public:
     // between passes, which differs only where both end the loop.
     void key(Io& io);
     bool finished() const { return finished_; }
+    // RECOMP (network game): the loop as far as it has come (recorded in every window; the
+    // host sends it). A following loop takes its states' exits by a voice's end from the
+    // host's record (`hostProgress`, AnnounceProgress::left) instead of Io::voicePlaying,
+    // the host's keys before the pass they came before, and makes no pass the host has not:
+    // followPass returns false while it waits. The own voices still play.
+    const AnnounceProgress& progress() const { return progress_; }
+    void hostProgress(const AnnounceProgress& host) { host_ = host; }
+    bool followPass(Io& io);
 
     const ShowRecord& master() const { return master_; }
     bool leverShown() const { return lever_; } // record 2 (DS:4AE8), cleared at the pull (seg7:3CB6)
@@ -52,9 +91,14 @@ public:
 
 private:
     void hold(int frame); // a talk interval: countdown 2 and the frame
+    bool voiceEnded(Io& io) const; // !seg1:3E64, or the host's exit (following)
+    void step(Io& io); // one pass without the record
     ShowRecord master_;
     int mode_ = 1, state_ = 0, counter_ = 0;
     bool lever_ = true, armed_ = false, finished_ = false;
+    bool following_ = false;
+    AnnounceProgress progress_, host_;
+    uint32_t hostKeysTaken_ = 0;
 };
 
 } // namespace dtvr

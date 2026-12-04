@@ -268,9 +268,34 @@ int main() {
               && std::get<ShowMessage>(out).show.ambientSince == 40440);
         CHECK(!(seeded == show));
         badShow = ProtocolCodec::encode(ShowMessage{seeded});
-        badShow[badShow.size() - 9] = 0xFF; // ambientX's high byte: -... below -1
-        badShow[badShow.size() - 12] = 0x00;
+        constexpr size_t kProgressBytes = 4 + 4 * AnnounceProgress::kStates + 4 + 4; // protocol 16, at the end
+        badShow[badShow.size() - kProgressBytes - 9] = 0xFF; // ambientX's high byte: -... below -1
+        badShow[badShow.size() - kProgressBytes - 12] = 0x00;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
+        // Protocol 16: the host's announcement loop goes through; a state entered before
+        // pass -1, a negative pass count or key pass below -1 is refused, a short one too.
+        ShowState followed = seeded;
+        followed.announceProgress.passes = 352;
+        followed.announceProgress.entered = {{-1, -1, 21, 140, 255, 331, -1}};
+        followed.announceProgress.keys = 1;
+        followed.announceProgress.keyPass = 251;
+        CHECK(roundTrip(ShowMessage{followed}, towns, out) && std::get<ShowMessage>(out).show == followed
+              && std::get<ShowMessage>(out).show.announceProgress.entered[5] == 331);
+        CHECK(!(followed == seeded));
+        for (const size_t back : {kProgressBytes - 3, size_t(9), size_t(1)}) { // passes, entered[6], keyPass: high bytes
+            auto bad = ProtocolCodec::encode(ShowMessage{followed});
+            bad[bad.size() - back] = 0x80;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+        }
+        {
+            auto bad = ProtocolCodec::encode(ShowMessage{followed});
+            bad[bad.size() - 12] = 0xFE; // entered[6] = -2 (little endian, before keys and keyPass)
+            for (size_t i = bad.size() - 11; i < bad.size() - 8; ++i) bad[i] = 0xFF;
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
+            auto shortShow = ProtocolCodec::encode(ShowMessage{followed});
+            shortShow.resize(shortShow.size() - 2);
+            CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(shortShow.begin() + 4, shortShow.end()), board, towns, out, error));
+        }
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count
         badShow[8] = 0xFF;

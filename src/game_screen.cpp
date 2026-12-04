@@ -364,7 +364,7 @@ void GameScreen::prepareSubtitles() {
     subtitles_.close();
 }
 
-bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed) {
+bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed, bool followHost) {
     prepareSubtitles();
     StageView::LightRule rule;
     rule.start = game_.announceLightStart();
@@ -372,6 +372,7 @@ bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now, uint32_t s
     rule.mask = game_.routeMaskForDisplay();
     rule.players = &game_.players();
     rule.seed = seed;
+    rule.followHost = followHost;
     return stage_.start(mode, variant, game_.destination(), rule, sound_, now);
 }
 

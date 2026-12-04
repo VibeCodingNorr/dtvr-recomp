@@ -97,6 +97,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
 ShowState GameWindow::hostShow() {
     ShowState s = shows_;
     s.announceActive = screen_.announcement().active();
+    s.announceProgress = screen_.announcement().progress(); // protocol 16
     s.finishActive = screen_.finish().active();
     s.balanceActive = screen_.balance().active();
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
@@ -254,6 +255,9 @@ void GameWindow::followHost(bool eventsPart) {
             firstAnnounceDue_ = false;
             beginStartAnnouncement(show->announceSerial == 1 && show->announceActive, show->announceSeed);
         }
+        // Protocol 16: the running announcement (the host's count) follows the host's loop.
+        if (screen_.announcement().active() && show->announceActive && show->announceSerial == shows_.announceSerial)
+            screen_.announcement().followHost(show->announceProgress);
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;

@@ -963,10 +963,12 @@ differences; their fixes:
   light"), seeded by the window's clock. The host sends the seed its window used
   (`ShowState::announceSeed`, `StageView::lightSeed`) and a client's light uses it
   (`StageView::LightRule::seed`), so the jumps go over the same towns; the game's generator is
-  untouched (no draw, nothing of it sent). Locally the seed stays the window's clock. Not
-  equal: how many jumps a window makes depends on its own voice device (rally.exe: Part02's
-  playback, seg7:3F28), so a client whose voice ends a pass later may make one jump more of
-  the same sequence before the destination takes the light.
+  untouched (no draw, nothing of it sent). Locally the seed stays the window's clock. How
+  many jumps a window makes depends on when its loop leaves Part02 (seg7:3F28), which
+  rally.exe takes from its voice device; with the clients' own devices that was not a jump
+  more but the whole light: the tester's two-process run (dummy audio) saw the client still in
+  Part01 at pass 350 when the host had named the town at pass 331, and the host's end closed
+  the client's window before its light or town voice (see the next round).
 - *Messages lost their picture at the client.* `Game::pushNotice` hands the notice to the
   network tap when it is made; the investment result (prof.bmp / fuss.bmp, seg8:65C0 / 6428),
   Dr. Drago's action messages (qp.bmp, seg2:BAB5 ...), his sit-out texts 3251-3255 (seg2:C040)
@@ -1004,9 +1006,51 @@ session generator before the title, which rally.exe never does (seg5:0029 -> seg
 srand(time); the shuffle seg3:01AD is called only from the new game, seg4:0E67; the
 destination seg5:1E2C only from seg7:3755 / 3D75; seg5:01B7 -> seg3:0000 builds the deck
 without rand). A start through the title now takes the session generator back to its seed
-(`PlayView::restartSessionRandom`, `GameWindow::start`); `--no-title` is unchanged. Not proven:
-that no other start-up function of seg5:0029..020C reaches rand (only the intro, seg7:0000, is
-known to; the others were not traced call by call).
+(`PlayView::restartSessionRandom`, `GameWindow::start`); `--no-title` is unchanged. The
+tester's static call graph of the start-up seg5:0029..020C found one function reaching rand
+before a new game without the message pump: the intro seg7:0000, whose seg8:0E20 call at
+seg7:1BC6 with mode 4 (table entry seg8:1345) is the pixel dissolve; the rebuild's intro draws
+it from the session generator after the reset (`intro_view.cpp`, `IntroScript` wipe mode 4),
+as rally.exe after srand. The pump's idle path seg2:1C37 draws rand (the ambient list,
+seg8:83A0) only behind DS:94C4 and DS:94E6 (seg2:1C4B / 1C54); DS:94C4 is 0 in the data image
+and set only by game windows, a new game or a load. Window procedures run by messages
+(WM_TIMER and the like) are outside a static graph; the title's reach rand only through the
+new game (seg4:0DA9) and the dice key (seg2:0BC3).
+
+### Network game: the announcement follows the host's loop (round mp-net-announce-follow, protocol 16)
+
+rally.exe's announcement loop leaves a state when its voice device reports the voice ended
+(seg1:3E64, tested at seg7:3C12 Part01, 3E3D Hebel01, 3F28 Part02, 406C Part03, 417B the
+town, 46C1 the end; mode 3 seg7:4795 Master1, 4A53 Master2, 4B5E the end). On one screen
+there is one device. A client's window has its own, which ends the same voice at other
+passes, so its loop drifted from the host's. Now the host's window records its loop
+(`AnnounceProgress`: the passes made, the pass in which a pass entered each state, the keys
+taken and the passes made before the last; `AnnounceShow::progress`) and sends it
+(`ShowState::announceProgress`, protocol 16, bounded: passes and key pass >= 0 / -1,
+entries -1..). A client's loop (`StageView::LightRule::followHost`,
+`AnnounceShow::followPass`) takes these exits from the record at the host's pass instead of
+its device (`AnnounceProgress::left`; every such exit goes to the next state), the host's
+key before the pass it came before (the original's key test, seg7:44B1 / 4B38), and makes
+exactly the passes the host had made in the host frame it shows (`StageView::followHost`,
+in the frame's input part, no own pass clock). It never ends by itself: the host's end
+closes it (`followHostShow`). Its voices still play locally and a new one cuts
+the last; the talk intervals and the cue (seg1:4071 / 414C, the show master's poses) still
+read the client's own device (not changed: a pose may differ by a pass or two). With the
+same seed (`announceSeed`) and the same passes the light makes the same jumps and settles on
+the same pass. The light's frame (licht1 / licht2) now counts the passes since it was set,
+in every window: rally.exe sets record 4 with frame 0 and countdown 0 at each jump
+(seg7:3D84..3DD5) and settle (seg7:3F4D..3F98, also in 45E4.. and 47AB..) and seg2:6DCB
+steps every record in each pass (its loop over the 0x40-byte records); the rebuild drew it
+by the window's clock since the start. A light set by a key, after the pass's step, shows
+frame 0 until the next pass (unverified: where rally.exe paints between the key and the next
+pass). Two-process run (dummy audio, 1024, 100 ms shots, seed 14, private analysis directory
+AF3): every pair of the first announcement identical, the light on Monaco in both for its
+last second (before: 59 differing pairs, the client without the light or town voice). The host's and a local window's loop are unchanged: `voiceEnded` asks the
+device as before, the record is bookkeeping only (`tests/announce_show_test.cpp`: the
+record, and clients with longer voices and a late record taking every exit, key and light
+pass at the host's pass, in modes 1, 2 and 3). An announcement the host had begun before the
+client's window started it (a reopened game) still starts at pass 0 and is closed by the
+host's end.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
