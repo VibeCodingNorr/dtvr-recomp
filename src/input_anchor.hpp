@@ -7,21 +7,25 @@
 // size, and with it the cells under a click, differ. Most dialogs have one fixed size at every
 // resolution, centred on the canvas by seg6:0000 (CreateWindow sizes as immediates: MENU
 // 0xC0 wide seg5:5254, ESTATES 0x22E x 0x1A4 seg1:4CB6, the card shop seg3:456B, STAT
-// seg1:975B, Risiko seg7:67F7, the offer seg8:7027, Nägel seg3:1D27, the flight seg3:33C8);
+// seg1:975B, Risiko seg7:67F7, the offer seg8:7027, Nägel seg3:1D27, the flight seg3:3226,
+// 0x100 x 0x114 pushed at seg3:3212 / 3215);
 // others take their size from the resolution (SELPLAYER seg2:5343 -> seg6:12FA, the card
 // window seg3:0887, the message window seg6:5213, the overview OUTLINE seg1:AAD4). So the
 // sender names the window that takes the mouse now (InputWindow, in the order of the game
 // window's input: GameWindow::inputWindow) and sends the point
 //   Map     as a world pixel (no window, in the map window's client): the receiver's view
-//           origin and zoom (the host's, GameScreen::followView) place it;
+//           origin and zoom (the host's, GameScreen::followView) place it, kept in the
+//           receiver's map client (a smaller view: its nearest edge);
 //   Right   relative to the canvas' right edge (no window, beside the map window: the panel,
 //           where a left click does nothing);
 //   Control relative to the hit-test rectangle it is in (the card buttons, SELPLAYER's
 //           drivers), scaled to the receiver's rectangle of the same index;
 //   Edge    relative to the nearer edge of the window per axis, unscaled (Umfeld: the 0x3C
-//           strips at the view's edges, seg6:1798; map_scroll.cpp surroundingsClickTarget);
+//           strips at the view's edges in client pixels / zoom, seg6:1798; map_scroll.cpp
+//           surroundingsClickTarget), a point between the strips kept between them;
 //   Window  relative to the window's rectangle, scaled to the receiver's rectangle of that
-//           window (1:1 for the fixed-size windows).
+//           window (1:1 for the fixed-size windows); in a window with controls a point that
+//           hit none hits none at the receiver.
 // Keys and wheel steps carry no point (Canvas: as they are).
 #pragma once
 
