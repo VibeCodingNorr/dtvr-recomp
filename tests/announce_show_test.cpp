@@ -3,6 +3,7 @@
 // scripted voices.
 #include "announce_show.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -164,6 +165,69 @@ void testModeThree() {
     check(k.finished() && kio.pass == 31, "key during Master2 ends the loop");
 }
 
+// RECOMP (network game): a client's loop follows the host's record. The host runs with its
+// voices; the client's own voices last longer (its device ends them later) and the host's
+// record reaches it `lag` passes late. The client must take every exit and key at the
+// host's pass, make the same light passes, never run ahead and never end by itself.
+void testClientFollowsHost(int mode, int keyAt, bool endsByKey, const char* what) {
+    AnnounceShow host;
+    FakeIo hio;
+    host.start(mode);
+    hio.begin(hio.length, mode == 3 ? "master1" : "part01");
+    std::vector<AnnounceProgress> record{host.progress()}; // after each host pass
+    for (; hio.pass < 600 && !host.finished(); ++hio.pass) {
+        host.pass(hio);
+        if (hio.pass == keyAt) host.key(hio);
+        record.push_back(host.progress());
+    }
+    AnnounceShow client;
+    FakeIo cio;
+    cio.length = 90;
+    cio.hebelLength = 70;
+    client.start(mode, true);
+    cio.begin(cio.length, mode == 3 ? "master1" : "part01");
+    const int lag = 3;
+    int held = 0;
+    bool ahead = false;
+    for (int tick = 0; tick < 1200 && !client.finished(); ++tick) {
+        const AnnounceProgress& seen = record[size_t(std::max(0, std::min(int(record.size()) - 1, tick - lag)))];
+        client.hostProgress(seen);
+        if (client.followPass(cio)) ++cio.pass;
+        else ++held;
+        ahead = ahead || client.progress().passes > seen.passes;
+        if (tick > int(record.size()) + lag + 5) break; // the host's end closes the window (followHostShow)
+    }
+    std::string label(what);
+    check(!ahead, (label + ": no pass ahead of the host").c_str());
+    check(held > 0, (label + ": waits for the host's passes").c_str());
+    check(client.progress().passes == record.back().passes, (label + ": made the host's passes").c_str());
+    for (const char* v : {"part02", "part03", "town", "part04", "master2", "hebel"})
+        check(cio.at(v) == hio.at(v), (label + ": " + v + " at the host's pass").c_str());
+    // The host's key comes after its pass keyAt (logged there), the client's before pass keyAt + 1
+    // (a key in state 6 only ends the loop).
+    check(hio.at("stop") < 0 ? cio.at("stop") == -1 : cio.at("stop") == hio.at("stop") + 1, (label + ": the key between the same passes").c_str());
+    check(cio.lightPasses == hio.lightPasses && cio.armed == hio.armed && cio.settled == hio.settled,
+          (label + ": the same light passes").c_str());
+    check(client.state() == host.state() && client.progress().entered == host.progress().entered, (label + ": the host's states").c_str());
+    check(host.finished() && client.finished() == endsByKey, (label + ": ends only by the host's key").c_str());
+}
+
+// The hotseat / host loop is unchanged by the record: the same events with and without it.
+void testRecordOnly() {
+    AnnounceShow s;
+    FakeIo io;
+    s.start(1);
+    io.begin(io.length, "part01");
+    run(s, io, 400);
+    check(s.progress().passes == 326, "the record counts the passes");
+    const AnnounceProgress& p = s.progress();
+    check(p.entered[1] == -1 && p.entered[2] == 50 && p.entered[3] == 125 && p.entered[4] == 175 && p.entered[5] == 225
+              && p.entered[6] == 275,
+          "the record holds the passes of the exits");
+    check(p.left(1, 50) && !p.left(1, 49) && !p.left(6, 1000), "left: the host's exit at its pass; none after state 6");
+    check(p.made(325) && !p.made(326) && p.keys == 0 && !p.keyDue(0, 1000), "made / no key");
+}
+
 } // namespace
 
 int main() {
@@ -173,6 +237,12 @@ int main() {
     testKeyBeforeState4();
     testKeyEndsLateStates();
     testModeThree();
+    testRecordOnly();
+    testClientFollowsHost(1, -1, false, "mode 1");
+    testClientFollowsHost(2, 130, false, "mode 2, key in state 3");
+    testClientFollowsHost(1, 278, true, "mode 1, key in state 6");
+    testClientFollowsHost(3, -1, false, "mode 3");
+    testClientFollowsHost(3, 10, false, "mode 3, key in Master1");
     if (failures) return 1;
     std::puts("announce show: ok");
     return 0;

@@ -19,12 +19,13 @@
 #include <variant>
 #include <vector>
 
+#include "announce_show.hpp"
 #include "input_anchor.hpp"
 #include "slot_timing.hpp"
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 15; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 16; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -40,6 +41,8 @@ constexpr uint16_t kProtocolVersion = 15; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 15: Show.announceSeed (the light of the host's
                                          //     announcement), Show.ambient* (the host's
                                          //     ambient list), the mirror's roll undo flag
+                                         // 16: Show.announceProgress (the host's
+                                         //     announcement loop, followed by the clients)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -178,13 +181,17 @@ struct ShowState {
     // view's tile origin and the host clock of the pass it started from.
     int32_t ambientX = -1, ambientY = -1;
     uint32_t ambientSince = 0;
+    // Protocol 16: the host window's running announcement loop (StageView::progress): a
+    // client's loop leaves its states at the host's passes and makes no pass ahead of it.
+    AnnounceProgress announceProgress;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
                && animations == o.animations && computerCloses == o.computerCloses && announceSeed == o.announceSeed
-               && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince;
+               && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince
+               && announceProgress == o.announceProgress;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

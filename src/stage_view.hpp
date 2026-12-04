@@ -42,10 +42,19 @@ public:
         uint16_t mask = 0;
         const std::vector<PlayerSlot>* players = nullptr;
         uint32_t seed = 0;
+        // RECOMP: a network client's window follows the host's loop (followHost) instead
+        // of its own voice device.
+        bool followHost = false;
     };
     bool start(int mode, int variant, int destination, const LightRule& rule, SoundPlayer* sound, Uint32 now);
     bool active() const { return active_; }
     uint32_t lightSeed() const { return lightSeed_; } // the seed of the last start
+    // RECOMP (network game): this window's loop as far as it has come (the host sends it,
+    // ShowState::announceProgress); a following client takes the host's (a start following
+    // the host waits at pass 0 until it is there). followHost makes the host's passes at
+    // once, so the window shows the pass of the host frame it shows.
+    const AnnounceProgress& progress() const { return show_.progress(); }
+    void followHost(const AnnounceProgress& host);
     void setSubtitles(SubtitleView* subtitles) { subtitles_ = subtitles; }
     // seg7:3AC8: with subtitles on, seg6:160B(hwnd, 0, -22) lifts the centred window.
     int lift() const { return subtitles_ && subtitles_->enabled() ? 22 : 0; }
@@ -62,6 +71,7 @@ private:
     void voice(const std::string& name);
     // One pass at least every kSceneStepMs (seg6:0CDF(20) at seg7:444E / 4AD5).
     void runPasses(Uint32 now);
+    void followPasses(); // RECOMP: a following client's passes up to the host's
     std::string voiceName(AnnounceShow::Voice voice) const;
 
     SDL_Renderer* renderer_;
@@ -85,7 +95,12 @@ private:
     const VoiceSyncRecord* voiceSync_ = nullptr;
     bool voiceOn_ = false; // a voice was started and not stopped (DS:3E44 clear)
     int pass_ = 0, voicePass_ = 0;
+    // Record 4 (the light) is set with frame 0 and countdown 0 at every jump (seg7:3D84..3DD5)
+    // and settle (seg7:3F4D..3F98, 45E4.., 47AB..) and stepped with the others in every pass
+    // (seg2:6DCB loops over all records): the pass of its last setting.
+    int lightSetPass_ = 0;
     uint32_t lightSeed_ = 0;
+    bool following_ = false; // RECOMP: a client following the host's loop
     Uint32 nextPass_ = 0, started_ = 0;
     bool active_ = false;
 };

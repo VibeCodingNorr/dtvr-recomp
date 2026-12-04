@@ -15,6 +15,9 @@ constexpr int kVoiceChannel = 0;
 // Not in rally.exe: a voice counts as ended after 120 s (above the longest ZIELSUCH voice,
 // Master1 with 79.3 s), so a stalled audio device cannot hold the scene forever.
 constexpr int kVoicePassLimit = 120000 / int(kSceneStepMs);
+// RECOMP: a following client makes the host's passes of one host frame at once; a bound per
+// frame only against a corrupt record (the host makes about one per 20 ms).
+constexpr int kFollowPassLimit = 1000;
 constexpr int kLightX = 0xB0, kLightY = 0x24; // seg7:3DEF / 3E0C: field cell + offset
 
 const SceneRecord& kFoot = kBilanzFoot;   // DS:4798 (record 1, seg7:39B5)
@@ -52,11 +55,12 @@ bool StageView::start(int mode, int variant, int destination, const LightRule& r
     light_.reset(rule.start, rule.reached, rule.mask, lightSeed_);
     active_ = background_ != nullptr && destination >= 0;
     if (!active_) return false;
-    pass_ = 0;
+    pass_ = lightSetPass_ = 0;
+    following_ = rule.followHost;
     nextPass_ = started_ = now;
     voiceSync_ = nullptr;
     voiceOn_ = false;
-    show_.start(mode);
+    show_.start(mode, following_);
     voice(voiceName(mode == 3 ? AnnounceShow::Voice::Master1 : AnnounceShow::Voice::Part01)); // seg7:3B88 / 46FD
     return true;
 }
@@ -118,9 +122,12 @@ public:
     }
     void armLight() override { v_.light_.arm(); }
     void lightPass() override {
-        if (v_.players_) v_.light_.pass(v_.board_, *v_.players_);
+        if (v_.players_ && v_.light_.pass(v_.board_, *v_.players_)) v_.lightSetPass_ = v_.pass_;
     }
-    void settleLight() override { v_.light_.settle(v_.destination_); }
+    void settleLight() override {
+        v_.light_.settle(v_.destination_);
+        v_.lightSetPass_ = v_.pass_;
+    }
 
 private:
     uint32_t elapsed() const { return uint32_t(v_.pass_ - v_.voicePass_) * kSceneStepMs; }
@@ -146,10 +153,29 @@ void StageView::update(Uint32 now) {
     if (active_) runPasses(now);
 }
 
+void StageView::followHost(const AnnounceProgress& host) {
+    if (!active_ || !following_) return;
+    show_.hostProgress(host);
+    followPasses();
+}
+
+void StageView::followPasses() { // the host's loop as far as the host frame shown (AnnounceShow::followPass)
+    ShowIo io(*this);
+    for (int n = 0; active_ && n < kFollowPassLimit && show_.followPass(io); ++n) ++pass_;
+    if (show_.finished()) { // the host's key ended it (seg7:46E3 / 4B38)
+        if (sound_) sound_->stop(kVoiceChannel);
+        active_ = false;
+    }
+}
+
 void StageView::runPasses(Uint32 now) {
+    if (following_) {
+        followPasses();
+        return;
+    }
+    ShowIo io(*this);
     // A pass takes at least 20 ms (seg6:0CDF(20)); after a stall the original goes on
     // with the next pass instead of catching up.
-    ShowIo io(*this);
     for (int n = 0; active_ && n < 3 && int(now - nextPass_) >= 0; ++n) {
         nextPass_ += kSceneStepMs;
         show_.pass(io);
@@ -177,8 +203,11 @@ void StageView::draw(Uint32 now) {
     drawSceneFrame(renderer_, frames_, sceneFrame(kFoot, t), ox + kFoot.x, oy + kFoot.y);
     if (show_.leverShown()) drawSceneFrame(renderer_, frames_, sceneFrame(kLever, t), ox + kLever.x, oy + kLever.y);
     if (light_.light() >= 0) { // seg7:3D84: no light before the first jump
+        // Its frame by the passes since it was set: frame 0, stepped in the same pass (seg2:6DCB).
         const Field& f = board_.fields[size_t(light_.light())];
-        drawSceneFrame(renderer_, frames_, sceneFrame(kLight, t), ox + f.x + kLightX, oy + f.y + kLightY);
+        const int stepped = pass_ - 1 - lightSetPass_; // < 0: set by a key after the pass's step
+        drawSceneFrame(renderer_, frames_, stepped < 0 ? kLight.frames[0] : sceneFrame(kLight, stepped), ox + f.x + kLightX,
+                       oy + f.y + kLightY);
     }
     SDL_RenderSetClipRect(renderer_, nullptr);
 }

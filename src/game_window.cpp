@@ -485,7 +485,7 @@ void GameWindow::startGame(bool fresh) {
 // as skipped (the host's skip applies to all, user decision 2026-12-01).
 void GameWindow::beginStartAnnouncement(bool show, uint32_t seed) {
     if (show) {
-        screen_.startAnnouncement(2, 3, SDL_GetTicks(), seed);
+        screen_.startAnnouncement(2, 3, SDL_GetTicks(), seed, netClient_ != nullptr);
         shows_.announceSeed = screen_.announcement().lightSeed(); // recomp: for the clients
     }
     ++shows_.announceSerial; // recomp: counted for a network game's clients

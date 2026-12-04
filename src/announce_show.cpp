@@ -18,8 +18,26 @@ ShowRecord record(const SceneRecord& def, const SceneRecord* follow, int repeats
 
 } // namespace
 
-void AnnounceShow::start(int mode) {
+void AnnounceProgress::recordPass(int before, int after) {
+    if (after != before && after >= 0 && after < kStates) entered[size_t(after)] = passes;
+    ++passes;
+}
+
+void AnnounceProgress::recordKey() {
+    ++keys;
+    keyPass = passes;
+}
+
+bool AnnounceProgress::left(int state, int pass) const {
+    const int next = state + 1; // every exit by a voice's end goes to the next state
+    return next > 0 && next < kStates && entered[size_t(next)] >= 0 && entered[size_t(next)] <= pass;
+}
+
+void AnnounceShow::start(int mode, bool followHost) {
     mode_ = mode;
+    following_ = followHost;
+    progress_ = host_ = AnnounceProgress{};
+    hostKeysTaken_ = 0;
     // seg7:3935..39AD: DS:4800 at (0x4F, 0x9B), follow-up 0, repetitions 999, frame 0, countdown 0.
     master_ = record(kBilanzSpeaking, nullptr, 999, 0x4F, 0x9B);
     lever_ = true;  // seg7:3A36: record 2 = DS:4AE8 at (0x96, 0xB8)
@@ -34,12 +52,34 @@ void AnnounceShow::hold(int frame) { // seg7:3BFF..3C0D and the like
     master_.frame = frame;
 }
 
+bool AnnounceShow::voiceEnded(Io& io) const {
+    return following_ ? host_.left(state_, progress_.passes) : !io.voicePlaying();
+}
+
+bool AnnounceShow::followPass(Io& io) {
+    if (finished_) return false;
+    if (host_.keyDue(hostKeysTaken_, progress_.passes)) { // between the passes, as at the host
+        hostKeysTaken_ = host_.keys;
+        key(io);
+        if (finished_) return false;
+    }
+    if (!host_.made(progress_.passes)) return false;
+    pass(io);
+    return true;
+}
+
 void AnnounceShow::pass(Io& io) {
     if (finished_) return;
+    const int before = state_;
+    step(io);
+    progress_.recordPass(before, state_);
+}
+
+void AnnounceShow::step(Io& io) { // the pass itself
     if (counter_ < 0x7530) ++counter_; // seg7:3BB5 / 4730
     if (mode_ == 3) {
         if ((state_ == 0 || state_ == 1) && io.talking()) hold(0); // seg7:476E
-        if (state_ == 0 && !io.voicePlaying()) {                   // seg7:4795: Master1 ended
+        if (state_ == 0 && voiceEnded(io)) {                   // seg7:4795: Master1 ended
             state_ = 1;
             counter_ = 0;
             io.settleLight();               // seg7:47AB..4927: Brussels (DS:A10D), record 4
@@ -50,15 +90,15 @@ void AnnounceShow::pass(Io& io) {
             if (master_.def == &kBilanzSpeaking && io.cue()) // seg7:498A / 49A2
                 master_ = record(kAnnounceRise, &kAnnounceRisen, 0, kAnnounceRise.x, kAnnounceRise.y);
             if (master_.def == &kAnnounceRisen) master_.repeats = 999; // seg7:4A31 / 4A4D
-            if (!io.voicePlaying()) { state_ = 2; counter_ = 0; }      // seg7:4A53
+            if (voiceEnded(io)) { state_ = 2; counter_ = 0; }      // seg7:4A53
         }
         master_.step(); // seg2:6DCB (seg7:4AAB)
-        if (state_ == 2 && counter_ >= 30 && !io.voicePlaying()) finished_ = true; // seg7:4B5E
+        if (state_ == 2 && counter_ >= 30 && voiceEnded(io)) finished_ = true; // seg7:4B5E
         return;
     }
     if (state_ == 0 || state_ == 1) { // seg7:3BE3
         if (io.talking()) hold(0);    // seg7:3BF3
-        if (state_ == 1 && !io.voicePlaying()) { // seg7:3C12: Part01 ended -> the pull
+        if (state_ == 1 && voiceEnded(io)) { // seg7:3C12: Part01 ended -> the pull
             state_ = 2;
             counter_ = 0;
             master_ = record(kBilanzPull, &kBilanzPullFollow, 0, 0x50, 0x9F); // seg7:3C34..3CBB
@@ -73,7 +113,7 @@ void AnnounceShow::pass(Io& io) {
     }
     if (armed_) io.lightPass(); // seg7:3D35
     // seg7:3E3D: the voice (Hebel01) ended and the pull past frame 13 or its follow-up.
-    if (state_ == 2 && !io.voicePlaying() &&
+    if (state_ == 2 && voiceEnded(io) &&
         ((master_.def == &kBilanzPull && master_.frame > 0xD) || master_.def == &kBilanzPullFollow)) {
         master_.def = &kBilanzHold; // seg7:3E92..3EB2: DS:4938, frame 0, countdown 0, repetitions
         master_.frame = 0;          // 999; the follow-up (+4) is left as it was
@@ -85,7 +125,7 @@ void AnnounceShow::pass(Io& io) {
     }
     if (state_ == 3) {
         if (io.talking()) hold(4);   // seg7:3F09
-        if (!io.voicePlaying()) {    // seg7:3F28: Part02 ended
+        if (voiceEnded(io)) {    // seg7:3F28: Part02 ended
             state_ = 4;
             counter_ = 0;
             armed_ = false;          // seg7:3F3E
@@ -95,13 +135,13 @@ void AnnounceShow::pass(Io& io) {
     }
     if (state_ == 4) {
         if (io.talking()) hold(4);   // seg7:404D
-        if (!io.voicePlaying()) {    // seg7:406C
+        if (voiceEnded(io)) {    // seg7:406C
             state_ = 5;
             counter_ = 0;
             io.playVoice(Voice::Town); // seg7:4082..4176
         }
     }
-    if (state_ == 5 && !io.voicePlaying()) { // seg7:417B: no talk test while the town is named
+    if (state_ == 5 && voiceEnded(io)) { // seg7:417B: no talk test while the town is named
         state_ = 6;
         counter_ = 0;
         master_ = record(kBilanzSpeaking, nullptr, 999, 0x4F, 0x9B); // seg7:419D..4215
@@ -115,11 +155,12 @@ void AnnounceShow::pass(Io& io) {
         if (master_.def == &kAnnounceRisen) master_.repeats = 999; // seg7:43C0 / 43DC
     }
     master_.step(); // seg2:6DCB (seg7:4424)
-    if (state_ == 6 && counter_ >= 30 && !io.voicePlaying()) finished_ = true; // seg7:46C1..46DD
+    if (state_ == 6 && counter_ >= 30 && voiceEnded(io)) finished_ = true; // seg7:46C1..46DD
 }
 
 void AnnounceShow::key(Io& io) {
     if (finished_) return;
+    progress_.recordKey();
     if (mode_ == 3) { // seg7:4B38
         if (state_ != 0) { finished_ = true; return; }
         counter_ = 999; // seg7:4B49..4B59: DS:A29C = 1, state 0, the voice stops
