@@ -420,8 +420,15 @@ std::array<int, 4> GameWindow::turnState() {
 bool GameWindow::computerTurnMenuDue() {
     const Game& g = play_.game();
     return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && g.isComputer(g.currentPlayer())
-           && !g.computerTurnRunning() && !g.spinPending();
+           && !g.computerTurnRunning() && !g.spinPending() && !awaitingMirror();
 }
+
+// RECOMP (round mp-net-parity4, tester's F7): a network client's game is its own default game
+// until the host's first mirror has come; no turn menu opens from it. A resumed game saved
+// mid-move (phase 1 / 2) opened ONFIELD of that default game (phase 0) at the client and kept
+// it, where the host, as hotseat, opens none (Game::resumeLoaded: only a spin-phase save
+// runs the turn start seg2:0407, and ONFIELD comes from seg2:068F after it).
+bool GameWindow::awaitingMirror() const { return netClient_ && !netClient_->mirrored(); }
 
 bool GameWindow::turnMenuDue() {
     const Game& g = play_.game();
@@ -430,7 +437,7 @@ bool GameWindow::turnMenuDue() {
     // state of another owner's input it replayed (awaitingOwner). A network player's menu
     // opens on every machine, as on the one hotseat screen (protocol 11).
     return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer())
-           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner();
+           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner() && !awaitingMirror();
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN

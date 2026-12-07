@@ -28,10 +28,20 @@ public:
     bool enabled() const { return enabled_; }
     // A voice starts below the window `owner` (canvas coordinates, GetWindowRect).
     // `device`: seg1:3F46's device path for the voice's channel (round voice-position).
-    void voice(const std::string& file, const SDL_Rect& owner, Uint32 now, VoiceDeviceQuery device = {});
+    // `rule`: how the owner's loop polls the text (voice_sync.hpp). RECOMP (network game):
+    // the text is tracked with [Setup] Subtitle off too (only drawn when on), so a host
+    // without subtitles still has the text a client shows.
+    void voice(const std::string& file, const SDL_Rect& owner, Uint32 now, VoiceDeviceQuery device = {},
+               SubtitleRule rule = SubtitleRule::Show);
     void close(); // seg6:6554
     void update(Uint32 now);
     void draw();
+    // The text id the window shows now (0: empty or closed).
+    uint16_t shown() const { return open_ ? (following_ ? followed_ : track_.shown()) : 0; }
+    // RECOMP (network game, protocol 20): a client's window shows the host window's text
+    // (ShowState::subtitle) instead of polling its own voice device.
+    void setFollowing(bool following) { following_ = following; }
+    void followHost(uint16_t text) { followed_ = text; }
 
 private:
     SpriteLookup borderSprites_;
@@ -46,6 +56,8 @@ private:
     VoiceDeviceQuery device_;
     SDL_Rect rect_{0, 0, 0, 0};
     bool enabled_ = false, open_ = false;
+    bool following_ = false;
+    uint16_t followed_ = 0;
 };
 
 } // namespace dtvr

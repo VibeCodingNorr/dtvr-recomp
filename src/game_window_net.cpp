@@ -61,6 +61,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     netClient_->setMirror(&play_.game());
     netClient_->setClock([] { return uint32_t(SDL_GetTicks()); });
     screen_.setFrameClock(true);
+    screen_.setSubtitlesFollowing(true); // the host's SUBTITLE text (protocol 20)
     screen_.setTrace(options_.netTrace);
     computerOps_ = hostComputerOps_ = 0;
     computerCloses_ = hostComputerCloses_ = 0;
@@ -106,6 +107,9 @@ ShowState GameWindow::hostShow() {
     s.vehicleAnims = screen_.vehicleAnimations();
     s.balanceActive = screen_.balance().active();
     s.balanceProgress = screen_.balance().progress(); // protocol 18
+    s.filmActive = screen_.film().active(); // protocol 20
+    s.filmFrames = screen_.film().frames();
+    s.subtitle = screen_.subtitleShown();
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
     const GameScreen::MapView view = screen_.mapView(); // the one screen's view (protocol 11)
     s.viewX = view.x;
@@ -163,6 +167,13 @@ void GameWindow::followHostShow(const ShowState& host) {
         [this, &g] { finishSeen_ = g.finishSerial(); });
     one(screen_.balance().active(), g.balanceSerial() != balanceSeen_, host.balanceSerial, host.balanceActive,
         shows_.balanceSerial, [this] { screen_.balance().stop(); }, [this, &g] { balanceSeen_ = g.balanceSerial(); });
+    // Protocol 20: the card films, one after the other as the host's window played them.
+    one(screen_.film().active(), !pendingFilms_.empty(), host.filmSerial, host.filmActive, shows_.filmSerial,
+        [this] {
+            screen_.film().stop();
+            sound_.stop(7); // seg1:317D after the film, as at the host
+        },
+        [this] { pendingFilms_.erase(pendingFilms_.begin()); }); // the host has played it: never here
 }
 
 // RECOMP: a client starts an announcement only when the host's window runs it (its count
@@ -280,6 +291,11 @@ void GameWindow::followHost(bool eventsPart) {
         if (screen_.finish().active() && show->finishActive && show->finishSerial == shows_.finishSerial)
             screen_.finish().followHost(show->finishPasses);
         screen_.victory().followHost(show->victoryProgress, show->victoryActive);
+        // Protocol 20: the running card film shows the host's frames, the shows' SUBTITLE its text.
+        if (screen_.film().following() && show->filmActive && show->filmSerial == shows_.filmSerial)
+            screen_.film().followHost(show->filmFrames);
+        screen_.followSubtitle(show->subtitle);
+        screen_.holdCycle(show->announceActive || show->finishActive || show->balanceActive || show->victoryActive);
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;
@@ -324,6 +340,8 @@ void GameWindow::endNetworkGame() {
     screen_.setFollowSlots({});
     screen_.setCycleClock(0);
     screen_.setFrameClock(false);
+    screen_.setSubtitlesFollowing(false);
+    screen_.holdCycle(false);
     if (localSettings_) screen_.applySettings(*localSettings_); // this machine's own again
     localSettings_.reset();
     showSeen_ = 0;

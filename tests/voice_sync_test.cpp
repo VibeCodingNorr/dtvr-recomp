@@ -80,6 +80,25 @@ int main() {
     t.stop();
     check(t.poll(5000) == 0, "stopped");
 
+    { // SubtitleRule::Show (seg7:3BC1, 7BD9, seg8:8CD1 / 93E6): every change of the id at
+      // once, 0 clears it, the same id shows again after a gap; the last id survives a new
+      // voice of the same window (start), not the window (stop).
+        SubtitleTrack s;
+        s.start(r, 1000, SubtitleRule::Show);
+        check(s.poll(1000) == 0, "show: position 0");
+        check(s.poll(1010) == 40010, "show: first text");
+        check(s.poll(1040) == 40011, "show: second text");
+        check(s.poll(1060) == 0, "show: one zero poll clears");
+        check(s.poll(1040) == 40011, "show: the same id again after the gap");
+        check(s.poll(1200) == 0, "show: voice over clears at once");
+        s.start(r, 2000, SubtitleRule::Show); // next voice of the window: last id 0 kept
+        check(s.poll(2095) == 40012, "show: a new voice shows its text");
+        s.start(r, 3000, SubtitleRule::Show);
+        check(s.poll(3095) == 40012, "show: the same id stays (no change of the id)");
+        s.stop();
+        s.start(r, 4000, SubtitleRule::Show);
+        check(s.poll(4095) == 40012, "show: a new window starts from 0");
+    }
     { // seg1:3F46's device path (round voice-position): the played bytes, no length clamp,
       // 0 after the end; a paused voice stands still while the elapsed time runs on.
         const VoiceSyncRecord& rec = table[0];

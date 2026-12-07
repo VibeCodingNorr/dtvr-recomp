@@ -217,6 +217,13 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
             wire::i32(o, a.base);
             wire::i32(o, a.countdown);
         }
+        // Protocol 20: the card film, the subtitle text.
+        if (s.filmSerial < 0 || s.filmFrames < 0 || s.filmFrames > kMaxFilmFrames)
+            throw std::length_error("protocol: film out of range");
+        wire::i32(o, s.filmSerial);
+        wire::u8(o, s.filmActive);
+        wire::i32(o, s.filmFrames);
+        wire::u16(o, s.subtitle);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -427,6 +434,8 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         for (VehicleAnimState& a : s.vehicleAnims)
             ok = ok && r.i32(a.key, -1, VehicleAnimState::kMaxKey) && r.u32(a.start) && r.i32(a.base, 0, 3)
                  && r.i32(a.countdown, -8, 8);
+        ok = ok && r.i32(s.filmSerial, 0, kInt) && r.flag(s.filmActive) && r.i32(s.filmFrames, 0, kMaxFilmFrames)
+             && r.u16(s.subtitle); // protocol 20
         put(std::move(m));
         break;
     }

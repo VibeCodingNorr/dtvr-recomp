@@ -96,13 +96,18 @@ uint16_t voiceSyncText(const VoiceSyncRecord& record, uint32_t elapsedMs, const 
     return 0;
 }
 
-void SubtitleTrack::start(const VoiceSyncRecord* record, uint32_t nowMs) {
+void SubtitleTrack::start(const VoiceSyncRecord* record, uint32_t nowMs, SubtitleRule rule) {
     record_ = record;
+    rule_ = rule;
     startMs_ = nowMs;
 }
 
 uint16_t SubtitleTrack::poll(uint32_t nowMs, const VoiceDevice& device) {
     const uint16_t id = record_ ? voiceSyncText(*record_, nowMs - startMs_, device) : 0;
+    if (rule_ == SubtitleRule::Show) { // seg7:3BC1 ff.: every change at once, 0 clears
+        if (id != history_[0]) shown_ = history_[0] = id;
+        return shown_;
+    }
     history_[2] = history_[1];
     history_[1] = history_[0];
     if (id != history_[0]) { // seg7:04F7

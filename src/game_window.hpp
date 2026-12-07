@@ -104,6 +104,7 @@ private:
     std::array<int, 4> turnState();
     bool turnMenuDue();
     bool computerTurnMenuDue(); // a computer's turn start before its first command
+    bool awaitingMirror() const; // a network client before the host's first mirror
     int computerMenuTurn_ = -1, computerMenuFrame_ = 0; // ONFIELD shown at that computer turn
     Uint32 computerMenuAt_ = 0;                         // and when (seg6:1532's wait)
     void openTitle();

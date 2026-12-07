@@ -4732,7 +4732,12 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   mmio), creates the class FLIC (procedure seg7:63E1) of the film's size at (x, y)
   in the parent, starts a multimedia timer (timeSetEvent) and stores `loops` in
   DS:8D46; after the last frame DS:8D48 counts a pass and at `loops` passes
-  WM_COMMAND 0x7EF goes to the parent (seg7:6619). The callers wait modally
+  WM_COMMAND 0x7EF goes to the parent (seg7:6619). The timer is periodic
+  (timeSetEvent at seg7:6358 with the delay DS:8D42, flags 1, SBTIMER's callback, the
+  window as its data); each WM_COMMAND 0x7EE (posted once at seg7:6389) decodes one
+  frame (seg7:6572 → seg7:53BF) and blits it (seg7:65F0). That the callback posts 0x7EE
+  per tick is a hypothesis (it lives in SBTIMER.DLL, not traced); either way the film runs
+  on the machine's own clock (a network client shows the host's frames, protocol 20). The callers wait modally
   (seg6:0FB4 on DS:A050), close it (seg7:63A3) and stop channel 7 (seg1:317D).
 - **Cards** (parent the canvas DS:40, x = y = 10, sound `%s\snd\<name>.wav` from
   the butt directory on channel 7 before, seg1:2D40): Zucker karte3 + Zucker.wav
@@ -5423,9 +5428,16 @@ a recomp element and now reads the pad itself:
 - **Callers:** INTRO (seg7:04CA, window DS:9502), ZIEL (seg7:3B2B, DS:A04E), Sieg
   (seg7:7434, DS:A7B6) and BILANZ (seg8:8C3E, DS:A132), each with the owner's
   GetWindowRect: top = bottom − 0x10, bottom = top + 0x3C, size 14. Every pass of
-  their loops (seg7:04F2) remembers the last two ids: a new non-zero id different
-  from the last one set is shown; the window is cleared when the id has been 0
-  for two passes after a non-zero one; the last id set stays remembered.
+  their loops polls seg1:41EF. INTRO's (seg7:04F2–0559) remembers the last two ids: a
+  new non-zero id different from the last one set is shown; the window is cleared when
+  the id has been 0 for two passes after a non-zero one; the last id set stays
+  remembered. *Round mp-net-parity4 (corrects "all loops alike"):* ZIEL (seg7:3BC1 and
+  seg7:473C), Sieg (seg7:7BD9) and BILANZ (seg8:8CD1 / 93E6) only compare the id with
+  the last one (`[bp-0x3a]`, `[bp-0x84]`, `[bp-0x72]`, set to 0 when the window starts,
+  seg7:3760 / 7269, seg8:88DA) and on a change call seg1:41EF again and seg6:6596 with
+  it: every change shows at once, id 0 clears the text at once (seg6:65E1), and the same
+  id shows again after a gap (`SubtitleRule::Show`, src/voice_sync.hpp). A network client's
+  window shows the host window's text (protocol 20, docs/architecture.md).
 - **Forced on:** without a wave device (seg1:2BFA after WaveMixGetInfo, seg1:2C57
   after WaveMixConfigureInit fails) and for language letter E / e (seg5:21BA,
   which also turns the voice off).
