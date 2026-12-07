@@ -7,6 +7,7 @@
 #include "authority.hpp"
 
 #include <functional>
+#include <memory>
 
 namespace dtvr {
 
@@ -34,12 +35,18 @@ public:
         remoteSlot_ = slot;
     }
     bool remote() const { return bool(remote_); }
+    // The game after the last act() as the outcome was predicted where the command is decided
+    // elsewhere (predictOutcome: a row, a forced sale, an investment); nullptr when act()
+    // decided here, or predicted without a copy.
+    const Game* predicted() const { return predicted_.get(); }
 
 private:
     Authority& authority_;
     uint64_t nextId_ = 1;
     std::function<void(CommandKind, int, int)> remote_;
     int remoteSlot_ = -1;
+    std::unique_ptr<Game> predicted_;
+    bool predictOutcome(const Game& g, CommandKind kind, int a, int b, int acting);
 };
 
 } // namespace dtvr

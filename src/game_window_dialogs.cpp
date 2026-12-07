@@ -15,6 +15,7 @@ void GameWindow::finishInvest(const InvestView::Result& r) {
     if (r.sound >= 0) sound_.play(2, r.sound); // seg8:7152 / 7285 / 72A9: seg1:2C9B(2, n, 0)
     if (!r.done) return;
     screen_.invest().close();
+    investAnswered_ = play_.game().turnSerial(); // a network game's state may follow later
     if (r.amount > 0 && play_.input().act(CommandKind::Invest, r.amount)) report();
     else { play_.input().act(CommandKind::DeclineInvestment); report(); }
 }
@@ -26,8 +27,13 @@ void GameWindow::updateInvest() {
     // RECOMP: a save of the rebuild taken while an offer was open (rally.exe answers it
     // inside nextPlayer before its autosave, seg2:07EF -> 0837) gets its window again;
     // the text's random(2) variant is not saved, so the first text of the pair is shown.
+    // Recomp, a network game: the offer this window answered stays in its game until the
+    // owner's command has reached the host (and its state this window): no second window
+    // then (round mp-net-parity5; rally.exe answers it inside seg8:714C at once).
+    if (g.investmentOffer() == EventKind::None) investAnswered_ = -1;
     if (!screen_.title() && !invest.isOpen() && g.investmentOffer() != EventKind::None && !g.hasNotices()
-        && !moving_ && !screen_.carrying() && !screen_.messages().open() && p >= 0) {
+        && investAnswered_ != g.turnSerial() && !moving_ && !screen_.carrying() && !screen_.messages().open()
+        && p >= 0) {
         const bool professor = g.investmentOffer() == EventKind::Professor;
         Notice n;
         n.text = professor ? 5321 : 5401;
@@ -243,11 +249,11 @@ void GameWindow::openEstateCards() {
     }
 }
 
-void GameWindow::estatesRowDone(bool done, int count) {
+void GameWindow::estatesRowDone(bool done, int count, bool decidedHere) {
     sound_.play(2, done ? 2 : 7); // seg1:5598 / 55D0 (5633 / 566B): Plopp02 or Zaehler2
     if (!done) return;
     screen_.estates().afterAction(count >= 0 ? count : int(screen_.estateRows().size())); // seg1:55A5 / 5646: VK_DOWN
-    report();
+    if (decidedHere) report();
 }
 
 bool GameWindow::forcedSellDone(bool sold, int count, int unlocked) {
@@ -272,17 +278,28 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     if (!estates.isOpen() || cards_.isOpen()) return false;
     const auto action = estates.handle(event, screen_.estateRows());
     using Kind = EstatesView::Action::Kind;
+    // Recomp, a network game: where the command is decided elsewhere its predicted outcome
+    // (LocalInput::predicted) answers at once, as rally.exe's window does with the result.
+    const auto rowsAfter = [&](bool done) {
+        const Game* after = play_.input().predicted();
+        return done && after ? int(screen_.estateRows(*after).size()) : -1;
+    };
     if (action.kind == Kind::Row) {
-        estatesRowDone(play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
-                                                                    : CommandKind::BuyProperty, action.entry));
+        const bool done = play_.input().act(estates.tab() == EstatesTab::Sell ? CommandKind::SellProperty
+                                                                       : CommandKind::BuyProperty, action.entry);
+        estatesRowDone(done, rowsAfter(done), play_.input().predicted() == nullptr);
     } else if (action.kind == Kind::Tab) {
         sound_.play(2, 2); // seg1:5436 / 546D: Plopp02
     } else if (action.kind == Kind::Cards) {
         openEstateCards();
     } else if (action.kind == Kind::ForcedSell) { // seg1:57A4 -> seg1:8327
-        forcedSellDone(play_.input().act(CommandKind::ForcedSell, action.town, action.entry));
+        const bool sold = play_.input().act(CommandKind::ForcedSell, action.town, action.entry);
+        const Game* after = play_.input().predicted();
+        forcedSellDone(sold, rowsAfter(sold), sold && after ? int(estates.forced() && !after->forcedSaleLocked()) : -1);
     } else if (action.kind == Kind::Close && estates.forced()) { // seg1:5748: locked: Zaehler2
+        const int turn = play_.game().turnSerial(); // before the EndTurn's player change
         if (play_.input().act(CommandKind::EndTurn)) {
+            forcedClosed_ = turn;
             estates.close();
             report();
         } else {

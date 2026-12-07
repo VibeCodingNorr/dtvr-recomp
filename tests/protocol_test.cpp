@@ -256,11 +256,14 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         // Protocol 19 at the end: finish passes, victory flag, an empty VictoryProgress, eight
         // vehicle animations.
-        constexpr size_t kTail20 = 4 + 1 + 4 + 2; // protocol 20: film serial, flag, frames; subtitle
+        constexpr size_t kTail21 = 1 + 1 + 1; // protocol 21: no closed notices, the cycle flag and phase
+        constexpr size_t kTail20 = 4 + 1 + 4 + 2 + kTail21; // protocol 20: film serial, flag, frames; subtitle
         constexpr size_t kAnimBytes = kPlayerSlots * 16 + kTail20; // the vehicles and what follows them
         constexpr size_t kTail19 = 4 + 1 + 4 + 3 * (4 + 4 + 1 + 1) + kAnimBytes;
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow[badShow.size() - kTail19 - 10 - 31] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
+        // viewZoom, before the clock, the ops count, views, animations, the seed, the ambient
+        // origin (26 bytes), the announcement and balance progress: a flag is 0 or 1
+        badShow[badShow.size() - kTail19 - (4 + 5 * 10) - (4 + 4 * AnnounceProgress::kStates + 4 + 4 + 2 * 10) - 26 - 1] = 2;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         // Protocol 15: the host's light seed and ambient list origin go through; an ambient
         // origin below -1 is refused.
@@ -532,6 +535,50 @@ int main() {
             }
             film.filmFrames = kMaxFilmFrames;
             CHECK(roundTrip(ShowMessage{film}, towns, out) && std::get<ShowMessage>(out).show == film);
+            // Protocol 21: the notices the host closed by seg6:0FB4's timeout (increasing, at
+            // most 32) and its standing water cycle; out of order, too many or a phase beyond 9
+            // is refused, and the encoder refuses to write them.
+            ShowState closed = film;
+            closed.computerClosed = {0, 7, 12};
+            closed.cycleHeld = true;
+            closed.cyclePhase = 9;
+            CHECK(roundTrip(ShowMessage{closed}, towns, out) && std::get<ShowMessage>(out).show == closed
+                  && std::get<ShowMessage>(out).show.closedByHost(7) && !std::get<ShowMessage>(out).show.closedByHost(8));
+            CHECK(!(closed == film));
+            const auto tail = ProtocolCodec::encode(ShowMessage{closed});
+            const size_t list = tail.size() - (1 + 3 * 4 + 2); // count, three seqs, flag, phase
+            CHECK(tail[list] == 3 && tail[list + 5] == 7 && tail[tail.size() - 2] == 1 && tail[tail.size() - 1] == 9);
+            bad = tail;
+            bad[list + 5] = 13; // 0, 13, 12: not increasing
+            CHECK(!decodes(bad));
+            bad = tail;
+            bad[list + 4] = 0xFF; // a negative seq
+            CHECK(!decodes(bad));
+            bad = tail;
+            bad[list] = 4; // one seq more than sent: the flag and phase are read as its bytes, too short
+            CHECK(!decodes(bad));
+            bad = tail;
+            bad[list] = 33; // more than kMaxComputerClosed
+            CHECK(!decodes(bad));
+            bad = tail;
+            bad[tail.size() - 2] = 2; // the flag is 0 or 1
+            CHECK(!decodes(bad));
+            bad = tail;
+            bad[tail.size() - 1] = 10; // the phase is 0..9
+            CHECK(!decodes(bad));
+            ShowState full = closed;
+            full.computerClosed.clear();
+            for (int32_t i = 0; i < int32_t(ShowState::kMaxComputerClosed); ++i) full.computerClosed.push_back(3 * i);
+            CHECK(roundTrip(ShowMessage{full}, towns, out) && std::get<ShowMessage>(out).show == full);
+            for (int broken = 0; broken < 3; ++broken) {
+                ShowState wrong = closed;
+                if (broken == 0) wrong.computerClosed = {5, 5};
+                else if (broken == 1) { wrong = full; wrong.computerClosed.push_back(1000); }
+                else wrong.cyclePhase = 10;
+                bool threw = false;
+                try { ProtocolCodec::encode(ShowMessage{wrong}); } catch (const std::length_error&) { threw = true; }
+                CHECK(threw);
+            }
         }
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count

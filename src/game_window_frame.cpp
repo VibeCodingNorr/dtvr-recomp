@@ -258,26 +258,41 @@ void GameWindow::updateFrame(int frame) {
     // A network player's message waits for his key on every machine (replayed, protocol 11).
     const int asked = shown && shown->candidate >= 0 ? shown->candidate : cur.currentPlayer();
     const bool computerWaits = asked >= 0 && cur.isComputer(asked);
-    if (!screen_.title() && (computerWaits || !cur.humansLeft()) && screen_.messages().open()
+    // Recomp, a network client: the host's window decides which message closes by itself
+    // (ShowState::computerClosed, protocol 21); the client's mirror may have moved on to the
+    // next player by the time its window shows the computer's last message.
+    const bool hostClosed = netClient_ && shown
+                            && std::find(hostComputerClosed_.begin(), hostComputerClosed_.end(), shown->seq)
+                                   != hostComputerClosed_.end();
+    if (!screen_.title() && (computerWaits || !cur.humansLeft() || hostClosed) && screen_.messages().open()
         && !screen_.film().active()) {
         const Uint32 wait = cur.demoEnding() ? 100 : Uint32(2500 * screen_.settings().pauseFactor())
                                              / Uint32(screen_.settings().computerTempo); // recomp: Computerzüge
         // The wait starts with the window: an event's animation plays before it (seg8).
         if (screen_.eventSceneActive(screen_.sceneNow())) messageShown_ = 0;
         else if (messageShown_ == 0) messageShown_ = SDL_GetTicks();
-        // Recomp, a network client: the message closes when the host's has (its count,
-        // ShowState::computerCloses), not on this window's clock.
-        else if (netClient_ ? computerCloses_ < hostComputerCloses_ : SDL_GetTicks() - messageShown_ > wait) {
+        // Recomp, a network client: the message closes when the host's has, not on this
+        // window's clock.
+        else if (netClient_ ? hostClosed : SDL_GetTicks() - messageShown_ > wait) {
+            if (shown && netHost_) { // the host's closes for the clients (the last ones, increasing)
+                if (!computerClosed_.empty() && computerClosed_.back() >= shown->seq) computerClosed_.clear();
+                if (shown->seq >= 0) computerClosed_.push_back(shown->seq);
+                if (computerClosed_.size() > ShowState::kMaxComputerClosed)
+                    computerClosed_.erase(computerClosed_.begin());
+            }
             screen_.messages().dismiss();
             messageShown_ = 0;
-            ++computerCloses_;
         }
     } else {
         messageShown_ = 0;
     }
     // seg1:4E39: the forced sale of a driver whose cash is negative after the stop; a
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
+    // Recomp, a network game: a forced sale this window closed stays in its game until the
+    // owner's EndTurn has reached the host (and its state this window): not opened again.
+    if (!play_.game().forcedSale()) forcedClosed_ = -1;
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
+        && forcedClosed_ != play_.game().turnSerial()
         && stopSequencesDone(stopSequences())
         && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending)) {
         estates.openForcedSale(play_.game().currentPlayer());
@@ -349,17 +364,18 @@ void GameWindow::updateFrame(int frame) {
         ++shows_.balanceSerial; // recomp: counted for a network game's clients
         balanceShown_ = true;
     }
-    // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice after seg6:0F60(0x2EE).
+    // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice after seg6:0F60(0x2EE),
+    // to the dialog itself (PostMessage to its hWnd, the window procedure's [bp+0xe]): a key
+    // that reaches the destroyed dialog is lost (the second one, when the first closed it
+    // because seg1:5816 had left the sale mode already), and seg1:00D2 drops both on a
+    // computer's turn (round mp-net-parity5: they went to the main window, which opened
+    // RIGHTBTN). In a network game every machine posts them to its own dialog: the owner's
+    // window sends the EndTurn, the others take its predicted outcome (LocalInput).
     if (forcedCloseAt_ != 0 && SDL_GetTicks() >= forcedCloseAt_) {
         forcedCloseAt_ = 0;
         if (screen_.estates().isOpen() && screen_.estates().forced())
-            for (int i = 0; i < 2; ++i) {
-                SDL_Event back{};
-                back.type = SDL_KEYDOWN;
-                back.key.keysym.sym = SDLK_BACKSPACE;
-                back.key.keysym.scancode = SDL_SCANCODE_BACKSPACE;
-                SDL_PushEvent(&back);
-            }
+            for (int i = 0; i < 2 && screen_.estates().isOpen() && !computerInputFiltered(false); ++i)
+                handleEstates(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE));
     }
     // seg8:88C6 returns when the show ends: the player change goes on.
     if (balanceShown_ && !screen_.balance().active()) {

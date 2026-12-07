@@ -41,7 +41,8 @@ void GameWindow::startHostSession(LobbyHost& host) {
     screen_.setFrameClock(true);
     screen_.setTrace(options_.netTrace);
     computerOps_ = hostComputerOps_ = 0;
-    computerCloses_ = hostComputerCloses_ = 0;
+    computerClosed_.clear();
+    hostComputerClosed_.clear();
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
     netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
     netHost_->setInputOwner([this] { return sharedOwner(); });
@@ -64,7 +65,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     screen_.setSubtitlesFollowing(true); // the host's SUBTITLE text (protocol 20)
     screen_.setTrace(options_.netTrace);
     computerOps_ = hostComputerOps_ = 0;
-    computerCloses_ = hostComputerCloses_ = 0;
+    computerClosed_.clear();
+    hostComputerClosed_.clear();
     netClient_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
     netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
@@ -117,7 +119,9 @@ ShowState GameWindow::hostShow() {
     s.viewZoom = view.zoom;
     s.clockMs = SDL_GetTicks();
     s.computerOps = computerOps_;
-    s.computerCloses = computerCloses_;
+    s.computerClosed = computerClosed_;
+    s.cycleHeld = screen_.cycleStands(); // protocol 21; the running cycle's phase is no reason to send
+    s.cyclePhase = s.cycleHeld ? screen_.cyclePhase() : 0;
     const GameScreen::AmbientOrigin ambient = screen_.ambientOrigin(); // protocol 15
     s.ambientX = ambient.x;
     s.ambientY = ambient.y;
@@ -295,11 +299,11 @@ void GameWindow::followHost(bool eventsPart) {
         if (screen_.film().following() && show->filmActive && show->filmSerial == shows_.filmSerial)
             screen_.film().followHost(show->filmFrames);
         screen_.followSubtitle(show->subtitle);
-        screen_.holdCycle(show->announceActive || show->finishActive || show->balanceActive || show->victoryActive);
+        screen_.holdCycle(show->cycleHeld, show->cyclePhase); // the host's standing cycle (protocol 21)
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;
-        hostComputerCloses_ = show->computerCloses;
+        hostComputerClosed_ = show->computerClosed;
         screen_.followAmbientOrigin({show->ambientX, show->ambientY, show->ambientSince});
         screen_.followVehicleAnimations(show->vehicleAnims); // protocol 19
         followHostSettings(*show);
@@ -334,7 +338,8 @@ void GameWindow::endNetworkGame() {
     heldReplay_.reset();
     heldComputerStep_.reset();
     computerOps_ = hostComputerOps_ = 0;
-    computerCloses_ = hostComputerCloses_ = 0;
+    computerClosed_.clear();
+    hostComputerClosed_.clear();
     ownerBusy_ = false;
     ownerAwait_ = 0;
     screen_.setFollowSlots({});

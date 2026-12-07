@@ -5700,6 +5700,18 @@ a recomp element and now reads the pad itself:
   VK_BACK twice (seg1:58A7 / 58BB): the first leaves the sale mode (seg1:53BE,
   Plopp02), the second closes the dialog (seg1:5391), so the turn goes on by
   itself. Rebuilt: `EstatesView::unlock` and two Backspace events after 750 ms.
+  *Round mp-net-parity5 (corrects the hotseat rebuild):* both PostMessage calls go to
+  the dialog's own window (`[bp+0xe]`, the hWnd of the window procedure, as the
+  VK_DOWN SendMessage at seg1:55A5). When the sale emptied the list, seg1:5816 has
+  already left the sale mode (DS:3FC2 & 0x30), so the first VK_BACK closes the
+  dialog (seg1:537F → 5748) and the second reaches a destroyed window and is lost.
+  The rebuild pushed both into the event queue, where the second reached the main
+  window: in a network game it opened RIGHTBTN (seg4:01D1) on both machines (run
+  P5_F3B before the fix); in hotseat it would do so when the next player is a human
+  (deduced, not run: in the tester's save the next one is a computer and seg1:00D2
+  drops the key, the same in both builds). Now the keys go to the dialog alone while
+  it exists (`GameWindow::frame`, dropped on a computer's turn as by seg1:00D2); the
+  all-computer hotseat logs and that save's hotseat run are unchanged.
   Computers (seg2:5C02) get state 14 (seg5:71B3(0xE) → seg5:70B5): seg5:962A lists
   their own, not rented entries without category 3, scored by seg5:990A plus the
   money record's +0x32 (10) when a player owns the whole town, bubble-sorts them
