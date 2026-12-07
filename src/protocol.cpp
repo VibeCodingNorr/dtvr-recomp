@@ -72,6 +72,27 @@ bool readSlotShow(wire::Reader& r, SlotShow& s) {
            && r.flag(s.released) && r.flag(s.cancelled) && r.u32(s.leverAt) && r.u32(s.releasedAt);
 }
 
+// Protocol 17: the host loop's answers of one device question (AnnounceCalls).
+void writeCalls(std::vector<uint8_t>& o, const AnnounceCalls& c) {
+    if (!c.valid()) throw std::length_error("protocol: announcement calls out of range");
+    wire::i32(o, c.calls);
+    wire::i32(o, c.base);
+    wire::u8(o, c.baseValue);
+    wire::u8(o, uint8_t(c.toggles.size()));
+    for (int32_t t : c.toggles) wire::i32(o, t);
+}
+
+bool readCalls(wire::Reader& r, AnnounceCalls& c) {
+    uint8_t n = 0;
+    if (!r.i32(c.calls, 0, kInt) || !r.i32(c.base, 0, kInt) || !r.flag(c.baseValue) || !r.u8(n)
+        || n > AnnounceCalls::kMaxToggles)
+        return false;
+    c.toggles.assign(n, 0);
+    for (int32_t& t : c.toggles)
+        if (!r.i32(t, 1, kInt)) return false;
+    return c.valid();
+}
+
 } // namespace
 
 std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
@@ -176,6 +197,8 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (int32_t e : a.entered) wire::i32(o, e);
         wire::u32(o, a.keys);
         wire::i32(o, a.keyPass);
+        writeCalls(o, a.talk);
+        writeCalls(o, a.cue);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -376,7 +399,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         AnnounceProgress& a = s.announceProgress;
         ok = ok && r.i32(a.passes, 0, kInt);
         for (int32_t& e : a.entered) ok = ok && r.i32(e, -1, kInt);
-        ok = ok && r.u32(a.keys) && r.i32(a.keyPass, -1, kInt);
+        ok = ok && r.u32(a.keys) && r.i32(a.keyPass, -1, kInt) && readCalls(r, a.talk) && readCalls(r, a.cue);
         put(std::move(m));
         break;
     }

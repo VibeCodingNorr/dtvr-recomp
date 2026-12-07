@@ -1034,8 +1034,8 @@ key before the pass it came before (the original's key test, seg7:44B1 / 4B38), 
 exactly the passes the host had made in the host frame it shows (`StageView::followHost`,
 in the frame's input part, no own pass clock). It never ends by itself: the host's end
 closes it (`followHostShow`). Its voices still play locally and a new one cuts
-the last; the talk intervals and the cue (seg1:4071 / 414C, the show master's poses) still
-read the client's own device (not changed: a pose may differ by a pass or two). With the
+the last; the talk intervals and the cue (seg1:4071 / 414C, the show master's poses) are
+the host's answers since protocol 17 (below). With the
 same seed (`announceSeed`) and the same passes the light makes the same jumps and settles on
 the same pass. The light's frame (licht1 / licht2) now counts the passes since it was set,
 in every window: rally.exe sets record 4 with frame 0 and countdown 0 at each jump
@@ -1051,6 +1051,29 @@ record, and clients with longer voices and a late record taking every exit, key 
 pass at the host's pass, in modes 1, 2 and 3). An announcement the host had begun before the
 client's window started it (a reopened game) still starts at pass 0 and is closed by the
 host's end.
+
+Round mp-net-announce-poses (protocol 17): the show master's poses come from two more device
+questions of the loop, the talk test seg1:4071 (`call 0x4071` at seg7:3BF3, 3F09, 404D, 42FA;
+mode 3 476E, 496B; a true answer holds record 0 on frame 0 / 4 with countdown 2) and the cue
+test seg1:414C (seg7:4331; mode 3 49A2; a true answer while record 0 is DS:4800 sets the rise
+DS:4B1E). Both read the voice's played position, so a client's device answered them at other
+passes (tester run AFT2, seed 14: 58 of 506 pairs differed, all inside the show master's box).
+Every window's loop now records the answers in call order (`AnnounceProgress::talk` / `cue`,
+`AnnounceCalls`: the call count, the answer at the oldest call kept and the calls since at which
+the answer changed, at most 64, the oldest change dropped first). The host sends them with the
+record (`ShowState::announceProgress`, bounded decoder: calls / base >= 0, base <= calls and
+below it unless none, at most 64 changes, strictly increasing between base and calls, the flag 0
+/ 1; the encoder refuses an invalid record). A following client asks the same questions in the
+same order (its states, keys and passes are the host's, and a pose never changes which question
+comes next except through the answers themselves), so it takes the host's answer of the same
+call; only a call the record no longer holds (a client more than 64 changes behind) asks its
+own device. The host's and a local window's loop ask their device at the same places as
+before; the record is bookkeeping only (`tests/announce_show_test.cpp`: a client whose own
+device talks and cues at other passes shows the host's pose in every pass; with its own
+device the poses differ; `tests/protocol_test.cpp`: the bounds). Two-process run as AFT2
+(dummy audio, 1024, 100 ms shots, seed 14, the full first announcement; private analysis
+directory APO1): 493 pairs identical, 0 differing, the show master's box included (the 141
+misaligned pairs are the set-up before the game and the run's last frame).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

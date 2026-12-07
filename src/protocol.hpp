@@ -25,7 +25,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 16; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 17; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -43,6 +43,8 @@ constexpr uint16_t kProtocolVersion = 16; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     ambient list), the mirror's roll undo flag
                                          // 16: Show.announceProgress (the host's
                                          //     announcement loop, followed by the clients)
+                                         // 17: Show.announceProgress.talk / cue (the host
+                                         //     loop's talk / cue answers, the poses)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -182,7 +184,8 @@ struct ShowState {
     int32_t ambientX = -1, ambientY = -1;
     uint32_t ambientSince = 0;
     // Protocol 16: the host window's running announcement loop (StageView::progress): a
-    // client's loop leaves its states at the host's passes and makes no pass ahead of it.
+    // client's loop leaves its states at the host's passes and makes no pass ahead of it;
+    // protocol 17: with its talk / cue answers (the show master's poses).
     AnnounceProgress announceProgress;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
