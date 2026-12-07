@@ -519,7 +519,15 @@ SDL_Point GameScreen::viewOrigin() const {
 // (seg5:2FB4) while [Setup] Colorcycle is on.
 void GameScreen::cyclePalette(bool on) {
     if (!world_ || !world_->format->palette || world_->format->palette->ncolors < 0x9A) return;
-    const int phase = on ? int(cycleNow() / 50 % 10) : 0;
+    setCyclePhase(on ? int(cycleNow() / 50 % 10) : 0);
+}
+
+bool GameScreen::cycleStands() const {
+    return finish_.active() || stage_.active() || victory_.active() || balance_.active() || overview_.isOpen();
+}
+
+void GameScreen::setCyclePhase(int phase) {
+    if (!world_ || !world_->format->palette || world_->format->palette->ncolors < 0x9A) return;
     if (phase == cyclePhase_) return;
     cyclePhase_ = phase;
     SDL_Color colors[10];
@@ -725,9 +733,8 @@ void GameScreen::drawMap() {
     // seg5:3C56(0) clears DS:13A4 while OUTLINE (seg1:A849), the ZIEL windows (seg7:267F,
     // 37A3), SIEG (seg7:73B4) and BILANZ (seg8:893C) exist: the cycle stands still and the
     // DAC keeps its last phase, which their pictures then show (record_canvas.hpp).
-    if (!(finish_.active() || stage_.active() || victory_.active() || balance_.active() || overview_.isOpen()
-          || cycleHeld_))
-        cyclePalette(colorcycle);
+    if (cycleHeld_ && cycleHeldPhase_ >= 0) setCyclePhase(cycleHeldPhase_); // the host's (protocol 21)
+    else if (!(cycleStands() || cycleHeld_)) cyclePalette(colorcycle);
     tickAmbient(settings_.value[Settings::Views] != 0);
     const SDL_Point origin = viewOrigin();
     applySeasonGround(origin);
@@ -898,11 +905,13 @@ void GameScreen::drawBackground(SDL_Texture* background) {
     drawCanvasBackground(renderer_, background, layout_); // shared with the loading logo
 }
 
-std::vector<EstateRow> GameScreen::estateRows() const {
+std::vector<EstateRow> GameScreen::estateRows() const { return estateRows(game_); }
+
+std::vector<EstateRow> GameScreen::estateRows(const TableState& game) const {
     if (!estates_.isOpen()) return {};
     if (estates_.statistics())
-        return statisticsRows(game_, estates_.player(), estates_.category(), estates_.sort(), !estates_.forced());
-    return dtvr::estateRows(game_, estates_.town(), estates_.tab());
+        return statisticsRows(game, estates_.player(), estates_.category(), estates_.sort(), !estates_.forced());
+    return dtvr::estateRows(game, estates_.town(), estates_.tab());
 }
 
 } // namespace dtvr

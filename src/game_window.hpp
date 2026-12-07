@@ -197,7 +197,9 @@ private:
     void updateHeldComputerStep();
     std::optional<ComputerStepMessage> heldComputerStep_;
     uint32_t computerOps_ = 0, hostComputerOps_ = 0;
-    uint32_t computerCloses_ = 0, hostComputerCloses_ = 0; // seg6:0FB4's closes of a computer's messages
+    // seg6:0FB4's closes of a computer's messages (Notice::seq): the host's last ones
+    // (ShowState::computerClosed) and, at a client, the host's as it sent them.
+    std::vector<int32_t> computerClosed_, hostComputerClosed_;
     SDL_Point replayMouse_{0, 0}; // the owner's last replayed mouse position
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
@@ -236,7 +238,7 @@ private:
     // seg1:00D2 -> 01D7: drops a human's keys and buttons on a computer's turn (true: taken),
     // with the demo end or the takeover; computerInputFiltered: seg2:5C02 with DS:94C4.
     bool computerTurnFilter(const SDL_Event& event);
-    bool computerInputFiltered();
+    bool computerInputFiltered(bool network = true);
     void mainWindowReturn(); // seg4:01EA -> seg2:0BC3 (keyboard, pad, MCTRL)
     bool mainWindowCommand(SDL_Keycode key); // arrows, Risiko keys: commands (game_window_input.cpp)
     // game_window_dialogs.cpp: true when a game dialog took the event
@@ -278,7 +280,7 @@ private:
     bool handleCardShop(const SDL_Event& event);
     void cardShopDone(bool sale, bool done, int count = -1, bool handEmpty = false); // a purchase / sale: sounds, the list, report
     bool handleEstates(const SDL_Event& event);
-    void estatesRowDone(bool done, int count = -1); // a row's purchase / sale: sounds, VK_DOWN, report
+    void estatesRowDone(bool done, int count = -1, bool decidedHere = true); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)
     // game_window_pad.cpp: the game controllers' tick and the recomp pad buttons
     void updatePad();
@@ -332,6 +334,8 @@ private:
     bool balanceShown_ = false; // a year balance's show was started for Game::Phase::Balance
     int statementSeen_;         // Game::statementSerial already shown
     bool statementShown_ = false; // STAT was opened for Game::Phase::Statement
+    int investAnswered_ = -1;   // the turn whose offer this window answered (its state may follow)
+    int forcedClosed_ = -1;     // the turn whose forced sale this window closed (its state may follow)
     Uint32 forcedCloseAt_ = 0;  // seg1:589C: when the settled forced sale posts its two VK_BACK
     int shopSerial_ = -1;
     // The town dialog of a stop opens once (turn serial and town; stop_order.hpp).

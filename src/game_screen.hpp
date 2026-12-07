@@ -153,6 +153,7 @@ public:
     const SaveSlots& saveSlots() const { return slots_; }
     const std::map<int, std::string>& texts() const { return texts_; }
     std::vector<EstateRow> estateRows() const;
+    std::vector<EstateRow> estateRows(const TableState& game) const; // the open dialog's rows of `game`
     // Top-left world pixel shown in the viewport (follows the current player).
     SDL_Point viewOrigin() const;
     // Animation tempo (recomp, [Extensions] AnimationTempo): the presentation time of
@@ -207,8 +208,17 @@ public:
     // RECOMP (round mp-net-parity4): a client's water cycle also stands while the host's
     // window runs a show (ShowState): the host's show starts in its frame logic, before that
     // frame's draw, a client's one host frame later (it learns of it with the frame's input
-    // part), so its cycle would have stepped once more and kept another phase.
-    void holdCycle(bool held) { cycleHeld_ = held; }
+    // part), so its cycle would have stepped once more and kept another phase. Round
+    // mp-net-parity5 (protocol 21): it stands at the host's phase `phase` (-1: its own), also
+    // for OUTLINE, and however late or early the client's own window opens or starts the show.
+    void holdCycle(bool held, int phase = -1) {
+        cycleHeld_ = held;
+        cycleHeldPhase_ = held ? phase : -1;
+    }
+    // seg5:3C56(0): this window's water cycle stands (OUTLINE, the ZIEL windows, SIEG, BILANZ),
+    // at the phase cyclePhase().
+    bool cycleStands() const;
+    int cyclePhase() const { return cyclePhase_; }
     // RECOMP (protocol 12, a network game): every window's presentation runs on the host
     // window's frames. The host's and each client's window count the vehicles' and the
     // ambient animations' 20 ms passes on whole multiples of the presentation clocks (not
@@ -428,6 +438,7 @@ private:
     int cyclePhase_ = 0;
     uint32_t cycleOffset_ = 0; // setCycleClock
     bool cycleHeld_ = false;   // holdCycle
+    int cycleHeldPhase_ = -1;
     bool frameClock_ = false;  // setFrameClock
     std::optional<std::array<VehicleAnimState, kPlayerSlots>> hostAnims_; // followVehicleAnimations
     bool trace_ = false;       // setTrace
@@ -436,6 +447,7 @@ private:
     Surface viewRgb_{nullptr, SDL_FreeSurface};    // the visible world area, converted
     Texture viewTexture_{nullptr, SDL_DestroyTexture};
     void cyclePalette(bool on);
+    void setCyclePhase(int phase); // the DAC entries 0x90..0x99 at `phase` (0..9)
     // seg5:3CB6: the six season colours 0x33..0x38 of the land, last written.
     std::array<SeasonRgb, SeasonGround::kCount> ground_{};
     bool groundSet_ = false;

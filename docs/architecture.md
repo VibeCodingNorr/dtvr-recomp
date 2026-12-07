@@ -863,7 +863,7 @@ unchanged:
 | The last field's pass or stop (seg2:1CB0 -> 3620 MoveCounter / 207C) | his held key when his vehicle aligns | owner: his `Step`, else his answer to `SettleLastField` (HostClock waits for him) |
 | The held arrow's drive (seg4:01F2) | his key's hold | owner: his `Step` commands |
 | Risiko's CHANCE / STOP (seg7:6C0D, scored at the tick seg7:68C5) | when his key came in the light loop | owner (user decision 2026-12-02, replacing the host-arrival rule of 2026-12-01): each `RisikoTick` waits for his window, which sends his presses before it answers the tick they belong to |
-| A computer's message closing after 2500 ms (seg6:0FB4) | the window's clock | host: it counts its closes (`ShowState::computerCloses`), a client closes its own when the host has |
+| A computer's message closing after 2500 ms (seg6:0FB4) | the window's clock | host: it sends the messages it closed so (`ShowState::computerClosed`, protocol 21; a count before), a client closes the same message when the host has |
 
 The water cycle runs on the host's clock taken when its message arrives
 (`NetClientSession::hostClockOffset`), not when a held stream lets it through.
@@ -1259,6 +1259,78 @@ subtitles (P4_VH) 747 victory pairs identical, the 2 others the start and end a 
 apart; host-owned victory ended by the host's Escape at pass 1796 (P4_VHE) 358 identical, the
 client's ended with it. An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4,
 20,000 frames) logs the same 639 lines with the branch as with main.
+
+### Network game: computer messages, town rows, forced sale, offer, water cycle (round mp-net-parity5, protocol 21)
+
+The tester's "pixel parity 3" F1-F4, the final stage and parity4's open water-cycle point.
+
+- *A computer's last message* (F1). seg6:0FB4 closes a message by itself while the player it
+  asks (seg2:5C02 of DS:94E2, a player change's message: its candidate) is a computer. A client
+  decided this from its mirror and closed by the host's count; when its window showed a
+  computer's last message of a turn (Dr. Drago's gift, a card gift) after the host had closed it
+  and the mirror had moved on to the next human, the message waited for a key no machine sent and
+  held every later window and event notice (run P5_F1a/b before: the Drago gift stayed at the
+  client for the rest of the run). The host now sends the notices it closed so
+  (`ShowState::computerClosed`: their `Notice::seq`, the last 32, increasing; replaces the count
+  `computerCloses`), and a client closes the message shown when it is one of them, whatever its
+  mirror's player is.
+- *The town dialog's row* (F2). seg1:5583 buys (seg1:55DB sells); a success plays Plopp02
+  (seg1:5598) and sends VK_DOWN to the dialog (seg1:55A5), a refusal Zaehler2 (seg1:55D0). Where
+  the command is decided elsewhere `LocalInput::act` returned false: the replaying window and the
+  client's own one played Zaehler2 and kept the row. Now act() answers with the command's
+  outcome on a copy of the window's game (`LocalInput::predicted`): the replayed input waits for
+  the owner's point and a client's own command leaves from that state, so every machine meets the
+  state the authority does; the rows after it are counted on the copy. The same for the forced
+  sale (seg1:57E2) and the investment (seg8:714C, so a client no longer sends a decline after its
+  investment); the forced sale's EndTurn (seg1:5748: refused while locked) is read off the state.
+  These commands read only public state (cash, ownership, the property card mode, the offer).
+- *The forced sale's close* (F3). After a sale that lifts the lock, seg1:5896 waits and posts
+  VK_BACK twice to the dialog (seg1:58A7 / 58BB). A replaying window had not unlocked (the
+  prediction above) and refused the replayed keys with Zaehler2, so the client's window stayed
+  over the next turn. Every machine now posts them to its own dialog (`handleEstates`, not the
+  event queue: a key that reaches the destroyed dialog is lost, which corrects the hotseat
+  rebuild, docs/formats.md "Forced sale"). A forced sale or an offer a window closed is not
+  opened again in the same turn while the owner's command is on its way (`forcedClosed_`,
+  `investAnswered_`): the host's window and the client's had opened them a second time, and a
+  client's window stayed when the next player was a computer.
+- *A second offer window* (F4, "ein verrückter Professor fragt Dich"): not rally.exe's. seg8:714C
+  answers the offer inside the window and nextPlayer goes on (seg2:07EF); in the hotseat rebuild
+  the Invest command clears the offer at once. In a network game the offer stayed in each
+  window's game until the owner's command arrived, and the window opened again (the reopen
+  above).
+- *The final stage's town dialog* (Q6_vic*). Not a hang: every `--press` entry, `Wait` too,
+  lasts 10 frames, so the tester's Returns came 32 s apart and the dialog (open about 57 s
+  after the start, after the finish) took two of them (the Kaufen tab, a purchase) before the
+  run ended. Closed by Escape in time it ended the turn on both machines (P5_V_H). Those saves
+  are not the last stage either: Madrid's arrival announces "Letzte Etappe, Ziel Brüssel", so
+  no victory follows (victory runs: the parity3 tester's own save, T23).
+- *The water cycle* (parity4's open point). A client held its cycle only for the host's
+  announcement, finish, balance and victory, not OUTLINE, and only when its own show started
+  later than the host's. The host now sends whether its cycle stands and at which phase
+  (`ShowState::cycleHeld / cyclePhase`, from `GameScreen::cycleStands`: OUTLINE, the ZIEL
+  windows, SIEG, BILANZ, seg5:3C56(0)); a client shows that phase while the host's stands.
+
+Protocol 21 decodes the closed notices bounded (at most 32, non-negative, strictly increasing)
+and the phase 0..9; the encoder refuses anything else.
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the tester's crafted
+saves, isolated XDG; private analysis directory runs P5_*): Dr. Drago's gift at a computer's
+turn end (P5_F1b) no longer stays at the client (before: 79 pairs host none / client the
+message), 91 identical, the 12 REAL Dr. Drago's frame phase (below); events (P5_F1a, c, d,
+e, f) no message differences, REAL only the panel's field label below (c 2, e 63, f 50; in e
+7 of them also up to 520 px on the map under an event message, not analysed); town purchases host-owned (P5_F2H) and client-owned (P5_F2B) 0
+REAL, the selection on the next row on both; forced sale host-owned (P5_F3H) and client-owned
+selling the last entry (P5_F3B) 0 REAL, both windows closed and the turn went on; investment
+client-owned (P5_F4B) and host-owned (P5_F4H) one window, closed on both; OUTLINE opened twice
+by either owner (P5_W_H / P5_W_B) 358 / 360 identical, 0 REAL. All-computer hotseat logs
+(4 computers, seeds 21 and 77, ComputerTempo 4, 9000 frames) are the same with main (c1cb127)
+and the branch, and so is the hotseat run of the forced-sale save.
+
+Open, not changed: Dr. Drago's frames start at each window's first pass
+(`GameScreen::animateDrago`), so a client's blimp or bike can show another frame (P5_F1b,
+P5_F4B: 12 / 15 REAL pairs of about 200 px); the panel's field label (seg2:20CF, DS:B632) at a
+turn start whose vehicle a client still draws moving (P5_F1f and the parity4 build P5_F1f_p4:
+"Karten-Feld" against "Gewinn-Feld", timing-dependent, 0 in the rerun P5_F1f2).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

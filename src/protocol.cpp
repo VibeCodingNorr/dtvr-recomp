@@ -187,7 +187,6 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u32(o, s.computerOps);
         wire::u8(o, s.views);
         wire::u8(o, s.animations);
-        wire::u32(o, s.computerCloses);
         wire::u32(o, s.announceSeed);
         wire::i32(o, s.ambientX);
         wire::i32(o, s.ambientY);
@@ -224,6 +223,17 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u8(o, s.filmActive);
         wire::i32(o, s.filmFrames);
         wire::u16(o, s.subtitle);
+        // Protocol 21: the notices closed by the host's timeout, the water cycle.
+        if (s.computerClosed.size() > ShowState::kMaxComputerClosed || s.cyclePhase < 0 || s.cyclePhase > 9)
+            throw std::length_error("protocol: show out of range");
+        wire::u8(o, uint8_t(s.computerClosed.size()));
+        for (size_t i = 0; i < s.computerClosed.size(); ++i) {
+            if (s.computerClosed[i] < 0 || (i > 0 && s.computerClosed[i] <= s.computerClosed[i - 1]))
+                throw std::length_error("protocol: closed notices out of order");
+            wire::i32(o, s.computerClosed[i]);
+        }
+        wire::u8(o, s.cycleHeld);
+        wire::u8(o, uint8_t(s.cyclePhase));
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -419,7 +429,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
              && r.flag(s.announceActive) && r.flag(s.finishActive) && r.flag(s.balanceActive)
              && readSlotShow(r, s.slot) && r.i32(s.viewX, -65536, 65536) && r.i32(s.viewY, -65536, 65536)
              && r.flag(s.viewZoom) && r.u32(s.clockMs) && r.u32(s.computerOps) && r.flag(s.views)
-             && r.flag(s.animations) && r.u32(s.computerCloses) && r.u32(s.announceSeed)
+             && r.flag(s.animations) && r.u32(s.announceSeed)
              && r.i32(s.ambientX, -1, 65536) && r.i32(s.ambientY, -1, 65536) && r.u32(s.ambientSince);
         AnnounceProgress& a = s.announceProgress;
         ok = ok && r.i32(a.passes, 0, kInt);
@@ -436,6 +446,13 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
                  && r.i32(a.countdown, -8, 8);
         ok = ok && r.i32(s.filmSerial, 0, kInt) && r.flag(s.filmActive) && r.i32(s.filmFrames, 0, kMaxFilmFrames)
              && r.u16(s.subtitle); // protocol 20
+        uint8_t closed = 0, phase = 0; // protocol 21
+        ok = ok && r.u8(closed) && closed <= ShowState::kMaxComputerClosed;
+        if (ok) s.computerClosed.assign(closed, 0);
+        for (size_t i = 0; ok && i < s.computerClosed.size(); ++i)
+            ok = r.i32(s.computerClosed[i], i > 0 ? int64_t(s.computerClosed[i - 1]) + 1 : 0, kInt);
+        ok = ok && r.flag(s.cycleHeld) && r.u8(phase) && phase <= 9;
+        s.cyclePhase = phase;
         put(std::move(m));
         break;
     }

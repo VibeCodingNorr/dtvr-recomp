@@ -28,7 +28,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 20; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 21; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -57,6 +57,10 @@ constexpr uint16_t kProtocolVersion = 20; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 20: Show.filmSerial / filmActive / filmFrames (the
                                          //     card films followed), Show.subtitle (the
                                          //     host window's SUBTITLE text)
+                                         // 21: Show.computerClosed (the notices the host closed
+                                         //     by seg6:0FB4's timeout, instead of their count
+                                         //     Show.computerCloses), Show.cycleHeld /
+                                         //     cyclePhase (the host's standing water cycle)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -188,9 +192,6 @@ struct ShowState {
     // a client with Views off drove past the view point the host's vehicle stopped at, and
     // the host's Return was refused there for ever).
     bool views = false, animations = false;
-    // The messages the host's window closed by seg6:0FB4's timeout (a computer's, 2500 ms):
-    // a client closes its own when the host has, not on its own clock.
-    uint32_t computerCloses = 0;
     // Protocol 15: the light generator's seed of the host window's last announcement
     // (StageView::lightSeed): a client's light jumps over the same towns (seg7:3D75).
     uint32_t announceSeed = 0;
@@ -223,18 +224,35 @@ struct ShowState {
     // Protocol 20: the text id the host window's SUBTITLE shows (0 none, seg6:6596): a
     // client's shows it instead of polling its own voice device.
     uint16_t subtitle = 0;
+    // Protocol 21 (replaces protocol 7's count): the notices (Notice::seq) the host's window
+    // closed by seg6:0FB4's timeout (a computer's, 2500 ms), the last kMaxComputerClosed in
+    // increasing order. A client closes its own message when it is one of them, not on its
+    // own clock and whatever its mirror's current player is by then (round mp-net-parity5:
+    // a computer's last message of its turn stayed open when the mirror had moved on).
+    static constexpr size_t kMaxComputerClosed = 32;
+    std::vector<int32_t> computerClosed;
+    bool closedByHost(int32_t seq) const {
+        for (int32_t s : computerClosed)
+            if (s == seq) return true;
+        return false;
+    }
+    // Protocol 21: the host window's water cycle stands (seg5:3C56(0) while OUTLINE, ZIEL,
+    // SIEG or BILANZ exist) at `cyclePhase` (0..9): a client's shows that phase then, however
+    // late its own window opens or starts the show.
+    bool cycleHeld = false;
+    int32_t cyclePhase = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
                && finishActive == o.finishActive && balanceActive == o.balanceActive && slot == o.slot
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
-               && animations == o.animations && computerCloses == o.computerCloses && announceSeed == o.announceSeed
+               && animations == o.animations && computerClosed == o.computerClosed && announceSeed == o.announceSeed
                && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince
                && announceProgress == o.announceProgress && balanceProgress == o.balanceProgress
                && finishPasses == o.finishPasses && victoryActive == o.victoryActive
                && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims
                && filmSerial == o.filmSerial && filmActive == o.filmActive && filmFrames == o.filmFrames
-               && subtitle == o.subtitle;
+               && subtitle == o.subtitle && cycleHeld == o.cycleHeld && cyclePhase == o.cyclePhase;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

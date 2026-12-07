@@ -509,6 +509,40 @@ int main() {
         const CommandResult r = human.submit(CommandKind::Roll);
         CHECK(r.reason == Rejection::WrongPhase && r.revision == 1);
     }
+    // Round mp-net-parity5: where a row or offer command is decided elsewhere (a network
+    // client's own, sent to the host, or another owner's input replayed), act() answers with
+    // its outcome on a copy of the game (seg1:5583 -> Plopp02 / VK_DOWN at once); the game
+    // itself stays unchanged and only the own slot's command is sent.
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        g.setRandomEvents(false);
+        Authority au(g, kSession);
+        for (int guard = 0; guard < 400 && !(g.phase() == Game::Phase::Arrived && g.townAt(g.playerField(g.currentPlayer())) >= 0);
+             ++guard) {
+            if (g.phase() == Game::Phase::Arrived) g.endTurn();
+            else if (g.phase() == Game::Phase::Roll) g.roll();
+            else g.step(Direction::Right);
+        }
+        const int p = g.currentPlayer();
+        const int town = g.townAt(g.playerField(p));
+        CHECK(g.phase() == Game::Phase::Arrived && town >= 0);
+        const std::string before = SaveCodec::encode(g);
+        std::vector<std::pair<CommandKind, int>> sent;
+        LocalInput own(au), other(au), host(au);
+        own.setRemote([&](CommandKind k, int a, int) { sent.emplace_back(k, a); }, p);
+        other.setRemote([&](CommandKind k, int a, int) { sent.emplace_back(k, a); }, (p + 1) % 2);
+        CHECK(own.act(CommandKind::BuyProperty, 0) && own.predicted()
+              && own.predicted()->economy().town(town).entries[0].owner == p);
+        CHECK(sent.size() == 1 && sent[0].first == CommandKind::BuyProperty && sent[0].second == 0);
+        CHECK(other.act(CommandKind::BuyProperty, 0) && other.predicted() && sent.size() == 1); // replayed: not sent
+        CHECK(!own.act(CommandKind::BuyProperty, 9) && sent.size() == 2); // no such entry: Zaehler2 everywhere
+        CHECK(!own.act(CommandKind::EndTurn) && !own.predicted()); // only the forced sale's EndTurn is read off
+        CHECK(!own.act(CommandKind::Invest, 1000) && own.predicted()); // no offer
+        CHECK(SaveCodec::encode(g) == before && au.revision() == 0); // the game itself is untouched
+        CHECK(host.act(CommandKind::BuyProperty, 0) && !host.predicted() && au.revision() == 1); // decided here
+        CHECK(g.economy().town(town).entries[0].owner == p);
+        CHECK(!own.act(CommandKind::BuyProperty, 0)); // owned now: refused on the copy as at the host
+    }
     // Session rules (stage A3a): the record follows the game; a change is a host event.
     {
         Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);

@@ -379,7 +379,7 @@ bool GameWindow::computerTurnFilter(const SDL_Event& event) {
 // seg2:5C02(DS:94E2) with DS:94C4 as seg1:00D2 asks it. DS:94E2 is the player of STAT
 // during the statement and, while a message of the player change is shown, that message's
 // candidate (seg2:074E, as the message window's own timeout asks it).
-bool GameWindow::computerInputFiltered() {
+bool GameWindow::computerInputFiltered(bool network) {
     const Game& g = play_.game();
     FilterWindows w;
     w.noGame = screen_.title();
@@ -391,7 +391,9 @@ bool GameWindow::computerInputFiltered() {
     w.victory = screen_.victory().active();
     w.balance = screen_.balance().active();
     const int p = inputOwner();
-    return filterApplies(w, p >= 0 && elsewhere(p));
+    // In a network game another machine's player counts like a computer (elsewhere); without
+    // `network` only a computer does (seg2:5C02's status 2), for keys rally.exe posts itself.
+    return filterApplies(w, p >= 0 && (network ? elsewhere(p) : g.isComputer(p)));
 }
 
 int GameWindow::inputOwner() {

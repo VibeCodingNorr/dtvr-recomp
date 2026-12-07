@@ -19,17 +19,20 @@ CommandResult LocalInput::submit(CommandKind kind, int a, int b) {
 bool LocalInput::act(CommandKind kind, int a, int b) {
     const Game& g = authority_.game();
     const int acting = Authority::actingSlot(g);
+    predicted_.reset();
     // A network game: the card window opens at once unless the cards are blocked
-    // (seg2:0B08); every other result of a command sent elsewhere comes with the state.
+    // (seg2:0B08); the windows' row and offer commands answer at once as well (round
+    // mp-net-parity5, predictOutcome); every other result comes with the state.
     const auto predicted = [&] {
-        return kind == CommandKind::OpenCardWindow && acting >= 0
-               && !(g.players()[size_t(acting)].flags & kFlagCardsBlocked);
+        if (kind == CommandKind::OpenCardWindow)
+            return acting >= 0 && !(g.players()[size_t(acting)].flags & kFlagCardsBlocked);
+        return predictOutcome(g, kind, a, b, acting);
     };
     if (remote_) {
         if (acting < 0 || g.isComputer(acting)) return false; // not this client's to say
-        if (acting != remoteSlot_) return predicted(); // recomp: another owner's input replayed here
-        remote_(kind, a, b);
-        return predicted();
+        const bool outcome = predicted(); // on the state before the command
+        if (acting == remoteSlot_) remote_(kind, a, b); // else: another owner's input replayed here
+        return outcome;
     }
     // Recomp: at the host, a network player's input replayed in this window (his own command
     // reached the authority from his machine): nothing is sent, the window goes on as his.
@@ -41,6 +44,34 @@ bool LocalInput::act(CommandKind kind, int a, int b) {
     }
     const CommandResult r = submit(kind, a, b);
     return r.accepted && r.ruleResult;
+}
+
+// RECOMP (round mp-net-parity5): rally.exe's windows act on a command's result at once: the
+// town dialog's row (seg1:5583 -> Plopp02 seg1:5598 and VK_DOWN seg1:55A5, or Zaehler2
+// seg1:55D0), the forced sale (seg1:57E2 -> 57F7, the unlock seg1:5857 and the two VK_BACK
+// seg1:58A7 / 58BB) and the offer (seg8:714C: the investment, else the decline). Where the
+// result is decided elsewhere, every window takes the outcome the command has on a copy of
+// its game: the state the owner's command meets (a replayed input waits for the owner's
+// point, game_window_share.cpp; a client's own one is sent from that state). These
+// commands read only public state (cash, ownership, the property card mode, the offer).
+// The forced sale's EndTurn (seg1:5748: refused while locked) is read off the state, as a
+// trial of advanceTurn would run the player change on the copy.
+bool LocalInput::predictOutcome(const Game& g, CommandKind kind, int a, int b, int acting) {
+    switch (kind) {
+    case CommandKind::BuyProperty: case CommandKind::SellProperty: case CommandKind::ForcedSell:
+    case CommandKind::Invest: {
+        Command c;
+        c.slot = acting;
+        c.kind = kind;
+        c.a = a;
+        c.b = b;
+        predicted_ = std::make_unique<Game>(g); // a copy takes none of the presentation taps
+        return Authority::legality(*predicted_, c) == Rejection::None && Authority::invoke(*predicted_, c);
+    }
+    case CommandKind::EndTurn:
+        return g.forcedSale() && g.phase() == Game::Phase::Arrived && !g.yellowCardPending() && !g.forcedSaleLocked();
+    default: return false;
+    }
 }
 
 } // namespace dtvr
