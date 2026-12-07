@@ -189,6 +189,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         return;
     }
     if (screen_.victory().active()) { // seg7:83EE: Esc / Space / Enter or a left click
+        if (netClient_) return; // recomp: skipping is the host's and applies to all (ShowState)
         if (screen_.victory().closes(event, SDL_GetTicks())) screen_.victory().stop();
         return;
     }

@@ -20,12 +20,15 @@
 #include <vector>
 
 #include "announce_show.hpp"
+#include "balance_follow.hpp"
 #include "input_anchor.hpp"
 #include "slot_timing.hpp"
+#include "vehicle_anim.hpp"
+#include "victory_follow.hpp"
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 17; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 19; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -45,6 +48,12 @@ constexpr uint16_t kProtocolVersion = 17; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     announcement loop, followed by the clients)
                                          // 17: Show.announceProgress.talk / cue (the host
                                          //     loop's talk / cue answers, the poses)
+                                         // 18: Show.balanceProgress (the host's year
+                                         //     balance, followed by the clients)
+                                         // 19: Show.finishPasses, Show.victoryActive /
+                                         //     victoryProgress (finish and victory followed),
+                                         //     Show.balanceProgress.ends (the input's order),
+                                         //     Show.vehicleAnims (the vehicles' frame phase)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -187,6 +196,18 @@ struct ShowState {
     // client's loop leaves its states at the host's passes and makes no pass ahead of it;
     // protocol 17: with its talk / cue answers (the show master's poses).
     AnnounceProgress announceProgress;
+    // Protocol 18: the host window's running year balance (BalanceView::progress): a client's
+    // show makes the host's passes with its device answers and input (balance_follow.hpp).
+    BalanceProgress balanceProgress;
+    // Protocol 19: the passes of the host window's running finish (FinishView::passes) and its
+    // victory (VictoryView::progress): a client's makes the host's passes, none of its own.
+    int32_t finishPasses = 0;
+    bool victoryActive = false;
+    VictoryProgress victoryProgress;
+    // Protocol 19: every vehicle's animation as the host's window drew it last
+    // (GameScreen::vehicleAnimations): a client's vehicle of the same key runs its frames in
+    // the host's phase.
+    std::array<VehicleAnimState, kPlayerSlots> vehicleAnims{};
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
@@ -194,7 +215,9 @@ struct ShowState {
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
                && animations == o.animations && computerCloses == o.computerCloses && announceSeed == o.announceSeed
                && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince
-               && announceProgress == o.announceProgress;
+               && announceProgress == o.announceProgress && balanceProgress == o.balanceProgress
+               && finishPasses == o.finishPasses && victoryActive == o.victoryActive
+               && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

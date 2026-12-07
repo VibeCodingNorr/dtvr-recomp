@@ -74,15 +74,25 @@ int main() {
     { // Slot 3 reads DS:22[+0x3E] (seg5:6AB2): the field the vehicle last stood on.
         PanelDistance d;
         CHECK(d.field(0, 7) == 7);              // nothing stood anywhere yet: the game's field
-        d.placed(0, 4, false);                  // the start (seg2:0166)
+        d.placed(0, 4);                         // the start (seg2:0166)
         CHECK(d.field(0, 5) == 4);              // a step to 5 is driven: still 4 (seg2:1E8C)
         d.reached(0, 5);                        // aligned on 5 (seg2:1DDE), repainted (20E8)
         CHECK(d.field(0, 5) == 5);
-        d.placed(0, 9, true);                   // Flugzeug lands in 9 (seg3:3302), no repaint
+        d.landed(0);
+        d.placed(0, 9);                         // Flugzeug lands in 9 (seg3:3302), no repaint
         CHECK(d.field(0, 9) == 5);
+        d.placed(0, 9);                         // a later placement is not the landing's
+        CHECK(d.field(0, 9) == 9);
+        d.reached(0, 5);
+        d.landed(0);
+        d.placed(0, 9);
         d.repaintAll();                         // after the town dialog (seg2:1592 / 1424)
         CHECK(d.field(0, 9) == 9);
-        d.placed(1, 3, true);                   // a first placement is shown at once
+        d.landed(2);                            // another player's landing holds only his
+        d.placed(0, 11);
+        CHECK(d.field(0, 11) == 11);
+        d.landed(1);
+        d.placed(1, 3);                         // a first placement is shown at once
         CHECK(d.field(1, 3) == 3 && d.field(-1, 2) == 2 && d.field(8, 2) == 2);
         d.reset();
         CHECK(d.field(0, 6) == 6);

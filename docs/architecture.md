@@ -1075,6 +1075,131 @@ device the poses differ; `tests/protocol_test.cpp`: the bounds). Two-process run
 directory APO1): 493 pairs identical, 0 differing, the show master's box included (the 141
 misaligned pairs are the set-up before the game and the run's last frame).
 
+### Network game: Risiko, year balance, Flugzeug panel, ambient phase (round mp-net-parity2, protocol 18)
+
+Tester report "pixel parity 2" (private analysis directory) found four differences between the
+host's and a client's window; each is fixed so that both show what the hotseat window shows.
+
+- *Risiko's slot window* (F1). The card's spin (seg7:6776 -> seg2:6426(1, 5, 0)) is never
+  pending (no FinishSpin: the game is in `Phase::Risiko` while its window runs), so a
+  following window (`SlotTiming::Mode::Follow`) ended its follow at once (`endFollow` before
+  the lever: closed) and drew the empty Risiko window for the 8.6 s the owner's slot machine
+  ran. A follower now ends a spin only when the game has left it and is not in Risiko
+  (`followedSpinOver`, src/slot_timing.hpp); it takes the owner's lever, stop key and
+  slide-out like any spin. rally.exe's order, verified: seg2:6426 loops seg2:65C4..667D until
+  DS:A780 = 0 (its window closed) and returns; only then seg7:680B creates the Risiko window.
+  So the Risiko window is drawn only after the card's slot window has been shown and has
+  closed (`risikoWindowShown`), in every window including hotseat (it used to appear over the
+  slot machine once the reel stopped; a presentation fix, no rule changes).
+- *Year balance poses* (F2). BILANZ's loop asks the voice device whether the voice plays
+  (seg1:3E64 at seg8:8D03 / 8D65 / 8DC8 / 8E85 / 8FE2, closing part 9408 / 943B / 956A / 965B)
+  and whether it talks (seg1:4071 at seg8:8D2B / 9408); a client's own device answered at
+  other passes, so the show master stood differently (run PF_Y: 136 pairs). As the
+  announcement since protocol 17, every window records these answers in call order and the
+  Enter / Escape that came before each pass (`BalanceProgress`, src/balance_follow.hpp: four
+  `AnnounceCalls`, one click and one Escape call per pass); the host sends it
+  (`ShowState::balanceProgress`, protocol 18, the same bounded decoder per record, passes >= 0;
+  the encoder refuses an invalid record). A client's balance (`BalanceView::start(...,
+  followHost)`) makes exactly the passes the host has made, applies the host's click / Escape
+  before the pass they came before and takes the host's answer of each call (its own device
+  only for a call the record no longer holds); its voices still play. Host and hotseat ask
+  their device as before; the record is bookkeeping only (`tests/balance_follow_test.cpp`).
+- *Panel distance after a client's Flugzeug* (F3). The hold of PLINFO's distance after the
+  landing (seg3:3302 without seg5:607B in seg3:3277-3361, repaint after the town dialog
+  seg2:1592 / 1424) was decided by `Game::flightReturnPending` when the vehicle was placed;
+  at the host the remote owner's FlightReturn could be made while the host's own balloon still
+  flew, so the host showed the new distance (26) and the client the held one (30, as
+  hotseat). The hold now follows the window's own balloon: a Flugzeug carry (the carried
+  player is the one whose turn it is, `Game::CarryEvent::turn`) marks his next placement
+  (`PanelDistance::landed`). A host that had drawn its loaded game before the lobby's start had
+  no distance record (the start resets it, the vehicles already stood there, no placement
+  followed) and showed the live field; a started or loaded game now notes every player's field
+  (`GameScreen::loadDriverSprites`; in hotseat the first placement wrote the same field).
+- *Ambient animations of a resumed game* (F5). The host's world is reloaded at the network
+  start before its first `setFrameHostMs`, so its ambient clock started at 0 and the first pass
+  made 10 of 688 passes but reported the list as started at 0; the client could not catch up
+  (beyond the 5 s bound, and from a phase the host never ran). `tickAmbient`'s list start is now
+  the clock of the first pass it makes after a stall (hotseat unaffected: the value is only the
+  network's `ambientOrigin`).
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, crafted saves of the
+tester, isolated XDG; private analysis directory runs P2_*, classified as the tester's: REAL =
+a difference that is neither a misaligned frame, a stamp lag nor a small map blob): Risiko owned
+by the client (P2_R) 0 REAL (the slot window shown on both, one pair a slide step apart: lag),
+by the host (P2_RH) 440 of 440 aligned pairs identical; year balance (P2_Y) 0 REAL in the 571
+balance shots (2 REAL pairs are F9, the panel digit at an arrival, before the balance);
+Flugzeug owned by the client (P2_F) 0 REAL (30 on both until the town dialog closes), by the
+host (P2_FH) 408 of 408 identical; resumed game with Animations on (P2_A) 0 REAL (was 103,
+windmills). What remains is the tester's F4 (the resting vehicle's frame phase, small blobs).
+An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
+same 639 lines before and after the round.
+
+### Network game: vehicle frames, finish, victory, balance input order (round mp-net-parity3, protocol 19)
+
+The rest of the tester's "pixel parity 2" findings and the victory, which no run had reached.
+
+- *The resting vehicles' frame phase* (F4). Each vehicle animates in every pass (seg2:4F7D ->
+  seg2:16C1, `src/vehicle_anim.hpp`); a new animation starts from frame 0 at the pass that
+  selects it (seg2:2B30). A window selects it when it draws the change, so two causes gave a
+  client another phase than the host. (1) A resumed game: the client drew its own default game
+  (every vehicle on the start field, facing right) before the host's mirror came; the
+  host's vehicles had started from pass 0 of its clock (`setFrameClock`), the client's selected
+  the loaded game's facings at the mirror's pass (run P3_F4a: start 678 against 0, 429 of 430
+  pairs). The client starts them again from pass 0 when the first mirror is applied
+  (`GameScreen::restartVehicleAnimations`). (2) A drive whose step started or ended at another
+  host frame at the client: an owner's own keys drive his window before the host replays them
+  (run P3_FB: the arrival selected at pass 1683 against the host's 1686, 85 pairs). The host
+  sends every vehicle's animation as its window drew it last (`ShowState::vehicleAnims`:
+  key, start pass, frame and countdown, `VehicleAnimState`; protocol 19, bounded: key -1..20,
+  frame 0..3, countdown -8..8) and a client's vehicle that has selected the same key takes the
+  host's (`VehicleAnimation::adopt`, in `drawMapSprites`); while the keys differ (the drive
+  itself, a few passes) it keeps its own.
+- *The finish window's passes* (F6). ZIEL's loop seg7:3536..367C asks no device: a pass moves
+  the car 2 pixels (seg7:3564), steps the records (seg7:35B6) and waits 20 ms (seg6:0CDF at
+  seg7:35E0); it ends when the car is gone (seg7:3546) or DS:A29C is cleared by a key. So the
+  passes made are the whole show. A client's window ran them on its own clock from its own
+  start frame and was a pass off every few runs. The host sends its window's passes
+  (`ShowState::finishPasses`); a client's finish (`FinishView::start(..., followHost)`) has no
+  clock of its own, makes exactly the host's passes in the host frame it shows
+  (`FinishView::followHost`) and is ended by the host's end, as before.
+- *The victory* (SIEG, seg7:7250). Each pass of its loop (seg7:7BCD..7D6E) asks the voice device
+  of SIEG.WAV whether the speaker talks (seg1:4071 at seg7:7BFF: record 10 to frame 0,
+  countdown 2), whether a cue is due (seg1:414C at seg7:7C20) and, only when none is, whether the
+  voice still plays (seg1:3E64 at seg7:7C2C, skipped by seg7:7C28; a cue or the end: frame 1,
+  countdown 2); after pass 5000 it sends itself VK_RETURN (seg7:7D4E). The same cause as the
+  year balance's poses (F2). Every window records these answers in call order
+  (`VictoryProgress`, `src/victory_follow.hpp`: the passes and three `AnnounceCalls`); the host
+  sends them with its window's state (`ShowState::victoryActive` / `victoryProgress`, protocol
+  19, the same bounded record decoder). A client's victory (`VictoryView::start(...,
+  followHost)`) makes exactly the host's passes with the host's answers (its own device only for
+  a call the record no longer holds), takes no key (skipping is the host's, as for the other
+  shows) and ends when the host's victory has ended. The host's end leads it to the title, which
+  ends its session (`openTitle` -> `endNetworkGame`) before another state is sent, so a client
+  also ends a following victory when the connection is gone. Host and hotseat ask their device as
+  before (`tests/victory_follow_test.cpp`).
+- *The year balance's input order* (round mp-net-parity2's open edge). BILANZ's pump
+  (seg8:99AC..99DC) handles a click (DS:8D5C) and Escape (DS:A6F2 = 0: the closing part,
+  seg8:925C) in the order they come; in the closing part either ends the show (seg8:984E /
+  986C). The record held one click flag and one Escape flag per pass, so a host's Escape then
+  click (the show ended) was replayed at a client as click then Escape (the closing part ran
+  on). Now a pass records a click before its first Escape, that Escape and an input after it
+  or in the closing part (`BalanceInput`, `BalanceProgress::ends`, protocol 19), and a client
+  replays them in that order (`replayBalanceInput`; `tests/balance_follow_test.cpp` checks every
+  order of up to four inputs in both parts).
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the tester's crafted
+saves, isolated XDG; private analysis directory runs P3_*; REAL as the tester classifies it):
+Zucker card owned by the client in a resumed game (P3_F4a, the first fix only) 422 of 427 aligned
+pairs identical, no vehicle difference (was 429 of 430 with another frame phase), the 5 REAL
+pairs the card film's frame (the tester's F8, not taken up); card shop owned by the host
+(P3_F4b) and the client (P3_F4c, both first fix only) 0 REAL, 0 frame differences in F4b; finish
+owned by the client (P3_FB, final) 851 identical, 0 REAL, 1 frame-phase lag pair (was 85), owned
+by the host (P3_FH) 845 of 845 identical; victory after the client's Master-Rallye finish
+(P3_VB, crafted save with no stage left, final) 999 victory shots on each side, 1508 identical,
+0 REAL, the victory run out to pass 5000 on both and the client's ended by the host's end.
+An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
+same 639 lines with the branch as with main.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

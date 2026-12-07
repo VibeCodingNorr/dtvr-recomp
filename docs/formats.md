@@ -1948,6 +1948,10 @@ choose it (round 98, "Card choice" above); with the recomp extension
   counter exceeds 7: when rand() % 100 < 25 (even in the dark) or while lit
   (seg7:6927); they never stop. The card choice gives Risiko only its random
   start value, so computers do not pick it.
+  *Round mp-net-parity2:* seg2:6426 returns only when its slot window has closed (its
+  loop seg2:65C4..667D runs until DS:A780 = 0), so the Risiko window is created after it
+  (seg7:680B); the rebuild draws nothing of it before or over the slot window
+  (`risikoWindowShown`, src/slot_timing.hpp; it used to appear when the reel stopped).
   *Round 58 (window):* CreateWindow seg7:67E7 (class / title RISIKO, style
   0x54000000, 0xF6 × 0x9E); frames of `%s\risiko.sbs` (DS:54C2, sbs directory,
   each 230 × 142): R-NORMAL, R-LIGHT0, R-LIGHT2, R-LIGHT3, R-LIGHT4, R-BUTTON.
@@ -3658,7 +3662,8 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - **Loop** seg7:3536: the car record moves 2 pixels left per pass (seg7:3564)
   until x < −160 (0xFF60), then the window closes; each pass draws the records
   over the DIB (seg2:74E4), advances them (seg2:6DCB), shows the DIB (seg2:6F69)
-  and waits 20 ms (seg6:0CDF). No random numbers.
+  and waits 20 ms (seg6:0CDF). No random numbers, no device question: the passes
+  made are the whole show (a network client makes the host's, protocol 19).
 - **Painting** (ziel-sieg round): the records draw as in the intro (see Intro,
   RecordPainter). +0xD (seg7:2CA4 … 34FF, no other writes in seg7:2628–3720):
   1 (key 0xFF, seg2:9497) for records 0, 1, 3, 7–15, 0 (plain seg2:913A) for 2
@@ -4207,7 +4212,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   (SIEG.WAV in a talk interval of sync.dat) → +0xC = 0, +0x8 = 2; then seg1:414C
   (past the cue) or seg1:3E64 = 0 (voice over) → +0xC = 1, +0x8 = 2. So the
   speaker holds rd014 in talk intervals, animates elsewhere while the voice plays
-  and holds rd012 when it is over. seg1:41EF → seg6:6596 is the subtitle.
+  and holds rd012 when it is over. seg1:3E64 is asked only when seg1:414C answers 0
+  (seg7:7C28 jumps over seg7:7C2C); a network client takes the host's answers in this order
+  (protocol 19, docs/architecture.md). seg1:41EF → seg6:6596 is the subtitle.
 - **Painting:** the window is shown at once (seg7:73E4); WM_PAINT (seg7:811B)
   clears the DIB to 0 until DS:9CDE is set (seg7:82C0–8302), so it is black until
   pass 1. The fills (seg7:748E–750E) come before the place stamps (seg7:7A64 /

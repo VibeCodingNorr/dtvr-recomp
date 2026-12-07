@@ -46,7 +46,12 @@ class PanelDistance {
 public:
     void reset() { *this = PanelDistance{}; }
     void reached(int player, int field);           // the drawn vehicle reached `field`
-    void placed(int player, int field, bool held); // put there directly; `held`: no repaint yet
+    // Flugzeug's balloon has set `player` down (Game::CarryEvent of the player whose turn it
+    // is): his next placement is seg3:3302's, without a repaint. RECOMP (network game): every
+    // window decides this by its own balloon, not by when the game's posted Return
+    // (Game::flightReturnPending) was made, which a remote owner's window may answer first.
+    void landed(int player);
+    void placed(int player, int field); // put there directly; held after landed()
     void repaintAll();                             // seg5:607B(-1): every slot shows +0x3E again
     // The field to read DS:22 at; `live` (the game's field) until the vehicle stood anywhere.
     int field(int player, int live) const;
@@ -54,6 +59,7 @@ public:
 private:
     std::array<int, kPlayerSlots> shown_{-1, -1, -1, -1, -1, -1, -1, -1};
     std::array<int, kPlayerSlots> actual_{-1, -1, -1, -1, -1, -1, -1, -1};
+    int landed_ = -1; // the player Flugzeug's balloon set down, until his placement
 };
 
 // `texts` are the language strings (id -> UTF-8). `labelField` is the field of DS:B632

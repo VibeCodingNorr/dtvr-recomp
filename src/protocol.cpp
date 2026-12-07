@@ -199,6 +199,24 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, a.keyPass);
         writeCalls(o, a.talk);
         writeCalls(o, a.cue);
+        const BalanceProgress& b = s.balanceProgress; // protocol 18
+        if (b.passes < 0) throw std::length_error("protocol: balance passes out of range");
+        wire::i32(o, b.passes);
+        for (const AnnounceCalls* c : {&b.voice, &b.talk, &b.clicks, &b.escapes, &b.ends}) writeCalls(o, *c);
+        // Protocol 19: the finish's passes, the victory's show.
+        const VictoryProgress& v = s.victoryProgress;
+        if (s.finishPasses < 0 || v.passes < 0) throw std::length_error("protocol: show passes out of range");
+        wire::i32(o, s.finishPasses);
+        wire::u8(o, s.victoryActive);
+        wire::i32(o, v.passes);
+        for (const AnnounceCalls* c : {&v.talk, &v.cue, &v.playing}) writeCalls(o, *c);
+        for (const VehicleAnimState& a : s.vehicleAnims) {
+            if (!a.valid()) throw std::length_error("protocol: vehicle animation out of range");
+            wire::i32(o, a.key);
+            wire::u32(o, a.start);
+            wire::i32(o, a.base);
+            wire::i32(o, a.countdown);
+        }
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -400,6 +418,15 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ok = ok && r.i32(a.passes, 0, kInt);
         for (int32_t& e : a.entered) ok = ok && r.i32(e, -1, kInt);
         ok = ok && r.u32(a.keys) && r.i32(a.keyPass, -1, kInt) && readCalls(r, a.talk) && readCalls(r, a.cue);
+        BalanceProgress& b = s.balanceProgress; // protocol 18
+        ok = ok && r.i32(b.passes, 0, kInt);
+        for (AnnounceCalls* c : {&b.voice, &b.talk, &b.clicks, &b.escapes, &b.ends}) ok = ok && readCalls(r, *c);
+        VictoryProgress& v = s.victoryProgress; // protocol 19
+        ok = ok && r.i32(s.finishPasses, 0, kInt) && r.flag(s.victoryActive) && r.i32(v.passes, 0, kInt);
+        for (AnnounceCalls* c : {&v.talk, &v.cue, &v.playing}) ok = ok && readCalls(r, *c);
+        for (VehicleAnimState& a : s.vehicleAnims)
+            ok = ok && r.i32(a.key, -1, VehicleAnimState::kMaxKey) && r.u32(a.start) && r.i32(a.base, 0, 3)
+                 && r.i32(a.countdown, -8, 8);
         put(std::move(m));
         break;
     }

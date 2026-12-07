@@ -19,8 +19,8 @@ void GameScreen::followSlot(const SlotShow& show) {
 
 // RECOMP: a remote player's slot window (Mode::Follow) takes his window's events for this
 // spin; it ends when the game has left the spin without them (taken back: at once, as
-// seg2:69AD; finished: after its count), and takes this window's keys once his slot is
-// played here (the host drives on for him).
+// seg2:69AD; finished: after its count; a Risiko spin once the game has left Risiko), and
+// takes this window's keys once his slot is played here (the host drives on for him).
 void GameScreen::updateSlotFollow(Uint32 now) {
     SlotTiming& t = slot_.timing();
     if (t.mode() != SlotTiming::Mode::Follow || !slot_.active(now)) return;
@@ -41,7 +41,8 @@ void GameScreen::updateSlotFollow(Uint32 now) {
         }
         if (taken && sound_) sound_->play(1, 2); // his lever / stop key (seg2:6A97, 6AF7)
     }
-    if (game_.spinSerial() == seenSpin_ && !game_.spinPending()) t.endFollow(now);
+    if (followedSpinOver(game_.spinSerial() == seenSpin_, game_.spinPending(), game_.phase() == Game::Phase::Risiko))
+        t.endFollow(now);
 }
 
 void GameScreen::followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs, uint32_t realMs) {

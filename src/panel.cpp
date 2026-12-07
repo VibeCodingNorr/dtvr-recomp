@@ -49,8 +49,12 @@ void PanelDistance::reached(int player, int field) {
     shown_[size_t(player)] = actual_[size_t(player)] = field;
 }
 
-void PanelDistance::placed(int player, int field, bool held) {
+void PanelDistance::landed(int player) { landed_ = player >= 0 && player < kPlayerSlots ? player : -1; }
+
+void PanelDistance::placed(int player, int field) {
     if (player < 0 || player >= kPlayerSlots) return;
+    const bool held = player == landed_;
+    if (held) landed_ = -1;
     actual_[size_t(player)] = field;
     if (!held || shown_[size_t(player)] < 0) shown_[size_t(player)] = field;
 }

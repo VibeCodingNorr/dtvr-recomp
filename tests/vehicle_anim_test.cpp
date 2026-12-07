@@ -51,6 +51,22 @@ int main() {
     m.select(VehicleAnimation::key(1, 4), 31); // a step (seg2:2B30): frame and countdown 0
     CHECK(m.frame(31) == 0 && m.frame(33) == 1);
 
+    // RECOMP (protocol 19): a client that selected the same animation three passes before the
+    // host takes the host's state and draws the host's frames from then on.
+    VehicleAnimation hostAnim, clientAnim;
+    hostAnim.select(VehicleAnimation::key(2, 3), 1686);
+    clientAnim.select(VehicleAnimation::key(2, 3), 1683);
+    int differing = 0;
+    for (uint32_t pass = 1686; pass < 1720; ++pass) differing += clientAnim.frame(pass) != hostAnim.frame(pass);
+    CHECK(differing > 0);
+    CHECK(hostAnim.state().valid() && clientAnim.state() != hostAnim.state());
+    clientAnim.adopt(hostAnim.state());
+    CHECK(clientAnim.state() == hostAnim.state());
+    for (uint32_t pass = 1686; pass < 1800; ++pass) CHECK(clientAnim.frame(pass) == hostAnim.frame(pass));
+    VehicleAnimState beyond;
+    beyond.key = VehicleAnimState::kMaxKey + 1;
+    CHECK(VehicleAnimation{}.state().valid() && !beyond.valid());
+
     // seg2:16C1: from the slot before the current player downwards, the current one last.
     const std::array<int, 8> order = vehicleDrawOrder(2);
     CHECK(order[0] == 1 && order[1] == 0 && order[2] == 7 && order[6] == 3 && order[7] == 2);

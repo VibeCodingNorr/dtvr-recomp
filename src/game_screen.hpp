@@ -57,6 +57,7 @@
 #include <climits>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 
 namespace dtvr {
@@ -128,13 +129,13 @@ public:
     StageView& announcement() { return stage_; }
     // `seed`: the light's generator (StageView::LightRule), 0 for this window's own.
     bool startAnnouncement(int mode, int variant, Uint32 now, uint32_t seed = 0, bool followHost = false);
-    bool startBalance(Uint32 now, BalanceView::Commands commands = {});
-    bool startVictory(Uint32 now);
+    bool startBalance(Uint32 now, BalanceView::Commands commands = {}, bool followHost = false);
+    bool startVictory(Uint32 now, bool followHost = false); // RECOMP: followHost for a network client
     // seg5:0174 -> seg7:0000 before the title with [Setup] ShowIntro.
     bool startIntro(MsRandom& random, Uint32 now); // `random`: the session's generator
     IntroView& intro() { return intro_; }
     // Starts the finish sequence for a destination field and driver.
-    bool startFinish(int field, int player, Uint32 now);
+    bool startFinish(int field, int player, Uint32 now, bool followHost = false);
     OptionsView& options() { return options_; }
     const Settings& settings() const { return settings_; }
     TextRenderer& textRenderer() { return text_; }
@@ -204,11 +205,24 @@ public:
     void setFrameClock(bool network) {
         frameClock_ = network;
         hostAmbient_ = AmbientOrigin{};
+        hostAnims_.reset();
         if (!network) return;
         anim_.fill(VehicleAnimation{}); // the first animations from pass 0 (game_screen_map.cpp)
         worldSeason_ = -1; // the world and its ambient animations afresh, as at every machine
     }
     void followFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs, uint32_t realMs);
+    // RECOMP (a network client, round mp-net-parity3): the host's game has replaced this window's
+    // own default game (the first mirror). The host's vehicles started their animations from
+    // pass 0 of its clock (setFrameClock); this window's had started with the default game's
+    // facings, so a vehicle whose facing the host's game changes would select its animation at
+    // the mirror's pass and run a frame phase of its own. They start again from pass 0.
+    void restartVehicleAnimations() { anim_.fill(VehicleAnimation{}); }
+    // RECOMP (protocol 19): the vehicles' animations as this window drew them last; a client
+    // takes the host's of a vehicle whose key it has selected as well (drawMapSprites): its
+    // own select came at another pass when the drive's step started or ended at another
+    // host frame than the host's (an owner's own keys come before the host's replay).
+    std::array<VehicleAnimState, kPlayerSlots> vehicleAnimations() const;
+    void followVehicleAnimations(const std::array<VehicleAnimState, kPlayerSlots>& host) { hostAnims_ = host; }
     void setFrameHostMs(uint32_t hostMs) { frameHostMs_ = hostMs; } // the host's own frames
     // RECOMP (protocol 15): the ambient animations' list of the current view (tile origin) and
     // the host clock of the pass it was started from (tickAmbient). A client whose window
@@ -402,6 +416,7 @@ private:
     int cyclePhase_ = 0;
     uint32_t cycleOffset_ = 0; // setCycleClock
     bool frameClock_ = false;  // setFrameClock
+    std::optional<std::array<VehicleAnimState, kPlayerSlots>> hostAnims_; // followVehicleAnimations
     bool trace_ = false;       // setTrace
     uint32_t frameHostMs_ = 0; // the host window's clock of the frame shown (frameClock_)
     uint32_t cycleNow() const { return frameClock_ ? frameHostMs_ : SDL_GetTicks() + cycleOffset_; }

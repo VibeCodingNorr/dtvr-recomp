@@ -11,6 +11,7 @@
 
 #include "balance_board.hpp"
 #include "balance_closing.hpp"
+#include "balance_follow.hpp"
 #include "balance_players.hpp"
 #include "game.hpp"
 #include "sdl_assets.hpp"
@@ -43,8 +44,9 @@ public:
         std::function<void(size_t)> spoken; // pos_ / neg_ of entry i spoken (seg8:913D)
         std::function<int()> close;
     };
+    // RECOMP: `followHost` for a network client's window (followHost, balance_follow.hpp).
     bool start(int intro, const std::vector<Game::BalanceEntry>& entries, int closing, bool humans, SoundPlayer* sound,
-               Uint32 now, Commands commands = {});
+               Uint32 now, Commands commands = {}, bool followHost = false);
     bool active() const { return active_; }
     // The board's contents (seg8:9AB8, round 149): the sheets of the eight slots and the
     // worth graph, from the game state at the year balance; text through `text`.
@@ -68,6 +70,11 @@ public:
     void escape(Uint32 now);
     void update(Uint32 now);
     void draw(Uint32 now);
+    // RECOMP (network game, protocol 18): the show as far as it has come (recorded in every
+    // window; the host sends it). A following client makes the host's passes with the
+    // host's device answers and input (BalanceProgress) and none ahead of it.
+    const BalanceProgress& progress() const { return progress_; }
+    void followHost(const BalanceProgress& host);
 
 private:
     SpriteLookup borderSprites_;
@@ -79,6 +86,8 @@ private:
     void voice(const std::string& name);
     // One pass at least every kSceneStepMs (seg6:0CDF(20) at seg8:91F0 / 97EB).
     void runPasses(Uint32 now);
+    void onePass(); // one pass of the current part, recorded in progress_
+    void followPasses(); // RECOMP: a following client's passes up to the host's
     // WM_PAINT's board (seg8:9B93 ff.) at the bitmap origin (ox, oy).
     void drawBoard(int ox, int oy);
     void drawSheet(const BalanceSheet& sheet, int ox, int oy);
@@ -116,6 +125,11 @@ private:
     std::vector<VoiceSyncRecord> sync_; // dat/<c>/sync.dat
     Stage stage_ = Stage::Players;
     Uint32 started_ = 0;
+    // RECOMP (network game): this window's record, the host's (following) and this window's
+    // input since the last pass (recorded with the next one).
+    BalanceProgress progress_, host_;
+    bool following_ = false;
+    BalanceInput marks_;
 };
 
 } // namespace dtvr

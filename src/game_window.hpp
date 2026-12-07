@@ -224,6 +224,7 @@ private:
     // RECOMP: a client's start announcement waits for the host's state and the host's start
     // (its destination and light seed); see beginStartAnnouncement.
     bool firstAnnounceDue_ = false;
+    bool mirrorAnimsRestarted_ = false; // a client: restartVehicleAnimations at the first mirror
     void beginStartAnnouncement(bool show, uint32_t seed); // seg4:0E92 -> seg7:372F(2)
     // The light seed an announcement may start with now: 0 (this window's own) locally and at
     // the host; at a client the host's, once the host's window runs that announcement.

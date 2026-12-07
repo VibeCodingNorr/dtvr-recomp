@@ -41,6 +41,21 @@ struct SlotShow {
     bool operator!=(const SlotShow& o) const { return !(*this == o); }
 };
 
+// RECOMP: a follower's spin is over in the game (SlotTiming::endFollow): the game has left
+// the spin the window shows (taken back, or its move started after FinishSpin). The Risiko
+// card's spin (seg7:6776 -> seg2:6426(1, 5, 0)) is never pending; its window runs while the
+// game is in Phase::Risiko, whose light loop starts only after it has closed (seg2:6426
+// loops seg2:65C4..667D until DS:A780 = 0; seg7:680B creates the Risiko window after it).
+inline bool followedSpinOver(bool sameSpin, bool spinPending, bool risikoPhase) {
+    return sameSpin && !spinPending && !risikoPhase;
+}
+
+// The Risiko window (seg7:680B) is on the map once the card's slot window has been shown
+// and has closed again (seg2:6426 returns only then); nothing of it before or over it.
+inline bool risikoWindowShown(bool risikoPhase, bool spinSeen, bool slotActive) {
+    return risikoPhase && spinSeen && !slotActive;
+}
+
 class SlotTiming {
 public:
     // Keys: the window waits for this window's keys (a human here). Automatic: it runs by

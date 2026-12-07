@@ -17,7 +17,7 @@ constexpr int kWindowW = 0x1F0, kWindowH = 0x178; // CreateWindow seg7:2658
 FinishView::FinishView(SDL_Renderer* renderer, const fs::path& root, char language, const int& canvasWidth, const int& canvasHeight)
     : renderer_(renderer), root_(root), language_(language), canvasWidth_(canvasWidth), canvasHeight_(canvasHeight) {}
 
-bool FinishView::start(char driverLetter, const std::string& oemTownName, Uint32 now) {
+bool FinishView::start(char driverLetter, const std::string& oemTownName, Uint32 now, bool followHost) {
     active_ = false;
     const fs::path butt("butt");
     const fs::path zielFile = findCaseInsensitive(root_, butt / "ziel.bmp");
@@ -40,6 +40,7 @@ bool FinishView::start(char driverLetter, const std::string& oemTownName, Uint32
     scene_ = FinishScene();
     lastPass_ = now;
     shown_ = false;
+    following_ = followHost;
     active_ = true;
     return true;
 }
@@ -59,7 +60,7 @@ void FinishView::runPass() {
 }
 
 bool FinishView::update(Uint32 now) {
-    if (!active_) return false;
+    if (!active_ || following_) return false; // a following client: followHost
     if (now - lastPass_ > 10 * kSceneStepMs) lastPass_ = now - kSceneStepMs; // no long catch-up after a stall
     while (now - lastPass_ >= kSceneStepMs) {
         lastPass_ += kSceneStepMs;
@@ -70,6 +71,13 @@ bool FinishView::update(Uint32 now) {
         runPass();
     }
     return false;
+}
+
+void FinishView::followHost(int hostPasses) {
+    if (!active_ || !following_) return;
+    // The host's passes of one host frame at once (the bound only against a corrupt count);
+    // the car gone, the host's window ends and its ShowState ends this one.
+    for (int n = 0; n < 1000 && scene_.passes() < hostPasses && !scene_.carGone(); ++n) runPass();
 }
 
 void FinishView::draw(Uint32) {
