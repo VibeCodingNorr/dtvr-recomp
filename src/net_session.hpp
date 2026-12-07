@@ -65,6 +65,16 @@ public:
     // player's input is taken only while he is that owner (tester, round mp-net-hotseat3: a
     // modified client rolled for the host by sending his own slot's keys on the host's turn).
     void setInputOwner(std::function<int()> owner) { inputOwner_ = std::move(owner); }
+    // RECOMP (round mp-net-parity8): a network player's input that comes while one of his
+    // earlier key presses or button presses / releases has no InputDone yet waits here; it
+    // is taken (handed to the window and relayed) when that InputDone has come, after the
+    // commands that input made. So every window handles his next input on the state his last
+    // one left, as the one hotseat window does, and his machine sends its command from that
+    // state (before, a second purchase within a round trip was refused as StaleRevision
+    // while every window had played its predicted Plopp02). At most kMaxHeldInputs wait.
+    static constexpr size_t kMaxHeldInputs = 512;
+    size_t heldInputs(int peer) const;
+    size_t heldInputs() const; // of all peers (--net-trace)
     void shareInput(const InputMessage& input) {
         publish(true); // the state the input's point names goes out before it
         relay(-1, input);
@@ -88,6 +98,14 @@ public:
 
 private:
     void relay(int except, const Message& m); // to every playing peer but `except`
+    void takeInput(int peer, int slot, InputMessage in); // checked, then to the window and relayed
+    void takeHeldInputs(int peer, int slot);
+    struct PeerInput {
+        std::deque<bool> outstanding;  // per input taken: true for a press / release (no InputDone yet)
+        std::deque<InputMessage> held; // waiting for the InputDone of such an input
+        bool holding() const;
+    };
+    std::map<int, PeerInput> peerInput_;
     TickMessage tick_;
     void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();

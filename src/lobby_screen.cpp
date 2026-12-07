@@ -69,6 +69,7 @@ std::vector<LobbyScreen::Row> LobbyScreen::rows(const LobbyHost* host, const Lob
     const std::string driver = english_ ? "Driver " : "Fahrer ";
     if (mode_ == Mode::Paused) {
         out.push_back({K::Info, pausedSlot_, pausedName_ + (english_ ? " has lost the connection." : " hat die Verbindung verloren."), {}, false});
+        if (!pauseAnswers_) return out; // a client's notice (protocol 24)
         out.push_back({K::GiveComputer, pausedSlot_, english_ ? "A computer drives on" : "Ein Computer fährt weiter", {}, true});
         out.push_back({K::GiveHost, pausedSlot_, english_ ? "I drive on for him" : "Ich fahre für ihn weiter", {}, true});
         return out;
@@ -117,6 +118,9 @@ std::vector<LobbyScreen::Row> LobbyScreen::rows(const LobbyHost* host, const Lob
 }
 
 std::string LobbyScreen::status(const LobbyHost* host, const LobbyClient* client) const {
+    if (mode_ == Mode::Paused && !pauseAnswers_)
+        return english_ ? "The game waits until the host hands the driver to a computer or drives on for him."
+                        : "Das Spiel wartet, bis der Gastgeber den Fahrer einem Computer gibt oder für ihn weiterfährt.";
     if (mode_ == Mode::Paused)
         return english_ ? "The game waits. A computer can take a driver over only at the start of his turn."
                         : "Das Spiel wartet. Ein Computer übernimmt einen Fahrer nur am Anfang seines Zuges.";

@@ -66,7 +66,45 @@ void GameScreen::advanceDrago(int ticks) {
         dragoVehicle_.movePass(passCtx);
     }
     dragoTrailFeed_.endFrame(ticks);
+    // Gone back (prepareDragoPasses): his frames stay those the animation clock counted.
+    if (dragoAnimRestore_) dragoVehicle_.adoptAnimation(*dragoAnimRestore_);
+    dragoAnimRestore_.reset();
     animateDrago();
+}
+
+// RECOMP (round mp-net-parity8, drago_rewind.hpp): the passes Dr. Drago runs this frame. A
+// network window that waits at a view point for the owner's drive-on keeps his state of each
+// frame start; when the owner's pass comes (ViewPassMessage::since, protocol 23) and the
+// current vehicle drives the passes it missed, Dr. Drago goes back to the frame start not
+// after that pass and runs every pass since again with the holder's position of that pass
+// (standing before the owner's pass, driving after it): hotseat's order seg2:1C6C / 1C71.
+// Returns the passes before the frame's own.
+int GameScreen::prepareDragoPasses(int ticks) {
+    dragoLead_ = 0;
+    dragoAnimRestore_.reset();
+    const int p = game_.currentPlayer();
+    const bool waiting = frameClock_ && viewStop_ && p >= 0 && p < kPlayerSlots && followSlots_[size_t(p & 7)]
+                         && !game_.isComputer(p) && dragoVehicle_.placed() && !balloon_.active()
+                         && !(dragoPlacementHold_ && game_.dragoPlacements() != dragoPlacementsSeen_);
+    const ViewPass* passed = waiting ? ownerPassed(viewCell_) : nullptr;
+    const DragoRewindKey key{game_.drago().holder, game_.dragoPlacements(), game_.dragoFormChanges(),
+                             game_.dragoHandOvers()};
+    const uint32_t first = passesSince_ / kVehicleTickMs;
+    if (passed) {
+        const uint32_t since = passed->since / kVehicleTickMs;
+        const DragoRewind::Frame* f = since <= first && first - since <= uint32_t(kMaxMissedPasses)
+                                          ? dragoRewind_.find(since, key) : nullptr;
+        if (f && !dragoVehicle_.travelling() && first - f->firstPass <= uint32_t(2 * kMaxMissedPasses)) {
+            dragoAnimRestore_ = dragoVehicle_.animState();
+            dragoVehicle_ = f->vehicle;
+            dragoTrailFeed_ = f->feed;
+            dragoLead_ = int(first - f->firstPass);
+        }
+    }
+    if (waiting && !passed) dragoRewind_.record(first, dragoVehicle_, dragoTrailFeed_, key);
+    else dragoRewind_.clear();
+    dragoPasses_.assign(size_t(dragoLead_ + ticks), DragoPass{SDL_Point{-1, -1}, origin_});
+    return dragoLead_;
 }
 
 void GameScreen::animateDrago() {

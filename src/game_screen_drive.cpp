@@ -13,7 +13,6 @@ namespace {
 
 constexpr int kVehicleWidth = 48, kVehicleHeight = 32; // frames of sbs/<letter>.sbs
 constexpr int kVehiclePixelsPerTick = 2 << 1;
-constexpr int kMaxMissedPasses = 250; // 5 s of passes: a pass of a long-gone frame is not driven
 
 LegPoint legPoint(SDL_Point p) { return LegPoint{p.x, p.y}; }
 SDL_Point sdlPoint(LegPoint p) { return SDL_Point{p.x, p.y}; }
@@ -60,7 +59,7 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
             airSet_[size_t(p)] = true;
             if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
         } else {
-            startStep(p, from, field, now, 0);
+            startStep(p, from, field, now, dragoLead_);
         }
         from = field;
     }
@@ -77,6 +76,7 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
     // vehicle drives on when his window did (ViewPassMessage), not by the key here.
     const bool followed = followSlots_[size_t(p & 7)] && !game_.isComputer(p);
     const ViewPass* passed = followed && viewStop_ ? ownerPassed(viewCell_) : nullptr;
+    int base = dragoLead_; // the index of this drive's first pass among Dr. Drago's (dragoPasses_)
     if (viewStop_ && p == game_.currentPlayer() && (followed ? passed != nullptr : arrowHeld_)) {
         viewStop_ = false;
         viewPassed_ = viewCell_;
@@ -85,8 +85,14 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
         // a frame whose passes counted from `since`; learnt of later, the passes of the frames
         // between are driven now, so that the vehicle arrives with the owner's (it arrived one
         // host frame later, 4 px behind, and its panel digit and route arrows changed later).
-        if (passed && frameClock_)
-            ticks += std::clamp(int(passesSince_ / kVehicleTickMs) - int(passed->since / kVehicleTickMs), 0, kMaxMissedPasses);
+        // Dr. Drago's passes of this drive: the missed ones come before the frame's own
+        // (dragoLead_ passes run again from an earlier state, game_screen_drago.cpp).
+        if (passed && frameClock_) {
+            const int missed = std::clamp(int(passesSince_ / kVehicleTickMs) - int(passed->since / kVehicleTickMs), 0,
+                                          kMaxMissedPasses);
+            ticks += missed;
+            base -= missed;
+        }
     }
     for (int t = 0; t < ticks; ++t) {
         if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point
@@ -106,7 +112,7 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
             const int reached = legs.empty() ? field : legs.front().from;
             labelField_ = reached; // seg2:20CF
             panelDistance_.reached(p, reached); // seg2:1DDE, repainted at seg2:20E8
-            queueDragoTrail(p, reached, t + 1); // seg2:20C7: the stop on the next pass
+            queueDragoTrail(p, reached, base + t + 1); // seg2:20C7: the stop on the next pass
         }
         // Plane (seg2:1EB5 / 2866): the cell next in the driving direction decides
         // the take-off, the cell three ahead the landing; the height moves by 2.
@@ -124,11 +130,11 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
             const int left = at.x - kSpriteShift, top = at.y + 2 - air_[size_t(p)].height - kSpriteShift;
             edgeScroll(origin_, left, top, left + kVehicleWidth, top + kVehicleHeight, viewSize());
         }
-        noteDragoPass(p, t, at); // seg2:1C6C, then seg2:9F61 sees this position
+        noteDragoPass(p, base + t, at); // seg2:1C6C, then seg2:9F61 sees this position
         // The leg ended: its waiting step starts with the next pass.
         if (legs.arrived(legPoint(at))) {
             const VehicleLeg leg = legs.take();
-            startStep(p, leg.from, leg.to, now, t + 1);
+            startStep(p, leg.from, leg.to, now, base + t + 1);
             continue;
         }
         // seg2:1DE2 / 1E35: a view point cell (bit 0x10) stops a human's vehicle with

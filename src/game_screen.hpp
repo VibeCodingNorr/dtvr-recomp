@@ -16,6 +16,7 @@
 #include "vehicle_legs.hpp"
 #include "carry_flight.hpp"
 #include "panel.hpp"
+#include "drago_rewind.hpp"
 #include "drago_vehicle.hpp"
 #include "presentation_clock.hpp"
 #include "sight_view.hpp"
@@ -363,6 +364,7 @@ private:
     // of the 50 ms palette timer. Vehicle definitions have delay 4; seg2:1941-1971
     // advances only when the old countdown is negative (src/vehicle_anim.hpp).
     static constexpr Uint32 kVehicleTickMs = 20;
+    static constexpr int kMaxMissedPasses = 250; // 5 s of passes: a pass of a long-gone frame is not driven
     static constexpr int kSpriteShift = 16; // seg2:3F21 ff.: sprites drawn at (-16, -16)
     static constexpr const char* kDragoFiles[3] = {"f_bike.sbs", "f_car.sbs", "f_blimp.sbs"};
     SDL_Texture* art(const std::filesystem::path& relative); // cached, nullptr if missing
@@ -555,6 +557,13 @@ private:
         TilePoint origin;
     };
     std::vector<DragoPass> dragoPasses_;
+    // Round mp-net-parity8 (drago_rewind.hpp): a followed drive-on from a view point learnt of
+    // late runs Dr. Drago's passes again from the frame start not after the owner's pass;
+    // dragoLead_ of them come before this frame's, dragoPasses_ holds both.
+    DragoRewind dragoRewind_;
+    int dragoLead_ = 0;
+    std::optional<DragoAnimState> dragoAnimRestore_; // his frames before going back (animateDrago's)
+    int prepareDragoPasses(int ticks);
     void noteDragoPass(int player, int pass, SDL_Point at);
     DragoTrailFeed dragoTrailFeed_; // seg2:1FF5 / 20C7
     void queueDragoTrail(int player, int field, int pass);

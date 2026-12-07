@@ -1754,6 +1754,17 @@ Open: Steuerlos (computer players), Risiko (mini-game), card fields, Nebel.
   cash (+0x42) ≥ the card value (DS:2EB4 via seg3:4121, no inflation). seg3:59AA
   swaps the chosen deck position with the draw position DS:94FA, seg2:4327 draws
   it (seg3:032D(1)) into the first free hand slot, seg2:5A47 pays the value.
+- **Selection after a purchase** (checked in round mp-net-parity8): seg3:48C5
+  rebuilds the list (seg3:5813(0) first sets the type byte of all 50 entries to
+  0xFF, seg3:5827-584B) and moves DS:A0EA to count − 1 only when the count is
+  below it (`jae` at seg3:48D7). A purchase shortens the list by at most one (the
+  last copy of a type), so this never fires; after the last copy of the last listed
+  type the selection stays one past the list, on a cleared entry. The sale's clamp
+  (seg3:49EE, `ja`) moves it whenever the count is not above it. The rebuild keeps
+  the selection after a purchase too (`CardShopView`), so it stands past the list
+  as well: it draws no frame there and Return does nothing (card_shop_view.cpp).
+  What rally.exe draws there and does on Return with the entry's type 0xFF
+  (seg3:553C's text, a purchase through seg3:4121(0xFF)) is not traced (unverified).
 - **Selling** seg3:4912: value × 0.5 (DS:8646) is paid (seg2:59E6); the card
   returns to the deck through seg3:03B5 and the hand slot is cleared.
 - **Deck return** seg3:03B5(slot): the card is written at the return position

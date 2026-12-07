@@ -14,7 +14,7 @@
 #include "computer_replay.hpp"
 #include "controller.hpp"
 #include "display_control.hpp"
-#include "forced_close.hpp"
+#include "predicted_close.hpp"
 #include "game_screen.hpp"
 #include "held_input.hpp"
 #include "logo_view.hpp"
@@ -207,6 +207,7 @@ private:
     void ownerInputDone(uint64_t revision);
     bool awaitingOwner() const;
     int inputOwner();          // the slot whose input seg1:00D2 would take now (DS:94E2)
+    void followHostPause(uint8_t lostSlots); // protocol 24: a client's notice of the host's pause
     int sharedOwner();         // STAT's player while it is open, else inputOwner()
     int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
     bool replaying_ = false;
@@ -338,8 +339,10 @@ private:
     bool balanceShown_ = false; // a year balance's show was started for Game::Phase::Balance
     int statementSeen_;         // Game::statementSerial already shown
     bool statementShown_ = false; // STAT was opened for Game::Phase::Statement
-    int investAnswered_ = -1;   // the turn whose offer this window answered (its state may follow)
-    ForcedClose forcedClosed_;  // the forced sale this window closed (its state may follow; forced_close.hpp)
+    PredictedClose investClosed_; // the offer this window answered (its state may follow; predicted_close.hpp)
+    PredictedClose forcedClosed_; // the forced sale this window closed (likewise)
+    // Once per frame: the guard's cause `stands` in the window's game (predicted_close.hpp).
+    void followPredictedClose(PredictedClose& guard, bool stands);
     Uint32 forcedCloseAt_ = 0;  // seg1:589C: when the settled forced sale posts its two VK_BACK
     int shopSerial_ = -1;
     // The town dialog of a stop opens once (turn serial and town; stop_order.hpp).

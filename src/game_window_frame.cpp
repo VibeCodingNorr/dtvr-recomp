@@ -301,13 +301,7 @@ void GameWindow::updateFrame(int frame) {
     // Recomp, a network game: a forced sale this window closed stays in its game until the
     // owner's EndTurn has reached the host (and its state this window): not opened again,
     // unless the host refused that EndTurn (forced_close.hpp).
-    {
-        const Game& g = play_.game();
-        const uint64_t revision = netClient_ ? netClient_->mirrorRevision() : play_.input().authority().revision();
-        const auto own = netClient_ && forcedClosed_.command() ? netClient_->result(forcedClosed_.command())
-                                                               : std::optional<CommandResult>{};
-        forcedClosed_.update(g.forcedSale(), g.turnSerial(), revision, own.has_value(), own && own->accepted && own->ruleResult);
-    }
+    followPredictedClose(forcedClosed_, play_.game().forcedSale());
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
         && !forcedClosed_.holds(play_.game().turnSerial())
         && stopSequencesDone(stopSequences())
