@@ -74,7 +74,23 @@ void GameScreen::animateDrago() {
     // countdown DS:9D0D at seg2:B0D9).
     const uint32_t pass = animClock_.now() / kVehicleTickMs;
     if (!dragoAnimStarted_) dragoAnimPass_ = pass, dragoAnimStarted_ = true;
+    // RECOMP, a network client (protocol 22): the host's frames of the same records whenever
+    // this window's anchor is another (a record changed here, or the host sent a new one); the
+    // passes since then follow on this window's (the host's) clock, and its anchor is the host's.
+    if (hostDrago_ && *hostDrago_ != dragoAnchor_ && hostDrago_->pass <= pass
+        && dragoVehicle_.adoptAnimation(*hostDrago_)) {
+        dragoAnimPass_ = hostDrago_->pass;
+        dragoAnchor_ = *hostDrago_;
+    }
     for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();
+    // The anchor the clients take: a new one only when a record is set, so the frames of the
+    // passes between follow from it (and the host's state does not change every few passes).
+    DragoAnimState now = dragoVehicle_.animState();
+    if (!now.sameRecords(dragoAnchor_) || dragoVehicle_.selections() != dragoSelections_) {
+        now.pass = dragoAnimPass_;
+        dragoAnchor_ = now;
+    }
+    dragoSelections_ = dragoVehicle_.selections();
 }
 
 void GameScreen::noteDragoPass(int player, int pass, SDL_Point at) {

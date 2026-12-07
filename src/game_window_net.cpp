@@ -122,6 +122,8 @@ ShowState GameWindow::hostShow() {
     s.computerClosed = computerClosed_;
     s.cycleHeld = screen_.cycleStands(); // protocol 21; the running cycle's phase is no reason to send
     s.cyclePhase = s.cycleHeld ? screen_.cyclePhase() : 0;
+    s.dragoAnim = screen_.dragoAnimation(); // protocol 22: changes with a record only
+    s.labelTurn = screen_.labelTurn();
     const GameScreen::AmbientOrigin ambient = screen_.ambientOrigin(); // protocol 15
     s.ambientX = ambient.x;
     s.ambientY = ambient.y;
@@ -306,6 +308,8 @@ void GameWindow::followHost(bool eventsPart) {
         hostComputerClosed_ = show->computerClosed;
         screen_.followAmbientOrigin({show->ambientX, show->ambientY, show->ambientSince});
         screen_.followVehicleAnimations(show->vehicleAnims); // protocol 19
+        screen_.followDragoAnimation(show->dragoAnim);       // protocol 22
+        screen_.followLabelTurn(show->labelTurn);
         followHostSettings(*show);
     }
 }

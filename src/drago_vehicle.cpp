@@ -68,6 +68,21 @@ const Table kFigureTable{N, &kFigure[1], &kFigure[2], &kFigure[3], &kFigure[4], 
 const Table kBlimpTable{N, &kBlimp[1], &kBlimp[2], &kBlimp[3], &kBlimp[4], &kBlimp[5], &kBlimp[6],
                         &kBlimp[7], &kBlimp[8]};                                                   // DS:3CD2
 
+// RECOMP (round mp-net-parity6): every record once, its index the wire's (DragoAnimState).
+const std::array<const DragoAnimation*, DragoAnimState::kRecords> kRecordIds{
+    &kBikeUp, &kBikeRight, &kBikeDown, &kBikeLeft, &kBikeStandUp, &kBikeStandRight, &kBikeStandDown,
+    &kBikeStandLeft, &kBoatUp, &kBoatRight, &kBoatDown, &kBoatLeft, &kBoatStandUp, &kBoatStandRight,
+    &kBoatStandDown, &kBoatStandLeft, &kCarUp, &kCarRight, &kCarDown, &kCarLeft, &kHoverUp, &kHoverRight,
+    &kHoverDown, &kHoverLeft, &kRocketUp, &kRocketRight, &kRocketDown, &kRocketLeft, &kFigure[0], &kFigure[1],
+    &kFigure[2], &kFigure[3], &kFigure[4], &kFigure[5], &kFigure[6], &kFigure[7], &kFigure[8], &kBlimp[0],
+    &kBlimp[1], &kBlimp[2], &kBlimp[3], &kBlimp[4], &kBlimp[5], &kBlimp[6], &kBlimp[7], &kBlimp[8]};
+
+int32_t recordId(const DragoAnimation* r) {
+    for (size_t i = 0; i < kRecordIds.size(); ++i)
+        if (kRecordIds[i] == r) return int32_t(i);
+    return -1;
+}
+
 constexpr int kStepX[9] = {0, 0, 1, 1, 1, 0, -1, -1, -1}; // DS:3D90
 constexpr int kStepY[9] = {0, -1, -1, 0, 1, 1, 1, 0, -1}; // DS:3DA2
 constexpr int kNear = 0x30;                               // three cells
@@ -132,6 +147,7 @@ int dragoDirection(int tx, int ty, int x, int y) {
 void DragoVehicle::Running::set(const DragoAnimation* r) {
     if (r == record) return;
     record = r;
+    ++selections;
     frame = 0;
     countdown = 0;
 }
@@ -197,8 +213,10 @@ void DragoVehicle::place(int form, int holderX, int holderY, int holderFacing, i
     placed_ = true;
     hop_ = 0;
     height_ = 0;
+    const uint32_t selections = main_.selections + second_.selections + 1; // frames from 0 again
     main_ = Running{};
     second_ = Running{};
+    main_.selections = selections;
     const int dir = 2 * side + 1; // the stand tables are read at d * 8 + 4 (seg2:9E2B ff.)
     const bool water = (cell(holderX >> 4, holderY >> 4) & 0x08) != 0;
     if (form == 0) {
@@ -480,6 +498,25 @@ void DragoVehicle::hopPass() {
 void DragoVehicle::animatePass() {
     main_.advance();
     second_.advance();
+}
+
+DragoAnimState DragoVehicle::animState() const {
+    DragoAnimState s;
+    s.mainRecord = recordId(main_.record), s.mainFrame = main_.frame, s.mainCountdown = main_.countdown;
+    s.secondRecord = recordId(second_.record), s.secondFrame = second_.frame, s.secondCountdown = second_.countdown;
+    return s;
+}
+
+bool DragoVehicle::adoptAnimation(const DragoAnimState& s) {
+    if (!s.valid() || !s.sameRecords(animState())) return false;
+    const auto take = [](Running& r, int frame, int countdown) {
+        const int frames = r.record ? int(r.record->frames.size()) : 0;
+        r.frame = frames > 0 ? frame % frames : 0;
+        r.countdown = countdown;
+    };
+    take(main_, s.mainFrame, s.mainCountdown);
+    take(second_, s.secondFrame, s.secondCountdown);
+    return true;
 }
 
 std::vector<DragoVehicle::Sprite> DragoVehicle::sprites() const {

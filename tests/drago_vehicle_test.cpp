@@ -106,6 +106,28 @@ int main() {
     for (int i = 0; i < 5; ++i) c.animatePass();
     CHECK(std::strcmp(c.sprites()[0].frame, "faleft3") == 0);
 
+    // RECOMP (round mp-net-parity6): another window's frames of the same records are taken and
+    // run on in step; other records are not, and nothing changes then.
+    {
+        DragoVehicle host, client;
+        host.place(1, 10 * 16, 160, 2, 4, b, cell);
+        client.place(1, 10 * 16, 160, 2, 4, b, cell);
+        for (int i = 0; i < 9; ++i) host.animatePass(); // the host's first pass came earlier
+        const DragoAnimState a = host.animState();
+        CHECK(a.valid() && a.mainRecord >= 0 && a.mainRecord < DragoAnimState::kRecords && a.secondRecord == -1);
+        CHECK(a != client.animState() && a.sameRecords(client.animState()));
+        CHECK(client.adoptAnimation(a) && client.animState() == a);
+        for (int i = 0; i < 13; ++i) host.animatePass(), client.animatePass();
+        CHECK(std::strcmp(client.sprites()[0].frame, host.sprites()[0].frame) == 0 && client.animState() == host.animState());
+        DragoVehicle bike; // another record: refused
+        bike.place(0, 10 * 16, 160, 2, 4, b, cell);
+        const DragoAnimState own = bike.animState();
+        CHECK(!bike.adoptAnimation(a) && bike.animState() == own && !own.sameRecords(a));
+        DragoAnimState broken = a;
+        broken.mainFrame = 8; // out of range
+        CHECK(!broken.valid() && !client.adoptAnimation(broken));
+    }
+
     // The start field of a form change (seg2:454E): the first field along the links
     // whose cell, inflated by three, misses the view.
     {

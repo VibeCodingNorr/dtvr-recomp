@@ -234,6 +234,14 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         }
         wire::u8(o, s.cycleHeld);
         wire::u8(o, uint8_t(s.cyclePhase));
+        // Protocol 22: Dr. Drago's frames.
+        const DragoAnimState& d = s.dragoAnim;
+        if (!d.valid()) throw std::length_error("protocol: Dr. Drago's animation out of range");
+        for (int32_t v : {d.mainRecord, d.mainFrame, d.mainCountdown, d.secondRecord, d.secondFrame, d.secondCountdown})
+            wire::i32(o, v);
+        wire::u32(o, d.pass);
+        if (s.labelTurn < -1) throw std::length_error("protocol: label turn out of range");
+        wire::i32(o, s.labelTurn);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -453,6 +461,11 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
             ok = r.i32(s.computerClosed[i], i > 0 ? int64_t(s.computerClosed[i - 1]) + 1 : 0, kInt);
         ok = ok && r.flag(s.cycleHeld) && r.u8(phase) && phase <= 9;
         s.cyclePhase = phase;
+        DragoAnimState& d = s.dragoAnim; // protocol 22
+        ok = ok && r.i32(d.mainRecord, -1, DragoAnimState::kRecords - 1) && r.i32(d.mainFrame, 0, 7)
+             && r.i32(d.mainCountdown, -8, 8) && r.i32(d.secondRecord, -1, DragoAnimState::kRecords - 1)
+             && r.i32(d.secondFrame, 0, 7) && r.i32(d.secondCountdown, -8, 8) && r.u32(d.pass)
+             && r.i32(s.labelTurn, -1, kInt);
         put(std::move(m));
         break;
     }

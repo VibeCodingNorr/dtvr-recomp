@@ -228,6 +228,8 @@ public:
         frameClock_ = network;
         hostAmbient_ = AmbientOrigin{};
         hostAnims_.reset();
+        hostDrago_.reset();
+        hostLabelTurn_.reset();
         if (!network) return;
         anim_.fill(VehicleAnimation{}); // the first animations from pass 0 (game_screen_map.cpp)
         worldSeason_ = -1; // the world and its ambient animations afresh, as at every machine
@@ -245,6 +247,16 @@ public:
     // host frame than the host's (an owner's own keys come before the host's replay).
     std::array<VehicleAnimState, kPlayerSlots> vehicleAnimations() const;
     void followVehicleAnimations(const std::array<VehicleAnimState, kPlayerSlots>& host) { hostAnims_ = host; }
+    // RECOMP (protocol 22, round mp-net-parity6): Dr. Drago's frames as of the animation pass at
+    // which this window's records last changed (animateDrago); a client running the same records
+    // takes the host's and steps them on to its own pass: its first pass and its record changes
+    // came at other host frames, so its frames ran in another phase.
+    DragoAnimState dragoAnimation() const { return dragoAnchor_; }
+    void followDragoAnimation(const DragoAnimState& host) { hostDrago_ = host; }
+    // RECOMP (protocol 22): the turn whose start (seg2:0407 / 048A) set the panel's field label
+    // last; a client sets its label for a turn only once the host's window has.
+    int labelTurn() const { return labelTurn_; }
+    void followLabelTurn(int hostTurn) { hostLabelTurn_ = hostTurn; }
     void setFrameHostMs(uint32_t hostMs) { frameHostMs_ = hostMs; } // the host's own frames
     // RECOMP (protocol 15): the ambient animations' list of the current view (tile origin) and
     // the host clock of the pass it was started from (tickAmbient). A client whose window
@@ -523,12 +535,17 @@ private:
     void moveSurroundings(TilePoint to);
     Uint32 surroundShownAt_ = 0;
     int labelField_ = -1; // DS:B632: the field the drive last reached, -1 after leaving one
+    int labelTurn_ = -1;  // the turn whose start (seg2:048A) set labelField_
+    std::optional<int> hostLabelTurn_; // followLabelTurn
     // Dr. Drago's own vehicle (seg2:9F61): its state, the holder and placement seen,
     // and the frame passes on the animation clock.
     DragoVehicle dragoVehicle_;
     int dragoHolderSeen_ = -1, dragoPlacementsSeen_ = -1, dragoFormChangesSeen_ = 0, dragoHandOversSeen_ = 0;
     uint32_t dragoAnimPass_ = 0;
     bool dragoAnimStarted_ = false;
+    DragoAnimState dragoAnchor_;                           // dragoAnimation
+    uint32_t dragoSelections_ = 0;                         // DragoVehicle::selections at the anchor
+    std::optional<DragoAnimState> hostDrago_;              // followDragoAnimation
     void advanceDrago(int ticks);
     // seg2:1C37 runs per pass the drive seg2:1CB0, then Dr. Drago seg2:9F61: per movement
     // tick of the frame the holder's position and the view after the drive.

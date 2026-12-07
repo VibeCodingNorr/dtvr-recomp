@@ -54,12 +54,17 @@ bool LocalInput::act(CommandKind kind, int a, int b) {
 // its game: the state the owner's command meets (a replayed input waits for the owner's
 // point, game_window_share.cpp; a client's own one is sent from that state). These
 // commands read only public state (cash, ownership, the property card mode, the offer).
+// The card shop likewise (round mp-net-parity6): a purchase is refused with Zaehler2 when the
+// hand holds 8 cards or the cash is below the price (seg3:4823 / 4846), else Plopp02
+// (seg3:4861); a sale always plays Plopp02 (seg3:4943) and posts VK_BACK when the hand is then
+// empty (seg3:4A1B..4A39). Both read the hand count, the hands (shown to all, user decision
+// 2026-12-02), the cash and the shop's offer, all in a client's mirror.
 // The forced sale's EndTurn (seg1:5748: refused while locked) is read off the state, as a
 // trial of advanceTurn would run the player change on the copy.
 bool LocalInput::predictOutcome(const Game& g, CommandKind kind, int a, int b, int acting) {
     switch (kind) {
     case CommandKind::BuyProperty: case CommandKind::SellProperty: case CommandKind::ForcedSell:
-    case CommandKind::Invest: {
+    case CommandKind::Invest: case CommandKind::BuyCard: case CommandKind::SellCard: {
         Command c;
         c.slot = acting;
         c.kind = kind;

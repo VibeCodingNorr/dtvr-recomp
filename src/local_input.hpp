@@ -36,8 +36,8 @@ public:
     }
     bool remote() const { return bool(remote_); }
     // The game after the last act() as the outcome was predicted where the command is decided
-    // elsewhere (predictOutcome: a row, a forced sale, an investment); nullptr when act()
-    // decided here, or predicted without a copy.
+    // elsewhere (predictOutcome: a row, a forced sale, an investment, a card bought or sold);
+    // nullptr when act() decided here, or predicted without a copy.
     const Game* predicted() const { return predicted_.get(); }
 
 private:
