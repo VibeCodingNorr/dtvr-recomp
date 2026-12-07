@@ -73,6 +73,29 @@ struct DragoContext {
 // cells, misses the view in cells (seg2:46C8); -1 when there is none.
 int dragoStartField(const Board& board, int holderField, int startSide, const DragoView& view);
 
+// RECOMP (network game, round mp-net-parity6): the frames of Dr. Drago's two records (the main
+// one and the rockets / blimp, seg2:AF38) as a window had them after animation pass `pass`, for
+// the clients (ShowState::dragoAnim). A record is its index in the table of every record
+// (-1 none); frame and countdown are Running's.
+struct DragoAnimState {
+    static constexpr int kRecords = 46;
+    int32_t mainRecord = -1, mainFrame = 0, mainCountdown = 0;
+    int32_t secondRecord = -1, secondFrame = 0, secondCountdown = 0;
+    uint32_t pass = 0;
+    bool sameRecords(const DragoAnimState& o) const { return mainRecord == o.mainRecord && secondRecord == o.secondRecord; }
+    bool operator==(const DragoAnimState& o) const {
+        return sameRecords(o) && mainFrame == o.mainFrame && mainCountdown == o.mainCountdown
+               && secondFrame == o.secondFrame && secondCountdown == o.secondCountdown && pass == o.pass;
+    }
+    bool operator!=(const DragoAnimState& o) const { return !(*this == o); }
+    bool valid() const {
+        const auto ok = [](int32_t r, int32_t f, int32_t c) {
+            return r >= -1 && r < kRecords && f >= 0 && f < 8 && c >= -8 && c <= 8;
+        };
+        return ok(mainRecord, mainFrame, mainCountdown) && ok(secondRecord, secondFrame, secondCountdown);
+    }
+};
+
 class DragoVehicle {
 public:
     using CellProperties = DragoCellProperties;
@@ -108,6 +131,13 @@ public:
     void movePass(const DragoContext& ctx);
     // One pass of the frame countdowns (seg2:AF38 after drawing).
     void animatePass();
+    // RECOMP (a network game): the records' frames now (pass 0), and taking another window's
+    // when it runs the same two records (false, nothing changed, when not).
+    DragoAnimState animState() const;
+    bool adoptAnimation(const DragoAnimState& s);
+    // How often a record was set (frame and countdown from 0, seg2:AC89): a window whose
+    // records went to another and back within one frame has new frames on the same records.
+    uint32_t selections() const { return main_.selections + second_.selections; }
     // The frames drawn now: the main record, then the rockets or the blimp.
     std::vector<Sprite> sprites() const;
     // The frames the form switch of the last pass entered (seg2:9934 calls seg2:AF38
@@ -125,6 +155,7 @@ private:
     struct Running {
         const DragoAnimation* record = nullptr;
         int frame = 0, countdown = 0;
+        uint32_t selections = 0; // RECOMP: the records set, for selections()
         void set(const DragoAnimation* r);
         void advance();
         const char* name() const;

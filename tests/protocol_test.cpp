@@ -256,7 +256,8 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         // Protocol 19 at the end: finish passes, victory flag, an empty VictoryProgress, eight
         // vehicle animations.
-        constexpr size_t kTail21 = 1 + 1 + 1; // protocol 21: no closed notices, the cycle flag and phase
+        constexpr size_t kTail22 = 6 * 4 + 4 + 4; // protocol 22: Dr. Drago's records' frames, the pass, the label turn
+        constexpr size_t kTail21 = 1 + 1 + 1 + kTail22; // protocol 21: no closed notices, the cycle flag and phase
         constexpr size_t kTail20 = 4 + 1 + 4 + 2 + kTail21; // protocol 20: film serial, flag, frames; subtitle
         constexpr size_t kAnimBytes = kPlayerSlots * 16 + kTail20; // the vehicles and what follows them
         constexpr size_t kTail19 = 4 + 1 + 4 + 3 * (4 + 4 + 1 + 1) + kAnimBytes;
@@ -546,8 +547,9 @@ int main() {
                   && std::get<ShowMessage>(out).show.closedByHost(7) && !std::get<ShowMessage>(out).show.closedByHost(8));
             CHECK(!(closed == film));
             const auto tail = ProtocolCodec::encode(ShowMessage{closed});
-            const size_t list = tail.size() - (1 + 3 * 4 + 2); // count, three seqs, flag, phase
-            CHECK(tail[list] == 3 && tail[list + 5] == 7 && tail[tail.size() - 2] == 1 && tail[tail.size() - 1] == 9);
+            const size_t list = tail.size() - kTail22 - (1 + 3 * 4 + 2); // count, three seqs, flag, phase
+            const size_t flag = tail.size() - kTail22 - 2;
+            CHECK(tail[list] == 3 && tail[list + 5] == 7 && tail[flag] == 1 && tail[flag + 1] == 9);
             bad = tail;
             bad[list + 5] = 13; // 0, 13, 12: not increasing
             CHECK(!decodes(bad));
@@ -561,10 +563,10 @@ int main() {
             bad[list] = 33; // more than kMaxComputerClosed
             CHECK(!decodes(bad));
             bad = tail;
-            bad[tail.size() - 2] = 2; // the flag is 0 or 1
+            bad[flag] = 2; // the flag is 0 or 1
             CHECK(!decodes(bad));
             bad = tail;
-            bad[tail.size() - 1] = 10; // the phase is 0..9
+            bad[flag + 1] = 10; // the phase is 0..9
             CHECK(!decodes(bad));
             ShowState full = closed;
             full.computerClosed.clear();
@@ -575,6 +577,41 @@ int main() {
                 if (broken == 0) wrong.computerClosed = {5, 5};
                 else if (broken == 1) { wrong = full; wrong.computerClosed.push_back(1000); }
                 else wrong.cyclePhase = 10;
+                bool threw = false;
+                try { ProtocolCodec::encode(ShowMessage{wrong}); } catch (const std::length_error&) { threw = true; }
+                CHECK(threw);
+            }
+            // Protocol 22: Dr. Drago's frames and the label's turn go through; a record, frame,
+            // countdown or turn out of range or a short message is refused, an invalid state is
+            // not encoded.
+            ShowState drago = closed;
+            drago.dragoAnim = DragoAnimState{DragoAnimState::kRecords - 1, 5, -1, 24, 3, 8, 0xFFFFFFF0u};
+            drago.labelTurn = 77;
+            CHECK(roundTrip(ShowMessage{drago}, towns, out) && std::get<ShowMessage>(out).show == drago && !(drago == closed));
+            const auto dg = ProtocolCodec::encode(ShowMessage{drago});
+            const size_t da = dg.size() - kTail22;
+            CHECK(dg[da] == DragoAnimState::kRecords - 1 && dg[da + 4] == 5 && dg[da + 12] == 24 && dg[da + 24] == 0xF0
+                  && dg[da + 28] == 77);
+            for (const auto& [offset, value] : {std::make_pair(0, DragoAnimState::kRecords), std::make_pair(4, 8),
+                                                std::make_pair(8, 9), std::make_pair(12, DragoAnimState::kRecords),
+                                                std::make_pair(16, 8), std::make_pair(20, 9)}) {
+                bad = dg;
+                bad[da + size_t(offset)] = uint8_t(value);
+                CHECK(!decodes(bad));
+            }
+            bad = dg;
+            bad[da + 12] = 0xFE, bad[da + 13] = bad[da + 14] = bad[da + 15] = 0xFF; // record -2
+            CHECK(!decodes(bad));
+            bad = dg;
+            bad[da + 28] = 0xFE, bad[da + 29] = bad[da + 30] = bad[da + 31] = 0xFF; // label turn -2
+            CHECK(!decodes(bad));
+            bad = dg;
+            bad.resize(bad.size() - 1);
+            CHECK(!decodes(bad));
+            for (int broken = 0; broken < 2; ++broken) {
+                ShowState wrong = drago;
+                if (broken == 0) wrong.dragoAnim.secondCountdown = -9;
+                else wrong.labelTurn = -2;
                 bool threw = false;
                 try { ProtocolCodec::encode(ShowMessage{wrong}); } catch (const std::length_error&) { threw = true; }
                 CHECK(threw);

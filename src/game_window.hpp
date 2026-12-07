@@ -278,7 +278,8 @@ private:
     // A network client passes the host's row count and whether the lock was lifted.
     bool forcedSellDone(bool sold, int count = -1, int unlocked = -1);
     bool handleCardShop(const SDL_Event& event);
-    void cardShopDone(bool sale, bool done, int count = -1, bool handEmpty = false); // a purchase / sale: sounds, the list, report
+    // a purchase / sale: sounds, the list, report (not for an outcome predicted here)
+    void cardShopDone(bool sale, bool done, int count = -1, bool handEmpty = false, bool decidedHere = true);
     bool handleEstates(const SDL_Event& event);
     void estatesRowDone(bool done, int count = -1, bool decidedHere = true); // a row's purchase / sale: sounds, VK_DOWN, report
     void openEstateCards(); // the town dialog's Karte (also the pad's Y)

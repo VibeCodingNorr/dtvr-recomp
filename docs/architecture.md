@@ -1206,6 +1206,8 @@ The tester's "pixel parity 2" F7 and F8, the SUBTITLE windows and one difference
 
 - *Card films* (F8). The FLIC window (seg7:62AA) runs on a periodic multimedia timer of the
   film's speed (timeSetEvent at seg7:6358, delay DS:8D42, flags 1); each WM_COMMAND 0x7EE
+  (posted by SBTIMER's callback per tick, SBTIMER.DLL seg1:00A0..00CE: PostMessage(window,
+  0x111, 0x7EE, 0, 0), confirmed by the parity4 tester)
   decodes and blits one frame (seg7:6572 -> seg7:53BF, seg7:65F0), at `loops` passes
   seg7:6619 ends it. So each machine's film ran on its own clock (run PB_B: 4 of 96 film
   pairs another frame). The host sends how many films its window started in the network game,
@@ -1254,7 +1256,9 @@ mid-move save resumed, owned by the client (P4_F7) no ONFIELD on either side (wa
 the client only, P4_F7base), 0 REAL; year balance with subtitles (P4_Y) 618 of 620 balance pairs
 identical, the 2 others a host frame apart (P4_Ybase: 2 subtitle text pairs), without subtitles
 (P4_Y0) 570 of 570; finish and announcement owned by the client with subtitles (P4_A2) 515 of
-515 announcement pairs and 62 of 62 finish pairs identical; host-owned victory run out with
+515 announcement pairs and 62 of 62 finish pairs identical (P4_A2/cmp.txt, a table per shown
+window; the tester's fresh game T4_A: 511 of 511 aligned announcement pairs identical, 1
+misaligned); host-owned victory run out with
 subtitles (P4_VH) 747 victory pairs identical, the 2 others the start and end a host frame
 apart; host-owned victory ended by the host's Escape at pass 1796 (P4_VHE) 358 identical, the
 client's ended with it. An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4,
@@ -1331,6 +1335,67 @@ Open, not changed: Dr. Drago's frames start at each window's first pass
 P5_F4B: 12 / 15 REAL pairs of about 200 px); the panel's field label (seg2:20CF, DS:B632) at a
 turn start whose vehicle a client still draws moving (P5_F1f and the parity4 build P5_F1f_p4:
 "Karten-Feld" against "Gewinn-Feld", timing-dependent, 0 in the rerun P5_F1f2).
+
+### Network game: Dr. Drago's frames, the panel label, the card shop (round mp-net-parity6, protocol 22)
+
+The open points of round mp-net-parity5.
+
+- *Dr. Drago's frame phase.* His two records (the main one and the rockets / blimp) count
+  their frames per idle pass (seg2:AF38 from seg2:4F7D; the countdown at seg2:B0D6), from frame
+  0 when a record is set (seg2:AC89, `DragoVehicle::Running::set`). A window counted from its own
+  first pass and set its records when its drive did, so a client's blimp or bike showed another
+  frame (P5_F1b / P5_F4B). Every window now keeps an anchor: the records' frames and countdowns
+  at the animation pass after which a record was last set (`GameScreen::dragoAnimation`, a new
+  anchor also when a record went to another and back, `DragoVehicle::selections`, or Dr. Drago
+  was placed anew). The host sends it (`ShowState::dragoAnim`, `DragoAnimState`: record indices
+  of a table of all 46 records, frame 0..7, countdown -8..8, the pass); a client whose own anchor
+  differs and that runs the same records takes it and steps the passes since on its clock
+  (`DragoVehicle::adoptAnimation`), so its anchor is the host's until a record changes again. The
+  anchor changes only with a record, so the host's state is not sent every few passes.
+- *The panel's field label at a turn start* (seg2:20CF / DS:B632). nextPlayer seg2:07EF runs the
+  events seg8:1624, with their messages, before the turn start seg2:0407 (seg2:07EF / 07F4), whose
+  seg2:048A makes the first drive pass fill the label with the start field. The rebuild set the
+  label at the turn change with `turnPlayer()`, the player of a message still shown from the turn
+  before, and kept that field for the new turn; a client, whose message came a frame after the
+  state, set the new one ("Karten-Feld" against "Gewinn-Feld", P5_F1c / e / f). The label is now
+  set when the turn start is presented (`turnPlayer()` is the current player; hotseat too,
+  docs/formats.md "Player info panel and text"), and a client waits for the host's turn start as well
+  (`ShowState::labelTurn`: the turn whose start set the host's label).
+- *The card shop.* seg3:47F1 refuses a purchase with Zaehler2 when the hand holds 8 cards or the
+  cash is below the price (seg3:4823 / 4846), else Plopp02 (seg3:4861) and the card; a sale always
+  plays Plopp02 (seg3:4943), clamps the selection (seg3:49EB) and posts VK_BACK when the hand is
+  then empty (seg3:4A1B..4A39). Where the command is decided elsewhere `LocalInput::act` returned
+  false: the client-owned shop (and the host's replay of it, and a client's replay of the host's)
+  played Zaehler2 for every purchase and sale and posted no VK_BACK, so an emptied hand left the
+  sale list open. BuyCard and SellCard are predicted like the town rows of round mp-net-parity5
+  (`LocalInput::predicted`, on a copy of the window's game: cash, hand count and hands are shown
+  to all, the shop's offer is in the mirror); the list after a sale is counted on the copy. The
+  posted VK_BACK is the owner's input like any other: the other windows drop their own (the
+  filter of a player elsewhere) and replay his. The selection clamp after a purchase
+  (seg3:48D0: only when the count is below the selection) cannot fire after one purchase; the
+  rebuild keeps none.
+- *F9* (the owner's own vehicle and panel digit one host frame ahead at an arrival): not changed.
+  Both machines take the frame's input after its frame logic (game_window.cpp, `run`), so the
+  order of input and drive is not the cause; the cause is not found (unverified), and no small
+  change was evident.
+
+Protocol 22 decodes Dr. Drago's state bounded (records -1..45, frames 0..7, countdowns -8..8)
+and the label turn from -1; the encoder refuses anything else.
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the parity5 scenarios,
+isolated XDG; private analysis directory runs P6_*; REAL as stampcmp.py classifies it, Dr.
+Drago's frames and the label not in the stamp): Dr. Drago's gift (P6_F1b, the save of P5_F1b)
+106 identical, 0 REAL (P5: 12); investment client-owned (P6_F4B) and host-owned (P6_F4H) 226 /
+225 identical, 0 REAL (P5: 15 / 1); events (P6_F1c, e, f) 0 label pairs (P5: 2 / 63 / 50), REAL
+only 6 pairs in P6_F1e: an event scene's rock at (360, 360) drawn at the client and not at the
+host every fourth shot with the same scene step (seen in P5_F1e too, not analysed); card shop
+with two purchases and two sales that empty the hand, client-owned (P6_S_B) and host-owned
+(P6_S_H) 440 identical, 0 REAL, Plopp02 for all four on both machines and one VK_BACK
+(`--net-trace` "TRACE shop"); the victory of the tester's save (left = 0) host-owned (P6_V_H)
+and client-owned (P6_V_B, the same save with the players swapped) about 1000 victory shots on
+each side to pass ~5000, STAT shown, 1482 / 1489 identical, 0 REAL. All-computer hotseat logs (3
+computers, seeds 21 and 77, ComputerTempo 4, 9000 frames) are the same with main (c1cb127) and
+the branch.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

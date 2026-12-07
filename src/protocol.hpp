@@ -21,6 +21,7 @@
 
 #include "announce_show.hpp"
 #include "balance_follow.hpp"
+#include "drago_vehicle.hpp"
 #include "input_anchor.hpp"
 #include "slot_timing.hpp"
 #include "vehicle_anim.hpp"
@@ -28,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 21; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 22; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -61,6 +62,8 @@ constexpr uint16_t kProtocolVersion = 21; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     by seg6:0FB4's timeout, instead of their count
                                          //     Show.computerCloses), Show.cycleHeld /
                                          //     cyclePhase (the host's standing water cycle)
+                                         // 22: Show.dragoAnim (Dr. Drago's frame phase),
+                                         //     Show.labelTurn (the panel label's turn start)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -241,6 +244,12 @@ struct ShowState {
     // late its own window opens or starts the show.
     bool cycleHeld = false;
     int32_t cyclePhase = 0;
+    // Protocol 22: Dr. Drago's frames as of the animation pass the host window's records last
+    // changed at (GameScreen::dragoAnimation): a client running the same records takes them.
+    DragoAnimState dragoAnim;
+    // Protocol 22: the turn whose start set the host window's panel field label (seg2:048A;
+    // GameScreen::labelTurn, -1 none yet): a client sets its own for a turn only after it.
+    int32_t labelTurn = -1;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
@@ -252,7 +261,8 @@ struct ShowState {
                && finishPasses == o.finishPasses && victoryActive == o.victoryActive
                && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims
                && filmSerial == o.filmSerial && filmActive == o.filmActive && filmFrames == o.filmFrames
-               && subtitle == o.subtitle && cycleHeld == o.cycleHeld && cyclePhase == o.cyclePhase;
+               && subtitle == o.subtitle && cycleHeld == o.cycleHeld && cyclePhase == o.cyclePhase
+               && dragoAnim == o.dragoAnim && labelTurn == o.labelTurn;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

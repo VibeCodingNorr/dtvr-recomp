@@ -4,6 +4,7 @@
 // the save codec compared after every step, and per command kind a valid command, a wrong
 // sender, a wrong phase, a duplicate and a stale revision.
 #include "authority.hpp"
+#include "cards.hpp"
 #include "local_input.hpp"
 #include "save.hpp"
 
@@ -542,6 +543,38 @@ int main() {
         CHECK(host.act(CommandKind::BuyProperty, 0) && !host.predicted() && au.revision() == 1); // decided here
         CHECK(g.economy().town(town).entries[0].owner == p);
         CHECK(!own.act(CommandKind::BuyProperty, 0)); // owned now: refused on the copy as at the host
+    }
+    // Round mp-net-parity6: the card shop's purchase and sale likewise (seg3:4823 / 4846 refuse
+    // a purchase with a full hand or too little cash; a sale always succeeds, seg3:4943).
+    {
+        Game g(board, towns, std::array<uint8_t, kPlayerSlots>{1, 1, 0, 0, 0, 0, 0, 0}, 50, 3);
+        g.setRandomEvents(false);
+        Authority au(g, kSession);
+        for (int guard = 0; guard < 400 && !(g.phase() == Game::Phase::Arrived && g.atCardField()); ++guard) {
+            if (g.phase() == Game::Phase::Arrived) g.endTurn();
+            else if (g.phase() == Game::Phase::Roll) g.roll();
+            else g.step(Direction::Right);
+        }
+        const int p = g.currentPlayer();
+        CHECK(g.atCardField() && !g.cardOffers().empty());
+        const std::string before = SaveCodec::encode(g);
+        int sent = 0;
+        LocalInput own(au), other(au);
+        own.setRemote([&](CommandKind, int, int) { ++sent; }, p);
+        other.setRemote([&](CommandKind, int, int) { ++sent; }, (p + 1) % 2);
+        int slot = -1;
+        for (int s = 0; s < 8 && slot < 0; ++s)
+            if (g.cardTypeOfSlot(g.hand(p)[size_t(s)]) >= 0) slot = s;
+        CHECK(slot >= 0);
+        const int count = g.handCount(p);
+        CHECK(own.act(CommandKind::SellCard, slot) && own.predicted() && own.predicted()->handCount(p) == count - 1);
+        CHECK(other.act(CommandKind::SellCard, slot) && other.predicted() && sent == 1); // replayed: not sent
+        const int cheap = g.cardOffers().front().type;
+        const bool affordable = count < 8 && g.cash(p) >= cardBuyPrice(cheap);
+        CHECK(own.act(CommandKind::BuyCard, cheap) == affordable && own.predicted() && sent == 2);
+        if (affordable) CHECK(own.predicted()->handCount(p) == count + 1);
+        CHECK(!own.act(CommandKind::SellCard, 8) && sent == 3); // no such slot: Zaehler2 everywhere
+        CHECK(SaveCodec::encode(g) == before && au.revision() == 0); // the game itself is untouched
     }
     // Session rules (stage A3a): the record follows the game; a change is a host event.
     {

@@ -2366,7 +2366,13 @@ pass of every turn takes on the start field (seg2:048A sets DS:9AD0 = 0xFF, see
 "Route arrows"), so at a turn start the panel shows the new player's field (e.g.
 "London" before the first roll); the rebuild set it at the turn change
 (`GameScreen::advanceVehicles`). The rebuild formerly showed it only in phase Arrived; now
-`GameScreen::labelField_` follows the drawn vehicle.
+`GameScreen::labelField_` follows the drawn vehicle. *Round mp-net-parity6:* nextPlayer seg2:07EF calls the
+events seg8:1624 (with their messages) before the turn start seg2:0407 (seg2:07EF / 07F4),
+so the start field's label comes after an event message shown at the turn change; the rebuild
+had set it at the turn change itself, with the player of that message's turn
+(`turnPlayer()`), so the panel kept the last player's field (e.g. "Karten-Feld") for the new
+turn until his vehicle left a field. It is now set when the turn start is presented
+(`turnPlayer()` is the current player); hotseat corrected too.
 
 ### Hand stack (round 114)
 
@@ -4735,8 +4741,9 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   WM_COMMAND 0x7EF goes to the parent (seg7:6619). The timer is periodic
   (timeSetEvent at seg7:6358 with the delay DS:8D42, flags 1, SBTIMER's callback, the
   window as its data); each WM_COMMAND 0x7EE (posted once at seg7:6389) decodes one
-  frame (seg7:6572 → seg7:53BF) and blits it (seg7:65F0). That the callback posts 0x7EE
-  per tick is a hypothesis (it lives in SBTIMER.DLL, not traced); either way the film runs
+  frame (seg7:6572 → seg7:53BF) and blits it (seg7:65F0). The callback posts 0x7EE
+  per tick (confirmed in SBTIMER.DLL's seg1:00A0..00CE: it pushes the dwUser window, 0x111,
+  0x7EE, 0, 0 and calls USER.110 PostMessage; private disassembly `sbtimer/`); the film runs
   on the machine's own clock (a network client shows the host's frames, protocol 20). The callers wait modally
   (seg6:0FB4 on DS:A050), close it (seg7:63A3) and stop channel 7 (seg1:317D).
 - **Cards** (parent the canvas DS:40, x = y = 10, sound `%s\snd\<name>.wav` from

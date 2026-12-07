@@ -4,10 +4,11 @@
 // town dialog ESTATES. Each returns true when it took the event.
 #include "game_window.hpp"
 
-
 #include "board.hpp"
 #include "card_window_choice.hpp"
 #include "panel.hpp"
+
+#include <iostream>
 
 namespace dtvr {
 
@@ -161,8 +162,16 @@ bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
     using Kind = CardShopView::Action::Kind;
     if (action.sound >= 0) sound_.play(2, action.sound);
     if (action.kind == Kind::Buy || action.kind == Kind::Sell) {
-        cardShopDone(action.kind == Kind::Sell,
-                     play_.input().act(action.kind == Kind::Buy ? CommandKind::BuyCard : CommandKind::SellCard, action.value));
+        const bool sale = action.kind == Kind::Sell;
+        const bool done = play_.input().act(sale ? CommandKind::SellCard : CommandKind::BuyCard, action.value);
+        // Recomp, a network game: decided elsewhere, the predicted outcome answers at once
+        // (LocalInput::predicted, round mp-net-parity6) and the list after the sale is its.
+        const Game* after = play_.input().predicted();
+        if (done && after)
+            cardShopDone(sale, done, screen_.cardShop().itemCount(*after), after->handCount(after->currentPlayer()) == 0,
+                         false);
+        else
+            cardShopDone(sale, done);
     } else if (action.kind == Kind::Close) { // Beenden: the stop ends the turn
         screen_.cardShop().close();
         play_.input().act(CommandKind::EndTurn);
@@ -171,14 +180,16 @@ bool GameWindow::handleCardShop(const SDL_Event& event) { // seg3:4640
     return true;
 }
 
-void GameWindow::cardShopDone(bool sale, bool done, int count, bool handEmpty) {
-    sound_.play(2, done ? 2 : 7); // seg3:4782 / 4850: Plopp02 or Zaehler2
+void GameWindow::cardShopDone(bool sale, bool done, int count, bool handEmpty, bool decidedHere) {
+    sound_.play(2, done ? 2 : 7); // seg3:4861 / 4850 (sale seg3:4943): Plopp02 or Zaehler2
     CardShopView& shop = screen_.cardShop();
-    if (done && sale && (count >= 0 ? shop.afterSale(count, handEmpty) : shop.afterSale(play_.game()))) { // the posted VK_BACK
-        SDL_Event back = keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
-        SDL_PushEvent(&back);
+    const bool back = done && sale && (count >= 0 ? shop.afterSale(count, handEmpty) : shop.afterSale(play_.game()));
+    if (options_.netTrace) std::cerr << "TRACE shop sale=" << sale << " done=" << done << " back=" << back << "\n";
+    if (back) { // the posted VK_BACK
+        SDL_Event key = keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
+        SDL_PushEvent(&key);
     }
-    if (done) report();
+    if (done && decidedHere) report();
 }
 
 bool GameWindow::handleCardWindow(const SDL_Event& event) {

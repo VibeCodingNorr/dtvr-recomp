@@ -316,14 +316,25 @@ void GameScreen::advanceVehicles(Uint32 now) {
         if (game_.turnSerial() != seenTurn_) {
             viewStop_ = false, viewPassed_ = SDL_Point{-1, -1};
             panelDistance_.repaintAll(); // seg2:0462: seg5:607B(-1) at the turn start
-            // seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the
-            // stop path on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it.
-            const int p = turnPlayer();
-            if (p >= 0 && !vehicleMoving(p)) labelField_ = game_.playerField(p);
         }
         seenTurn_ = game_.turnSerial();
         seenCentreSpin_ = game_.spinSerial();
         centreOnPlayer();
+    }
+    // seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the stop path
+    // on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it. nextPlayer seg2:07EF runs
+    // the events' messages (seg8:1624) before that turn start (seg2:0407), so the label waits
+    // while a message of the turn before is shown (turnPlayer(), Notice::started): set at the
+    // turn change it kept the last player's field ("Karten-Feld") for the new turn (round
+    // mp-net-parity6; a network client, whose message came later, showed the new one).
+    // RECOMP, a network client (protocol 22): its window learns of a message after the state
+    // that changed the turn, so it also waits until the host's turn start has set the label.
+    const bool hostStarted = !hostLabelTurn_ || *hostLabelTurn_ >= game_.turnSerial();
+    if (!wiping && !balloon_.active() && game_.turnSerial() != labelTurn_ && turnPlayer() == game_.currentPlayer()
+        && hostStarted) {
+        labelTurn_ = game_.turnSerial();
+        const int p = turnPlayer();
+        if (p >= 0 && !vehicleMoving(p)) labelField_ = game_.playerField(p);
     }
 }
 
