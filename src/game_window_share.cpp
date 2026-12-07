@@ -321,6 +321,7 @@ void GameWindow::replayInput(const InputMessage& m) {
 void GameWindow::ownerInputDone(uint64_t revision) {
     ownerBusy_ = false;
     ownerAwait_ = std::max(ownerAwait_, revision);
+    forcedClosed_.ownerDone(revision); // a refused EndTurn of the owner's forced sale shows then
 }
 
 bool GameWindow::awaitingOwner() const {

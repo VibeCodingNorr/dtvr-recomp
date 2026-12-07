@@ -1418,6 +1418,19 @@ the event scene rounds (133–135); Nebel is unused in rally.exe.)*
   game or behind other messages (`obstacleTileHeld`, `Game::hasNoticeAt`,
   `MessageView::waitsAt`); before, it showed as soon as the game had placed the
   obstacle, before the cloud had come and rained.
+  Round mp-net-parity7 (hotseat corrected): the window started an event's scene only in the
+  frame logic, while a message closed by a key or click is handled after it, so the next
+  message (its place's event) stood at the front for one drawn frame without its scene: the
+  message window showed for that frame, and the rockfall's tile (held only while a scene
+  runs or its message waits) was written before its scene and stayed for the whole scene.
+  In rally.exe the handler runs after the earlier modal message returned and starts its
+  scene at once (Steinschlag: seg8:6E0F at 5DD1, the rocks seg6:273B at 5E72, redrawn at
+  5E86, its message seg6:51EA at 5EBA), so no frame shows either. The window now also starts
+  the front message's scene after the frame's input, before the frame is drawn
+  (`GameWindow::followFrontMessage`, src/game_window_frame.cpp). Seen first in a network
+  game, where a close reaches a client with the host frame's input part, after its frame
+  logic (runs P5_F1e / P6_F1e / P7_F1e, private analysis directory: the rock drawn at the
+  client only; 0 REAL after).
 - **The East's border tiles** (round rain-puddle-timing): seg8:69F0(0) plays its music,
   replaces every layer-1 barrier (x, y < 255): 0x743 by 0x722 / 0x720 at (x, y − 2 /
   y − 1), 0x730 / 0x731 / 0x732 at (x … x + 2, y) and 0x721 at (x + 1, y − 1)

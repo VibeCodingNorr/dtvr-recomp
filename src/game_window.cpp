@@ -345,6 +345,7 @@ int GameWindow::run() {
         }
         SDL_Event event;
         while (SDL_PollEvent(&event)) dispatchEvent(event); // STAT first: it is modal
+        if (!screen_.title()) followFrontMessage(false); // a message the input brought to the front
         displayControl_.beginFrame();
         screen_.draw();
         lobby_.draw();

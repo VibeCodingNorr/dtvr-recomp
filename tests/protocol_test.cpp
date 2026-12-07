@@ -723,10 +723,19 @@ int main() {
             CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
         }
         // The owner's drive-on at a view point (protocol 11).
-        CHECK(roundTrip(ViewPassMessage{12, 100, 200}, towns, out) && std::get<ViewPassMessage>(out).turn == 12
-              && std::get<ViewPassMessage>(out).x == 100 && std::get<ViewPassMessage>(out).y == 200);
-        auto badPass = ProtocolCodec::encode(ViewPassMessage{12, -1, 200});
+        CHECK(roundTrip(ViewPassMessage{12, 100, 200, 0xFFFFFFF0u}, towns, out) && std::get<ViewPassMessage>(out).turn == 12
+              && std::get<ViewPassMessage>(out).x == 100 && std::get<ViewPassMessage>(out).y == 200
+              && std::get<ViewPassMessage>(out).since == 0xFFFFFFF0u); // protocol 23: its time
+        auto badPass = ProtocolCodec::encode(ViewPassMessage{12, -1, 200, 0});
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badPass.begin() + 4, badPass.end()), board, towns, out, error));
+        { // protocol 22's pass without its time, and one byte short of it, are refused
+            const auto pass = ProtocolCodec::encode(ViewPassMessage{12, 100, 200, 7});
+            for (size_t cut : {size_t(4), size_t(1)})
+                CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(pass.begin() + 4, pass.end() - long(cut)), board, towns, out, error));
+            std::vector<uint8_t> longer(pass.begin() + 4, pass.end());
+            longer.push_back(0); // a byte too many
+            CHECK(!ProtocolCodec::decode(longer, board, towns, out, error));
+        }
         { // A computer's window step (protocol 14): round trip, then each bound refused.
             ComputerStepMessage step;
             step.window = ComputerWindow::Sale;

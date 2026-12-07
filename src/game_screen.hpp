@@ -109,7 +109,8 @@ public:
     void setArrowHeld(bool held) { arrowHeld_ = held; }
     // RECOMP (network game): the view points this window's player drove on from (its key's
     // timing), for the other machines, and the ones a followed player's window did.
-    struct ViewPass { int turn = 0, x = 0, y = 0; };
+    // `since`: the presentation time the drive-on frame counted its passes from (protocol 23).
+    struct ViewPass { int turn = 0, x = 0, y = 0; Uint32 since = 0; };
     std::vector<ViewPass> takeViewPasses() { std::vector<ViewPass> v; v.swap(viewPasses_); return v; }
     void followViewPass(const ViewPass& pass) { followedPasses_.push_back(pass); }
     bool viewStopped() const { return viewStop_; }
@@ -472,10 +473,10 @@ private:
     SightView sight_;
     bool arrowHeld_ = false, viewStop_ = false;
     std::vector<ViewPass> viewPasses_, followedPasses_;
-    bool ownerPassed(SDL_Point cell) const {
+    const ViewPass* ownerPassed(SDL_Point cell) const {
         for (const ViewPass& v : followedPasses_)
-            if (v.turn == game_.turnSerial() && v.x == cell.x && v.y == cell.y) return true;
-        return false;
+            if (v.turn == game_.turnSerial() && v.x == cell.x && v.y == cell.y) return &v;
+        return nullptr;
     }
     SDL_Point viewCell_{-1, -1}, viewPassed_{-1, -1};
     CardView cards_;
@@ -571,6 +572,7 @@ private:
     bool dragoPlacementHold_ = false;
     void drawDrago(const SDL_Rect& target, SDL_Point origin, int z, const std::vector<DragoVehicle::Sprite>& sprites);
     Uint32 lastAdvance_ = 0;
+    Uint32 passesSince_ = 0; // the time this frame's drive counts its passes from (lastAdvance_ before it)
     bool advanced_ = false;                         // lastAdvance_ is set
     PresentationClock clock_;
     // The vehicles' frame animation: AnimationTempo only, so a faster computer turn

@@ -32,6 +32,28 @@ void GameWindow::finishIntro() {
     openTitle();
 }
 
+// Event places: the view zooms in on the place while its message is open, and the seg8
+// handler's animation plays before its message (once per message). Also called after the
+// frame's input (`unfocus` false): a message that came to the front there by a close (a key,
+// a click, a network owner's replayed input) starts its scene before the frame is drawn, as
+// rally.exe's handler runs it right after the earlier modal message returned (Steinschlag
+// seg8:5A76: the scene seg8:6E0F at 5DD1, then the rock 0x826 seg6:273B at 5E72, then its
+// message seg6:51EA at 5EBA). Without it the window drew one frame of the new message and,
+// for the rockfall, wrote the rock before its scene (round mp-net-parity7, P6_F1e).
+void GameWindow::followFrontMessage(bool unfocus) {
+    const Notice* front = screen_.messages().front();
+    if (front && front->focusX >= 0) {
+        screen_.eventFocus(front->focusX, front->focusY);
+        if (screen_.messages().frontSerial() != sceneSerial_) {
+            sceneSerial_ = screen_.messages().frontSerial();
+            if (const EventScene* scene = eventSceneForNotice(front->text))
+                screen_.startEventScene(*scene, front->focusX, front->focusY, front->variant, screen_.sceneNow());
+        }
+    } else if (unfocus) {
+        screen_.eventFocus(-1, -1);
+    }
+}
+
 void GameWindow::updateFrame(int frame) {
     if (screen_.settings().value[Settings::Midi] != musicEnabled_) {
         musicEnabled_ = screen_.settings().value[Settings::Midi];
@@ -61,6 +83,7 @@ void GameWindow::updateFrame(int frame) {
     screen_.setNoticeLimit(noticeLimit(stopSequences())); // turnPlayer / shownPlayer
     screen_.holdDragoPlacement(stopSequences().announcementDue); // seg2:1486-154A: after seg7:372F
     screen_.advanceVehicles(screen_.presentationNow());
+    shareViewPasses(); // a drive-on of this frame's drive goes with this frame (protocol 23)
     moving_ = screen_.vehicleMoving(play_.game().currentPlayer());
     // The pass of the drive that aligns on the last field (seg2:1CB0): a reversing direction
     // held right then is taken (seg2:3620) and the vehicle passes the field (Plopp01 and the
@@ -119,20 +142,7 @@ void GameWindow::updateFrame(int frame) {
             }
             screen_.messages().push(std::move(n));
         }
-    { // event places: the view zooms in on the place while its message is open
-        const Notice* front = screen_.messages().front();
-        if (front && front->focusX >= 0) {
-            screen_.eventFocus(front->focusX, front->focusY);
-            // seg8 handlers: the animation plays before the message (once per message).
-            if (screen_.messages().frontSerial() != sceneSerial_) {
-                sceneSerial_ = screen_.messages().frontSerial();
-                if (const EventScene* scene = eventSceneForNotice(front->text))
-                    screen_.startEventScene(*scene, front->focusX, front->focusY, front->variant, screen_.sceneNow());
-            }
-        } else {
-            screen_.eventFocus(-1, -1);
-        }
-    }
+    followFrontMessage(true);
     screen_.setArrowHeld(heldArrow_ != SDLK_UNKNOWN); // DS:A77A for the view point stop
     // Card films (seg7:62AA): one after the other, modal, sound on channel 7.
     for (const FilmCue& f : play_.game().takeFilms())
@@ -289,10 +299,17 @@ void GameWindow::updateFrame(int frame) {
     // seg1:4E39: the forced sale of a driver whose cash is negative after the stop; a
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     // Recomp, a network game: a forced sale this window closed stays in its game until the
-    // owner's EndTurn has reached the host (and its state this window): not opened again.
-    if (!play_.game().forcedSale()) forcedClosed_ = -1;
+    // owner's EndTurn has reached the host (and its state this window): not opened again,
+    // unless the host refused that EndTurn (forced_close.hpp).
+    {
+        const Game& g = play_.game();
+        const uint64_t revision = netClient_ ? netClient_->mirrorRevision() : play_.input().authority().revision();
+        const auto own = netClient_ && forcedClosed_.command() ? netClient_->result(forcedClosed_.command())
+                                                               : std::optional<CommandResult>{};
+        forcedClosed_.update(g.forcedSale(), g.turnSerial(), revision, own.has_value(), own && own->accepted && own->ruleResult);
+    }
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
-        && forcedClosed_ != play_.game().turnSerial()
+        && !forcedClosed_.holds(play_.game().turnSerial())
         && stopSequencesDone(stopSequences())
         && (!play_.game().isComputer(play_.game().currentPlayer()) || play_.game().computerSale().pending)) {
         estates.openForcedSale(play_.game().currentPlayer());

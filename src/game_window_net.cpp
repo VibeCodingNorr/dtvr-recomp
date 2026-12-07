@@ -44,7 +44,7 @@ void GameWindow::startHostSession(LobbyHost& host) {
     computerClosed_.clear();
     hostComputerClosed_.clear();
     netHost_->setSlotHook([this](const SlotShow& slot) { screen_.followSlot(slot); });
-    netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
+    netHost_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y, v.since}); });
     netHost_->setInputOwner([this] { return sharedOwner(); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
@@ -67,7 +67,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     computerOps_ = hostComputerOps_ = 0;
     computerClosed_.clear();
     hostComputerClosed_.clear();
-    netClient_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y}); });
+    netClient_->setViewPassHook([this](const ViewPassMessage& v) { screen_.followViewPass({v.turn, v.x, v.y, v.since}); });
     netClient_->setInputHooks([this](const InputMessage& m) { return takeReplay(m); },
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
@@ -228,13 +228,20 @@ void GameWindow::traceRevision(const char* part) {
     std::cerr << "TRACE rev=" << r << " " << part << " pres=" << screen_.presentationNow() << "\n";
 }
 
-void GameWindow::updateNet() {
-    traceNet();
-    for (const GameScreen::ViewPass& v : screen_.takeViewPasses()) { // this window's player drove on
-        const ViewPassMessage m{v.turn, v.x, v.y};
+// This window's player drove on from a view point: the others follow (protocol 11 / 23). Sent
+// right after the drive that made it (updateFrame), so the host's own reaches the clients in
+// the frame part of the host frame it was made in, before their drive of that frame.
+void GameWindow::shareViewPasses() {
+    for (const GameScreen::ViewPass& v : screen_.takeViewPasses()) {
+        const ViewPassMessage m{v.turn, v.x, v.y, v.since};
         if (netHost_) netHost_->shareViewPass(m);
         else if (netClient_) netClient_->sendViewPass(m);
     }
+}
+
+void GameWindow::updateNet() {
+    traceNet();
+    shareViewPasses();
     if (netHost_) {
         // Protocol 12: this frame's clocks first; every client's window shows this frame
         // kPresentationDelayMs later (NetClientSession::update).
