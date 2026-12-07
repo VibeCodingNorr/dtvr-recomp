@@ -63,12 +63,18 @@ bool voiceSyncTalking(const VoiceSyncRecord& record, uint32_t elapsedMs, const V
 // seg1:414C: the cue is set and the position has passed it.
 bool voiceSyncCue(const VoiceSyncRecord& record, uint32_t elapsedMs, const VoiceDevice& device = {});
 
-// The polling of seg7:04F2 (intro, ZIEL, Sieg and Bilanz loops alike): a new
-// non-zero id is shown; the text is cleared once the lookup has been 0 for two
-// polls after a non-zero one.
+// How a loop polls seg1:41EF. Intro: seg7:04F2..0559 remembers the last two ids: a new
+// non-zero id different from the last one set is shown; the text is cleared once the
+// lookup has been 0 for two polls after a non-zero one. Show: the loops of ZIEL
+// (seg7:3BC1 / 473C), Sieg (seg7:7BD9) and BILANZ (seg8:8CD1 / 93E6) show every change of
+// the id at once (seg6:6596; id 0 clears the text, seg6:65E1), the last id starting at 0
+// with the window (seg7:3760, 7269, seg8:88DA).
+enum class SubtitleRule { Intro, Show };
+
 class SubtitleTrack {
 public:
-    void start(const VoiceSyncRecord* record, uint32_t nowMs);
+    // `rule` for the window: a running window keeps its last id across its voices.
+    void start(const VoiceSyncRecord* record, uint32_t nowMs, SubtitleRule rule = SubtitleRule::Intro);
     void stop() { record_ = nullptr; shown_ = set_ = 0; history_[0] = history_[1] = history_[2] = 0; }
     // One pass of the loop; returns the id now shown (0 = empty window).
     uint16_t poll(uint32_t nowMs, const VoiceDevice& device = {});
@@ -76,6 +82,7 @@ public:
 
 private:
     const VoiceSyncRecord* record_ = nullptr;
+    SubtitleRule rule_ = SubtitleRule::Intro;
     uint32_t startMs_ = 0;
     uint16_t shown_ = 0; // the window text (0 = cleared)
     uint16_t set_ = 0;   // [bp-0x9C]: the last id set, kept when cleared

@@ -1200,6 +1200,66 @@ by the host (P3_FH) 845 of 845 identical; victory after the client's Master-Rall
 An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
 same 639 lines with the branch as with main.
 
+### Network game: card films, subtitles, resumed mid-move saves, water cycle (round mp-net-parity4, protocol 20)
+
+The tester's "pixel parity 2" F7 and F8, the SUBTITLE windows and one difference found on the way.
+
+- *Card films* (F8). The FLIC window (seg7:62AA) runs on a periodic multimedia timer of the
+  film's speed (timeSetEvent at seg7:6358, delay DS:8D42, flags 1); each WM_COMMAND 0x7EE
+  decodes and blits one frame (seg7:6572 -> seg7:53BF, seg7:65F0), at `loops` passes
+  seg7:6619 ends it. So each machine's film ran on its own clock (run PB_B: 4 of 96 film
+  pairs another frame). The host sends how many films its window started in the network game,
+  whether the last one runs and its frames shown (`ShowState::filmSerial / filmActive /
+  filmFrames`, protocol 20, frames bounded by `kMaxFilmFrames`). A client's film
+  (`FilmView::start(..., followHost)`) has no clock: it shows exactly the host's frames
+  (`FilmView::followHost`) and ends when the host's has (`followHostShow`, the same serial
+  rule as the other shows; a film the host has already played is not started, channel 7 stops
+  as at the host).
+- *Subtitles.* The SUBTITLE window's text came from each machine's own voice device. Every
+  pass of the show loops looks the text up (seg1:41EF) and shows a change (seg6:6596): ZIEL
+  seg7:3BC1 / 473C, Sieg seg7:7BD9, BILANZ seg8:8CD1 / 93E6. The window now polls in the
+  frame's logic (`GameScreen::updateSubtitles`, before the frame's input part, so the host's
+  state of a frame carries that frame's text), the host sends the text id its window shows
+  (`ShowState::subtitle`) and a client's window shows that id instead of polling
+  (`SubtitleView::setFollowing / followHost`). The text is tracked with [Setup] Subtitle off
+  too (drawn only when on), so a host without subtitles still sends it; each machine keeps its
+  own setting (and the window's lift). Found on the way (hotseat presentation, all machines):
+  those loops only compare the id with the last one (set to 0 when the window starts,
+  seg7:3760 / 7269, seg8:88DA), so a change shows at once and id 0 clears the text at once;
+  the two-pass hold of the intro's loop (seg7:04F2..0559) had been applied to them too
+  (`SubtitleRule`, src/voice_sync.hpp; docs/formats.md "Subtitles").
+- *A resumed mid-move save* (F7). A client's game is its own default game (phase 0) until the
+  host's first mirror; the turn menu ONFIELD opened from it and stayed when the mirror brought
+  phase 1, where the host, like hotseat, opens none (`Game::resumeLoaded`: only a spin-phase
+  save runs the turn start seg2:0407, and ONFIELD comes after it from seg2:068F). A client
+  opens no turn menu, a human's or a computer's, before the first mirror
+  (`GameWindow::awaitingMirror`).
+- *The water cycle under a show* (found in the announcement runs with subtitles, both builds).
+  The cycle stands while ZIEL, Sieg or BILANZ exist (seg5:3C56(0), already rebuilt); the
+  host starts its show in the frame logic before that frame's draw, a client one host frame
+  later (it learns of it with the frame's input part), so its cycle had stepped once more in
+  about every third show and kept another phase for the whole show (run P4_A: 514 of 514
+  announcement pairs). A client's cycle also stands while the host's state has a show running
+  (`GameScreen::holdCycle`).
+- *F9* (the panel digit at an arrival, up to 0.6 s), reproduced in P4_A / P4_A2 (2 pairs each):
+  the owner's own vehicle arrives one host frame before the host's replay of his key (4 px
+  ahead), so his panel and route arrows change a frame earlier; the host-owned drive shows the
+  same at the client (P4_VHE, 2 lag pairs). A consequence of the owner's window taking his keys
+  at once; not changed.
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the tester's crafted
+saves, isolated XDG; private analysis directory runs P4_*; pairs compared per shown window):
+Zucker card owned by the client (P4_F8) 96 of 96 film pairs identical, 409 identical, 0 REAL;
+mid-move save resumed, owned by the client (P4_F7) no ONFIELD on either side (was ONFIELD at
+the client only, P4_F7base), 0 REAL; year balance with subtitles (P4_Y) 618 of 620 balance pairs
+identical, the 2 others a host frame apart (P4_Ybase: 2 subtitle text pairs), without subtitles
+(P4_Y0) 570 of 570; finish and announcement owned by the client with subtitles (P4_A2) 515 of
+515 announcement pairs and 62 of 62 finish pairs identical; host-owned victory run out with
+subtitles (P4_VH) 747 victory pairs identical, the 2 others the start and end a host frame
+apart; host-owned victory ended by the host's Escape at pass 1796 (P4_VHE) 358 identical, the
+client's ended with it. An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4,
+20,000 frames) logs the same 639 lines with the branch as with main.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

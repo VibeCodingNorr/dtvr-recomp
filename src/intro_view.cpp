@@ -142,7 +142,7 @@ void IntroView::apply(const IntroEvent& e, Uint32 now) {
         if (subtitles_ && effect_ == Effect::None)
             subtitles_->voice(e.name + ".wav", window(), now, [this]() -> VoiceDevice {
                 return sound_ ? sound_->voiceDevice(kVoiceChannel) : VoiceDevice{};
-            });
+            }, SubtitleRule::Intro); // seg7:04F2
         break;
     }
     case IntroEvent::FillFile: // seg7:1E3C: the frames become opaque, club.bmp stays

@@ -144,7 +144,8 @@ void GameWindow::updateFrame(int frame) {
     if (!screen_.film().active() && !pendingFilms_.empty() && !moving_ && !screen_.messages().open()) {
         const FilmCue f = pendingFilms_.front();
         pendingFilms_.erase(pendingFilms_.begin());
-        if (screen_.film().start(f.film, f.loops, layout_.width, layout_.height, SDL_GetTicks())) { // centred
+        ++shows_.filmSerial; // recomp: counted for a network game's clients (protocol 20)
+        if (screen_.film().start(f.film, f.loops, layout_.width, layout_.height, SDL_GetTicks(), netClient_ != nullptr)) { // centred
             const fs::path wav = findCaseInsensitive(screen_.root(), fs::path("butt") / "snd" / f.sound);
             if (!wav.empty()) sound_.playFile(7, wav); // seg1:2D40(7, …)
         }
@@ -373,6 +374,7 @@ void GameWindow::updateFrame(int frame) {
         if (!victoryShown_) { music_.interrupt("s"); victoryShown_ = screen_.startVictory(SDL_GetTicks(), netClient_ != nullptr) || true; }
         else if (!screen_.victory().active()) { victoryShown_ = false; openTitle(); }
     }
+    screen_.updateSubtitles(SDL_GetTicks()); // the shows' SUBTITLE text of this frame
     if (!screen_.title()
         && finishMayStart(play_.game().finishSerial() != finishSeen_, modalState(),
                           play_.game().hasNoticesBefore(play_.game().finishNotice()))) {

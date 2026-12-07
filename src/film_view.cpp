@@ -9,8 +9,9 @@ namespace fs = std::filesystem;
 
 namespace dtvr {
 
-bool FilmView::start(int film, int loops, int canvasWidth, int canvasHeight, Uint32 now) {
+bool FilmView::start(int film, int loops, int canvasWidth, int canvasHeight, Uint32 now, bool followHost) {
     film_.reset();
+    following_ = followHost;
     const fs::path path = findCaseInsensitive(root_, fs::path("butt") / "flc" / ("karte" + std::to_string(film) + ".flc"));
     if (path.empty()) return false;
     std::ifstream in(path, std::ios::binary);
@@ -34,7 +35,7 @@ bool FilmView::start(int film, int loops, int canvasWidth, int canvasHeight, Uin
 }
 
 void FilmView::update(Uint32 now) {
-    if (!film_) return;
+    if (!film_ || following_) return; // a following client: followHost
     while (film_ && SDL_TICKS_PASSED(now, nextFrame_)) {
         if (shown_ >= film_->frames() * loops_) { film_.reset(); return; } // seg7:6619: all loops played
         if (!film_->decodeNext()) { film_.reset(); return; }
@@ -42,6 +43,18 @@ void FilmView::update(Uint32 now) {
         nextFrame_ += Uint32(film_->frameMs());
         upload();
     }
+}
+
+void FilmView::followHost(int hostFrames) {
+    if (!film_ || !following_) return;
+    // The last frame stays until the host's end; the frames of one host frame at once.
+    bool changed = false;
+    while (shown_ < hostFrames && shown_ < film_->frames() * loops_) {
+        if (!film_->decodeNext()) break;
+        ++shown_;
+        changed = true;
+    }
+    if (changed) upload();
 }
 
 void FilmView::upload() {

@@ -28,7 +28,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 19; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 20; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -54,6 +54,9 @@ constexpr uint16_t kProtocolVersion = 19; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     victoryProgress (finish and victory followed),
                                          //     Show.balanceProgress.ends (the input's order),
                                          //     Show.vehicleAnims (the vehicles' frame phase)
+                                         // 20: Show.filmSerial / filmActive / filmFrames (the
+                                         //     card films followed), Show.subtitle (the
+                                         //     host window's SUBTITLE text)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -153,6 +156,9 @@ struct CuesMessage {
     std::vector<std::string> music;
 };
 constexpr size_t kMaxCues = 256;
+// A card film's frames shown: an FLC holds at most 65,535 frames (uint16 header field),
+// a cue at most 100 loops (the Cues decoder).
+constexpr int32_t kMaxFilmFrames = 65535 * 100;
 // RECOMP: the host's skippable presentations (the stage announcement ZIEL, the finish ZIEL,
 // the year balance BILANZ): how many of each the host's window started since the network
 // game began (the "serials", counted the same way by every window) and whether the last one
@@ -208,6 +214,15 @@ struct ShowState {
     // (GameScreen::vehicleAnimations): a client's vehicle of the same key runs its frames in
     // the host's phase.
     std::array<VehicleAnimState, kPlayerSlots> vehicleAnims{};
+    // Protocol 20: the card films (FLIC, seg7:62AA) the host's window started in the network
+    // game, whether the last one still runs and its frames shown (FilmView::frames): a
+    // client's film shows the host's frames and ends with the host's.
+    int32_t filmSerial = 0;
+    bool filmActive = false;
+    int32_t filmFrames = 0;
+    // Protocol 20: the text id the host window's SUBTITLE shows (0 none, seg6:6596): a
+    // client's shows it instead of polling its own voice device.
+    uint16_t subtitle = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
@@ -217,7 +232,9 @@ struct ShowState {
                && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince
                && announceProgress == o.announceProgress && balanceProgress == o.balanceProgress
                && finishPasses == o.finishPasses && victoryActive == o.victoryActive
-               && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims;
+               && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims
+               && filmSerial == o.filmSerial && filmActive == o.filmActive && filmFrames == o.filmFrames
+               && subtitle == o.subtitle;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

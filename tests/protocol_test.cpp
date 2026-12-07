@@ -256,7 +256,8 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         // Protocol 19 at the end: finish passes, victory flag, an empty VictoryProgress, eight
         // vehicle animations.
-        constexpr size_t kAnimBytes = kPlayerSlots * 16;
+        constexpr size_t kTail20 = 4 + 1 + 4 + 2; // protocol 20: film serial, flag, frames; subtitle
+        constexpr size_t kAnimBytes = kPlayerSlots * 16 + kTail20; // the vehicles and what follows them
         constexpr size_t kTail19 = 4 + 1 + 4 + 3 * (4 + 4 + 1 + 1) + kAnimBytes;
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[badShow.size() - kTail19 - 10 - 31] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
@@ -481,6 +482,56 @@ int main() {
             bool threw = false;
             try { ProtocolCodec::encode(ShowMessage{anims}); } catch (const std::length_error&) { threw = true; }
             CHECK(threw);
+        }
+        // Protocol 20: the host's card film and subtitle text go through; a negative serial,
+        // a flag out of range, frames beyond kMaxFilmFrames or a short one is refused, an
+        // invalid one is not encoded.
+        {
+            ShowState film = followed;
+            film.filmSerial = 3;
+            film.filmActive = true;
+            film.filmFrames = 47;
+            film.subtitle = 42111;
+            CHECK(roundTrip(ShowMessage{film}, towns, out) && std::get<ShowMessage>(out).show == film
+                  && std::get<ShowMessage>(out).show.filmFrames == 47 && std::get<ShowMessage>(out).show.subtitle == 42111);
+            CHECK(!(film == followed));
+            ShowState next = film;
+            ++next.filmFrames;
+            CHECK(!(next == film)); // every film frame is a reason to send
+            next = film;
+            next.subtitle = 0;
+            CHECK(!(next == film)); // so is every subtitle change
+            auto decodes = [&](const std::vector<uint8_t>& bytes) {
+                return ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
+            };
+            const auto good = ProtocolCodec::encode(ShowMessage{film});
+            const size_t at = good.size() - kTail20; // serial, flag, frames, subtitle
+            CHECK(good[at] == 3 && good[at + 4] == 1 && good[at + 5] == 47 && good[at + 9] == 42111 % 256);
+            auto bad = good;
+            bad[at + 3] = 0x80; // serial < 0
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at + 4] = 2; // the flag is 0 or 1
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at + 8] = 0x80; // frames < 0
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at + 5] = 0xFF, bad[at + 6] = 0xFF, bad[at + 7] = 0xFF, bad[at + 8] = 0x7F; // frames beyond the bound
+            CHECK(!decodes(bad));
+            bad = good;
+            bad.resize(bad.size() - 1);
+            CHECK(!decodes(bad));
+            for (const auto& broken : {std::make_pair(-1, 0), std::make_pair(0, -1), std::make_pair(0, kMaxFilmFrames + 1)}) {
+                ShowState wrong = film;
+                wrong.filmSerial = broken.first;
+                wrong.filmFrames = broken.second;
+                bool threw = false;
+                try { ProtocolCodec::encode(ShowMessage{wrong}); } catch (const std::length_error&) { threw = true; }
+                CHECK(threw);
+            }
+            film.filmFrames = kMaxFilmFrames;
+            CHECK(roundTrip(ShowMessage{film}, towns, out) && std::get<ShowMessage>(out).show == film);
         }
         badShow = ProtocolCodec::encode(ShowMessage{show});
         badShow[5] = 0xFF; // a negative count

@@ -413,6 +413,12 @@ bool GameScreen::startVictory(Uint32 now, bool followHost) {
     return true;
 }
 
+void GameScreen::updateSubtitles(Uint32 now) {
+    if (intro_.active()) return; // the intro polls its own (IntroView::update)
+    if (victory_.active() || balance_.active() || stage_.active()) subtitles_.update(now);
+    else subtitles_.close(); // seg6:6554 with the window
+}
+
 void GameScreen::toggleZoom() {
     const int p = game_.currentPlayer();
     if (p >= 0) zoom_[size_t(p)] = !zoom_[size_t(p)];
@@ -719,7 +725,8 @@ void GameScreen::drawMap() {
     // seg5:3C56(0) clears DS:13A4 while OUTLINE (seg1:A849), the ZIEL windows (seg7:267F,
     // 37A3), SIEG (seg7:73B4) and BILANZ (seg8:893C) exist: the cycle stands still and the
     // DAC keeps its last phase, which their pictures then show (record_canvas.hpp).
-    if (!(finish_.active() || stage_.active() || victory_.active() || balance_.active() || overview_.isOpen()))
+    if (!(finish_.active() || stage_.active() || victory_.active() || balance_.active() || overview_.isOpen()
+          || cycleHeld_))
         cyclePalette(colorcycle);
     tickAmbient(settings_.value[Settings::Views] != 0);
     const SDL_Point origin = viewOrigin();
@@ -870,12 +877,7 @@ void GameScreen::draw() {
     victory_.draw(SDL_GetTicks());
     balance_.draw(SDL_GetTicks());
     stage_.draw(SDL_GetTicks());
-    if (victory_.active() || balance_.active() || stage_.active()) { // seg6:6554 with the window
-        subtitles_.update(SDL_GetTicks());
-        subtitles_.draw();
-    } else {
-        subtitles_.close();
-    }
+    if (victory_.active() || balance_.active() || stage_.active()) subtitles_.draw(); // updateSubtitles
     cardShop_.draw(game_);
     cards_.draw(sprite(std::string("dis_") + language_)); // "dis_%c" with the language letter DS:A0F0 (seg1:190D)
     selectPlayer_.draw();

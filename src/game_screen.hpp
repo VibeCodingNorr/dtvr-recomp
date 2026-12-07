@@ -97,6 +97,13 @@ public:
     MouseControlView& mouseControl() { return mouseControl_; }
     FilmView& film() { return film_; }
     SightView& sight() { return sight_; }
+    // The SUBTITLE window of the running announcement, year balance or victory: polled in the
+    // frame's logic (their loops poll seg1:41EF every pass), closed with them (seg6:6554).
+    // RECOMP (protocol 20): the text shown for the clients, and a client's window following it.
+    void updateSubtitles(Uint32 now);
+    uint16_t subtitleShown() const { return subtitles_.shown(); }
+    void setSubtitlesFollowing(bool following) { subtitles_.setFollowing(following); }
+    void followSubtitle(uint16_t text) { subtitles_.followHost(text); }
     // seg2:1DE2: with [Setup] Views the human's vehicle stops at a view point cell
     // while no direction key is held (DS:A77A = 0); a held key drives on.
     void setArrowHeld(bool held) { arrowHeld_ = held; }
@@ -197,6 +204,11 @@ public:
     // RECOMP (protocol 11): the water cycle runs on the host window's clock (`offset` ms
     // added to this window's).
     void setCycleClock(uint32_t offset) { cycleOffset_ = offset; }
+    // RECOMP (round mp-net-parity4): a client's water cycle also stands while the host's
+    // window runs a show (ShowState): the host's show starts in its frame logic, before that
+    // frame's draw, a client's one host frame later (it learns of it with the frame's input
+    // part), so its cycle would have stepped once more and kept another phase.
+    void holdCycle(bool held) { cycleHeld_ = held; }
     // RECOMP (protocol 12, a network game): every window's presentation runs on the host
     // window's frames. The host's and each client's window count the vehicles' and the
     // ambient animations' 20 ms passes on whole multiples of the presentation clocks (not
@@ -415,6 +427,7 @@ private:
     std::array<SDL_Color, 10> cycleBase_{};        // palette entries 0x90..0x99 as loaded
     int cyclePhase_ = 0;
     uint32_t cycleOffset_ = 0; // setCycleClock
+    bool cycleHeld_ = false;   // holdCycle
     bool frameClock_ = false;  // setFrameClock
     std::optional<std::array<VehicleAnimState, kPlayerSlots>> hostAnims_; // followVehicleAnimations
     bool trace_ = false;       // setTrace
