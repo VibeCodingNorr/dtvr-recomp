@@ -39,6 +39,9 @@ void GameScreen::advanceBalloon() {
     // stays where it was (clamped to the larger view). Then the player change (Tschüss)
     // or the Flugzeug's town (seg5:71B3(0xB)) follows.
     balloon_.finish();
+    // Flugzeug carries the player whose turn it is (seg3:326C / 3272, Game::CarryEvent::turn),
+    // Tschüss another: the flier's placement next is seg3:3302's, without a PLINFO repaint.
+    if (balloonPlayer_ == balloonTurn_) panelDistance_.landed(balloonPlayer_);
     balloonZoom_ = false;
     balloonPlayer_ = -1;
     balloonTurn_ = -1;

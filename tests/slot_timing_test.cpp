@@ -185,6 +185,28 @@ int main() {
         CHECK(f.mode() == SlotTiming::Mode::Keys && f.key(in) == 1);
     }
 
+    { // A followed spin ends with the game's (endFollow); the Risiko card's is never pending.
+        CHECK(followedSpinOver(true, false, false));   // a roll: its move has started
+        CHECK(!followedSpinOver(true, true, false));   // still pending: the window runs
+        CHECK(!followedSpinOver(false, false, false)); // a later spin: not this window's
+        CHECK(!followedSpinOver(true, false, true));   // Risiko (seg7:6776): the window runs on
+        // The Risiko window (seg7:680B) only after the card's slot window has closed.
+        CHECK(risikoWindowShown(true, true, false));
+        CHECK(!risikoWindowShown(true, true, true));   // the slot window still on the map
+        CHECK(!risikoWindowShown(true, false, false)); // its slot window has not opened yet
+        CHECK(!risikoWindowShown(false, true, false));
+        // A follower of a Risiko spin waits for the player's lever instead of closing.
+        SlotTiming r;
+        r.start(reels, 0, SlotTiming::Mode::Follow);
+        if (followedSpinOver(true, false, true)) r.endFollow(in);
+        CHECK(r.active(in + 100 * T) && !r.leverPulled(in + 100 * T));
+        SlotShow lever;
+        lever.spin = 1;
+        lever.lever = true;
+        lever.leverAt = in;
+        CHECK(r.follow(lever, in) == 1 && r.leverPulled(in));
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

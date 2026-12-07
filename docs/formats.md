@@ -1948,6 +1948,10 @@ choose it (round 98, "Card choice" above); with the recomp extension
   counter exceeds 7: when rand() % 100 < 25 (even in the dark) or while lit
   (seg7:6927); they never stop. The card choice gives Risiko only its random
   start value, so computers do not pick it.
+  *Round mp-net-parity2:* seg2:6426 returns only when its slot window has closed (its
+  loop seg2:65C4..667D runs until DS:A780 = 0), so the Risiko window is created after it
+  (seg7:680B); the rebuild draws nothing of it before or over the slot window
+  (`risikoWindowShown`, src/slot_timing.hpp; it used to appear when the reel stopped).
   *Round 58 (window):* CreateWindow seg7:67E7 (class / title RISIKO, style
   0x54000000, 0xF6 × 0x9E); frames of `%s\risiko.sbs` (DS:54C2, sbs directory,
   each 230 × 142): R-NORMAL, R-LIGHT0, R-LIGHT2, R-LIGHT3, R-LIGHT4, R-BUTTON.

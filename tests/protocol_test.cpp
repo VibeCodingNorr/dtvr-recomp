@@ -269,10 +269,11 @@ int main() {
               && std::get<ShowMessage>(out).show.ambientSince == 40440);
         CHECK(!(seeded == show));
         badShow = ProtocolCodec::encode(ShowMessage{seeded});
-        constexpr size_t kCallsBytes = 2 * (4 + 4 + 1 + 1); // protocol 17: two empty AnnounceCalls, at the end
+        constexpr size_t kCallsBytes = 2 * (4 + 4 + 1 + 1); // protocol 17: two empty AnnounceCalls
+        constexpr size_t kBalanceBytes = 4 + 4 * (4 + 4 + 1 + 1); // protocol 18: an empty BalanceProgress, at the end
         constexpr size_t kProgressBytes = 4 + 4 * AnnounceProgress::kStates + 4 + 4 + kCallsBytes; // protocol 16
-        badShow[badShow.size() - kProgressBytes - 9] = 0xFF; // ambientX's high byte: -... below -1
-        badShow[badShow.size() - kProgressBytes - 12] = 0x00;
+        badShow[(badShow.size() - kBalanceBytes) - kProgressBytes - 9] = 0xFF; // ambientX's high byte: -... below -1
+        badShow[(badShow.size() - kBalanceBytes) - kProgressBytes - 12] = 0x00;
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         // Protocol 16: the host's announcement loop goes through; a state entered before
         // pass -1, a negative pass count or key pass below -1 is refused, a short one too.
@@ -286,13 +287,13 @@ int main() {
         CHECK(!(followed == seeded));
         for (const size_t back : {kProgressBytes - 3, kCallsBytes + 9, kCallsBytes + 1}) { // passes, entered[6], keyPass: high bytes
             auto bad = ProtocolCodec::encode(ShowMessage{followed});
-            bad[bad.size() - back] = 0x80;
+            bad[(bad.size() - kBalanceBytes) - back] = 0x80;
             CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
         }
         {
             auto bad = ProtocolCodec::encode(ShowMessage{followed});
-            bad[bad.size() - kCallsBytes - 12] = 0xFE; // entered[6] = -2 (little endian, before keys and keyPass)
-            for (size_t i = bad.size() - kCallsBytes - 11; i < bad.size() - kCallsBytes - 8; ++i) bad[i] = 0xFF;
+            bad[(bad.size() - kBalanceBytes) - kCallsBytes - 12] = 0xFE; // entered[6] = -2 (little endian, before keys and keyPass)
+            for (size_t i = (bad.size() - kBalanceBytes) - kCallsBytes - 11; i < (bad.size() - kBalanceBytes) - kCallsBytes - 8; ++i) bad[i] = 0xFF;
             CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(bad.begin() + 4, bad.end()), board, towns, out, error));
             auto shortShow = ProtocolCodec::encode(ShowMessage{followed});
             shortShow.resize(shortShow.size() - 2);
@@ -309,7 +310,7 @@ int main() {
             CHECK(roundTrip(ShowMessage{posed}, towns, out) && std::get<ShowMessage>(out).show == posed);
             CHECK(!(posed == followed));
             const auto good = ProtocolCodec::encode(ShowMessage{posed});
-            const size_t cueAt = good.size() - (4 + 4 + 1 + 1 + 4); // the cue record: calls, base, value, count, one toggle
+            const size_t cueAt = (good.size() - kBalanceBytes) - (4 + 4 + 1 + 1 + 4); // the cue record: calls, base, value, count, one toggle
             auto decodes = [&](const std::vector<uint8_t>& b) {
                 return ProtocolCodec::decode(std::vector<uint8_t>(b.begin() + 4, b.end()), board, towns, out, error);
             };
@@ -340,6 +341,46 @@ int main() {
             posed.announceProgress.cue = broken;
             bool threw = false;
             try { ProtocolCodec::encode(ShowMessage{posed}); } catch (const std::length_error&) { threw = true; }
+            CHECK(threw);
+        }
+        // Protocol 18: the host's year balance goes through; a negative pass count, a toggle
+        // beyond its calls or a short record is refused, an invalid one is not encoded.
+        {
+            ShowState balance = followed;
+            BalanceProgress& b = balance.balanceProgress;
+            b.passes = 120;
+            for (int i = 0; i < 120; ++i) {
+                b.voice.record(i < 90);
+                b.talk.record(i % 7 < 3);
+                b.clicks.record(i == 95);
+                b.escapes.record(false);
+            }
+            CHECK(b.valid() && b.clickBefore(95) && !b.clickBefore(96) && !b.escapeBefore(10));
+            CHECK(roundTrip(ShowMessage{balance}, towns, out) && std::get<ShowMessage>(out).show == balance);
+            CHECK(!(balance == followed));
+            auto decodes = [&](const std::vector<uint8_t>& bytes) {
+                return ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
+            };
+            const auto good = ProtocolCodec::encode(ShowMessage{balance});
+            // At the end: escapes (one call value, no toggle: 10 bytes), clicks (two toggles: 18).
+            const size_t clicksAt = good.size() - 10 - 18;
+            auto bad = good;
+            bad[clicksAt + 10] = 120; // the first toggle at call 120 == calls
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[clicksAt - 1] = 0x80; // the talk record's last toggle negative
+            CHECK(!decodes(bad));
+            const size_t passesAt = good.size() - 10 - 18 - (10 + 4 * b.talk.toggles.size()) - (10 + 4) - 4;
+            CHECK(good[passesAt] == 120);
+            bad = good;
+            bad[passesAt + 3] = 0x80; // passes < 0
+            CHECK(!decodes(bad));
+            bad = good;
+            bad.resize(bad.size() - 1);
+            CHECK(!decodes(bad));
+            b.clicks.toggles.push_back(3); // out of order: the encoder refuses it
+            bool threw = false;
+            try { ProtocolCodec::encode(ShowMessage{balance}); } catch (const std::length_error&) { threw = true; }
             CHECK(threw);
         }
         badShow = ProtocolCodec::encode(ShowMessage{show});

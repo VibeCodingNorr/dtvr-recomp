@@ -343,7 +343,8 @@ void GameWindow::updateFrame(int frame) {
             return play_.game().balanceClosing();
         };
         music_.interrupt("a1"); // seg2:0788: A1 (DS:1A23) before seg8:88C6, no volume change
-        screen_.startBalance(SDL_GetTicks(), std::move(commands)); // without its bitmap no show (seg8:89C0)
+        // without its bitmap no show (seg8:89C0); a network client's follows the host's (protocol 18)
+        screen_.startBalance(SDL_GetTicks(), std::move(commands), netClient_ != nullptr);
         ++shows_.balanceSerial; // recomp: counted for a network game's clients
         balanceShown_ = true;
     }

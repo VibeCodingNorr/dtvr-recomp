@@ -115,6 +115,11 @@ void GameScreen::loadDriverSprites() {
     dragoTrailFeed_.clear();
     panelPainted_ = false;
     panelDistance_.reset();
+    // seg5:6AB2 reads +0x3E, which a started or loaded game holds as the player's field. The
+    // vehicles may already stand there (a network host's game was loaded and drawn before
+    // the lobby's start, round mp-net-parity2): no placement follows, so it is noted here.
+    for (int p = 0; p < kPlayerSlots; ++p)
+        if (game_.players()[size_t(p)].status) panelDistance_.placed(p, game_.playerField(p));
     balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
     ensureDriverSprites();
@@ -376,7 +381,7 @@ bool GameScreen::startAnnouncement(int mode, int variant, Uint32 now, uint32_t s
     return stage_.start(mode, variant, game_.destination(), rule, sound_, now);
 }
 
-bool GameScreen::startBalance(Uint32 now, BalanceView::Commands commands) {
+bool GameScreen::startBalance(Uint32 now, BalanceView::Commands commands, bool followHost) {
     prepareSubtitles();
     // The board reads the players' values when it is painted (seg8:9B93); they do not
     // change while the show runs, so they are taken once here.
@@ -385,7 +390,7 @@ bool GameScreen::startBalance(Uint32 now, BalanceView::Commands commands) {
     balance_.setBoard(std::move(sheets), balanceGraph(game_));
     balance_.setText(&text_);
     return balance_.start(game_.balanceIntro(), game_.balanceEntries(), game_.balanceClosing(), game_.humansLeft(),
-                          sound_, now, std::move(commands));
+                          sound_, now, std::move(commands), followHost);
 }
 
 bool GameScreen::startIntro(MsRandom& random, Uint32 now) {
@@ -622,9 +627,13 @@ void GameScreen::tickAmbient(bool views) {
     if (frameClock_) ambientLast_ -= ambientLast_ % kVehicleTickMs; // passes on whole multiples
     int passes = int((now - ambientLast_) / kVehicleTickMs); // one per idle pass of seg2:1C37
     if (passes <= 0) return;
-    const Uint32 first = ambientLast_; // the clock of this frame's first pass
+    // No long catch-up after a stall: only the last 10 passes are made. `first` is the clock
+    // of the first pass made (a network game's list start, ambientOrigin: a host whose first
+    // frame came long after its world was loaded made only these, round mp-net-parity2).
+    const int made = std::min(passes, 10);
+    const Uint32 first = ambientLast_ + Uint32(passes - made) * kVehicleTickMs;
     ambientLast_ += Uint32(passes) * kVehicleTickMs;
-    passes = std::min(passes, 10); // no long catch-up after a stall
+    passes = made;
     std::vector<AmbientCell> changed;
     std::vector<int> sounds;
     // seg2:05A8 -> seg8:7F7D after every change of the view: the list of animated objects
@@ -847,8 +856,11 @@ void GameScreen::draw() {
         for (size_t i = 0; i < 8; ++i) letters[i] = kPortraitLetters[i]; // seg2:2D43
         estates_.draw(estateRows(), letters);
     }
-    // seg7:674D: the window follows the one-reel spin (seg2:6426).
-    if ((game_.phase() == Game::Phase::Risiko && slot_.stopped(slotNow)) || risiko_.blinking(now))
+    // seg7:674D: the window follows the one-reel spin: seg2:6426 returns only when its window
+    // has closed (the loop seg2:65C4..667D runs until DS:A780 = 0), then seg7:680B creates
+    // the Risiko window. Nothing of it shows before or over the slot window.
+    if (risikoWindowShown(game_.phase() == Game::Phase::Risiko, game_.spinSerial() == seenSpin_, slot_.active(slotNow))
+        || risiko_.blinking(now))
         risiko_.draw(game_.risiko().shownLight, game_.risiko().shownButton, now); // the last repaint
     else if (const Notice* n = messages_.open() ? messages_.front() : nullptr; n && n->text >= 41001 && n->text <= 41003)
         risiko_.drawResult(now); // seg7:69DE / 6AE3 / 6B52: the window stays behind its result text

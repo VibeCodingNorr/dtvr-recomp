@@ -16,6 +16,9 @@ const SceneRecord& kLever = kBilanzLever;
 // device has not finished it, so a stalled device cannot hold a computers-only show.
 // The longest voice of the show (Bilanz_D, German data) lasts 19.6 s.
 constexpr int kVoicePassLimit = 60000 / int(kSceneStepMs);
+// RECOMP: a following client makes the host's passes of one host frame at once; a bound per
+// frame only against a corrupt record (the host makes about one per 20 ms).
+constexpr int kFollowPassLimit = 1000;
 
 } // namespace
 
@@ -23,7 +26,7 @@ BalanceView::BalanceView(SDL_Renderer* renderer, const fs::path& root, char lang
     : renderer_(renderer), root_(root), language_(language), canvasWidth_(canvasWidth), canvasHeight_(canvasHeight) {}
 
 bool BalanceView::start(int intro, const std::vector<Game::BalanceEntry>& entries, int closing, bool humans,
-                        SoundPlayer* sound, Uint32 now, Commands commands) {
+                        SoundPlayer* sound, Uint32 now, Commands commands, bool followHost) {
     active_ = false;
     const fs::path butt("butt");
     Surface scene = loadBmp(findCaseInsensitive(root_, butt / "bil_leer.bmp")); // DS:7CDA
@@ -50,6 +53,9 @@ bool BalanceView::start(int intro, const std::vector<Game::BalanceEntry>& entrie
     endAfterPass_ = false;
     pass_ = 0;
     nextPass_ = now;
+    progress_ = host_ = BalanceProgress{};
+    following_ = followHost;
+    clickMark_ = escapeMark_ = false;
     voice(std::string("bilanz_") + char('a' + intro_)); // seg8:8C74, before the loop
     players_.start(entries);
     return true;
@@ -68,6 +74,7 @@ void BalanceView::voice(const std::string& name) {
 
 void BalanceView::click() {
     if (!active_) return;
+    clickMark_ = true; // recorded with the next pass (BalanceProgress::clicks)
     if (closingPart()) { finish(); return; } // seg8:986C after the pump
     players_.click(); // DS:8D5C: used by the next pass that looks (seg8:8D17, 8DF4)
 }
@@ -75,6 +82,7 @@ void BalanceView::click() {
 void BalanceView::escape(Uint32) {
     if (!active_) return;
     if (closingPart()) { finish(); return; }      // seg8:984E
+    escapeMark_ = true; // recorded with the next pass (BalanceProgress::escapes)
     endAfterPass_ = players_.clickPending();      // DS:8D5C survives the jump (seg8:9253)
     enterClosing();
 }
@@ -133,24 +141,55 @@ void BalanceView::enterClosing() { // seg8:925C..93CA (DS:A6F2 = 1 at seg8:92A1)
 }
 
 void BalanceView::runPasses(Uint32 now) {
+    if (following_) {
+        followPasses();
+        return;
+    }
     // A pass takes at least 20 ms (seg8:91F0 / 97EB); after a stall the original goes on
     // with the next pass instead of catching up.
-    PlayersIo io(*this);
     for (int n = 0; active_ && n < 3 && int(now - nextPass_) >= 0; ++n) {
         nextPass_ += kSceneStepMs;
-        if (stage_ == Stage::Players) {
-            const bool closing = players_.pass(io);
-            ++pass_;
-            board_ = players_.board(); // DS:8D5E, repainted at once (seg8:8FCA UpdateWindow)
-            if (closing) enterClosing(); // seg8:8E28 -> 925C
-        } else {
-            const bool timedOut = closingPart_.pass(io);
-            ++pass_;
-            if (closingPart_.graph()) board_ = kBoardGraph; // seg8:954C
-            if (timedOut || endAfterPass_) finish();       // seg8:9857 / 986C
-        }
+        onePass();
     }
     if (int(now - nextPass_) > int(5 * kSceneStepMs)) nextPass_ = now;
+}
+
+void BalanceView::onePass() {
+    progress_.clicks.record(clickMark_);
+    progress_.escapes.record(escapeMark_);
+    clickMark_ = escapeMark_ = false;
+    PlayersIo device(*this);
+    BalanceFollowIo io(device, progress_, following_ ? &host_ : nullptr);
+    if (stage_ == Stage::Players) {
+        const bool closing = players_.pass(io);
+        ++pass_;
+        board_ = players_.board(); // DS:8D5E, repainted at once (seg8:8FCA UpdateWindow)
+        if (closing) enterClosing(); // seg8:8E28 -> 925C
+    } else {
+        const bool timedOut = closingPart_.pass(io);
+        ++pass_;
+        if (closingPart_.graph()) board_ = kBoardGraph; // seg8:954C
+        if (timedOut || endAfterPass_) finish();       // seg8:9857 / 986C
+    }
+    ++progress_.passes;
+}
+
+void BalanceView::followHost(const BalanceProgress& host) {
+    if (!active_ || !following_) return;
+    host_ = host;
+    followPasses();
+}
+
+void BalanceView::followPasses() {
+    // The host's input before the pass it came before (seg8:99AC..99DC in its pump), then
+    // the pass; a click or Escape that ended the host's closing part ends the show there,
+    // which the host's ShowState then ends here (GameWindow::followHostShow).
+    for (int n = 0; active_ && n < kFollowPassLimit && host_.made(progress_.passes); ++n) {
+        const int32_t pass = progress_.passes;
+        if (host_.clickBefore(pass)) click();
+        if (active_ && host_.escapeBefore(pass)) escape(0);
+        if (active_) onePass();
+    }
 }
 
 void BalanceView::draw(Uint32 now) {

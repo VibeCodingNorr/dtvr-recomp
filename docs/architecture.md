@@ -1075,6 +1075,65 @@ device the poses differ; `tests/protocol_test.cpp`: the bounds). Two-process run
 directory APO1): 493 pairs identical, 0 differing, the show master's box included (the 141
 misaligned pairs are the set-up before the game and the run's last frame).
 
+### Network game: Risiko, year balance, Flugzeug panel, ambient phase (round mp-net-parity2, protocol 18)
+
+Tester report "pixel parity 2" (private analysis directory) found four differences between the
+host's and a client's window; each is fixed so that both show what the hotseat window shows.
+
+- *Risiko's slot window* (F1). The card's spin (seg7:6776 -> seg2:6426(1, 5, 0)) is never
+  pending (no FinishSpin: the game is in `Phase::Risiko` while its window runs), so a
+  following window (`SlotTiming::Mode::Follow`) ended its follow at once (`endFollow` before
+  the lever: closed) and drew the empty Risiko window for the 8.6 s the owner's slot machine
+  ran. A follower now ends a spin only when the game has left it and is not in Risiko
+  (`followedSpinOver`, src/slot_timing.hpp); it takes the owner's lever, stop key and
+  slide-out like any spin. rally.exe's order, verified: seg2:6426 loops seg2:65C4..667D until
+  DS:A780 = 0 (its window closed) and returns; only then seg7:680B creates the Risiko window.
+  So the Risiko window is drawn only after the card's slot window has been shown and has
+  closed (`risikoWindowShown`), in every window including hotseat (it used to appear over the
+  slot machine once the reel stopped; a presentation fix, no rule changes).
+- *Year balance poses* (F2). BILANZ's loop asks the voice device whether the voice plays
+  (seg1:3E64 at seg8:8D03 / 8D65 / 8DC8 / 8E85 / 8FE2, closing part 9408 / 943B / 956A / 965B)
+  and whether it talks (seg1:4071 at seg8:8D2B / 9408); a client's own device answered at
+  other passes, so the show master stood differently (run PF_Y: 136 pairs). As the
+  announcement since protocol 17, every window records these answers in call order and the
+  Enter / Escape that came before each pass (`BalanceProgress`, src/balance_follow.hpp: four
+  `AnnounceCalls`, one click and one Escape call per pass); the host sends it
+  (`ShowState::balanceProgress`, protocol 18, the same bounded decoder per record, passes >= 0;
+  the encoder refuses an invalid record). A client's balance (`BalanceView::start(...,
+  followHost)`) makes exactly the passes the host has made, applies the host's click / Escape
+  before the pass they came before and takes the host's answer of each call (its own device
+  only for a call the record no longer holds); its voices still play. Host and hotseat ask
+  their device as before; the record is bookkeeping only (`tests/balance_follow_test.cpp`).
+- *Panel distance after a client's Flugzeug* (F3). The hold of PLINFO's distance after the
+  landing (seg3:3302 without seg5:607B in seg3:3277-3361, repaint after the town dialog
+  seg2:1592 / 1424) was decided by `Game::flightReturnPending` when the vehicle was placed;
+  at the host the remote owner's FlightReturn could be made while the host's own balloon still
+  flew, so the host showed the new distance (26) and the client the held one (30, as
+  hotseat). The hold now follows the window's own balloon: a Flugzeug carry (the carried
+  player is the one whose turn it is, `Game::CarryEvent::turn`) marks his next placement
+  (`PanelDistance::landed`). A host that had drawn its loaded game before the lobby's start had
+  no distance record (the start resets it, the vehicles already stood there, no placement
+  followed) and showed the live field; a started or loaded game now notes every player's field
+  (`GameScreen::loadDriverSprites`; in hotseat the first placement wrote the same field).
+- *Ambient animations of a resumed game* (F5). The host's world is reloaded at the network
+  start before its first `setFrameHostMs`, so its ambient clock started at 0 and the first pass
+  made 10 of 688 passes but reported the list as started at 0; the client could not catch up
+  (beyond the 5 s bound, and from a phase the host never ran). `tickAmbient`'s list start is now
+  the clock of the first pass it makes after a stall (hotseat unaffected: the value is only the
+  network's `ambientOrigin`).
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, crafted saves of the
+tester, isolated XDG; private analysis directory runs P2_*, classified as the tester's: REAL =
+a difference that is neither a misaligned frame, a stamp lag nor a small map blob): Risiko owned
+by the client (P2_R) 0 REAL (the slot window shown on both, one pair a slide step apart: lag),
+by the host (P2_RH) 440 of 440 aligned pairs identical; year balance (P2_Y) 0 REAL in the 571
+balance shots (2 REAL pairs are F9, the panel digit at an arrival, before the balance);
+Flugzeug owned by the client (P2_F) 0 REAL (30 on both until the town dialog closes), by the
+host (P2_FH) 408 of 408 identical; resumed game with Animations on (P2_A) 0 REAL (was 103,
+windmills). What remains is the tester's F4 (the resting vehicle's frame phase, small blobs).
+An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
+same 639 lines before and after the round.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

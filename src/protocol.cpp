@@ -199,6 +199,10 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, a.keyPass);
         writeCalls(o, a.talk);
         writeCalls(o, a.cue);
+        const BalanceProgress& b = s.balanceProgress; // protocol 18
+        if (b.passes < 0) throw std::length_error("protocol: balance passes out of range");
+        wire::i32(o, b.passes);
+        for (const AnnounceCalls* c : {&b.voice, &b.talk, &b.clicks, &b.escapes}) writeCalls(o, *c);
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -400,6 +404,9 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ok = ok && r.i32(a.passes, 0, kInt);
         for (int32_t& e : a.entered) ok = ok && r.i32(e, -1, kInt);
         ok = ok && r.u32(a.keys) && r.i32(a.keyPass, -1, kInt) && readCalls(r, a.talk) && readCalls(r, a.cue);
+        BalanceProgress& b = s.balanceProgress; // protocol 18
+        ok = ok && r.i32(b.passes, 0, kInt);
+        for (AnnounceCalls* c : {&b.voice, &b.talk, &b.clicks, &b.escapes}) ok = ok && readCalls(r, *c);
         put(std::move(m));
         break;
     }

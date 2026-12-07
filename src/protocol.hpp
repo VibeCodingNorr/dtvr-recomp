@@ -20,12 +20,13 @@
 #include <vector>
 
 #include "announce_show.hpp"
+#include "balance_follow.hpp"
 #include "input_anchor.hpp"
 #include "slot_timing.hpp"
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 17; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 18; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -45,6 +46,8 @@ constexpr uint16_t kProtocolVersion = 17; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     announcement loop, followed by the clients)
                                          // 17: Show.announceProgress.talk / cue (the host
                                          //     loop's talk / cue answers, the poses)
+                                         // 18: Show.balanceProgress (the host's year
+                                         //     balance, followed by the clients)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -187,6 +190,9 @@ struct ShowState {
     // client's loop leaves its states at the host's passes and makes no pass ahead of it;
     // protocol 17: with its talk / cue answers (the show master's poses).
     AnnounceProgress announceProgress;
+    // Protocol 18: the host window's running year balance (BalanceView::progress): a client's
+    // show makes the host's passes with its device answers and input (balance_follow.hpp).
+    BalanceProgress balanceProgress;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
@@ -194,7 +200,7 @@ struct ShowState {
                && viewX == o.viewX && viewY == o.viewY && viewZoom == o.viewZoom && computerOps == o.computerOps && views == o.views
                && animations == o.animations && computerCloses == o.computerCloses && announceSeed == o.announceSeed
                && ambientX == o.ambientX && ambientY == o.ambientY && ambientSince == o.ambientSince
-               && announceProgress == o.announceProgress;
+               && announceProgress == o.announceProgress && balanceProgress == o.balanceProgress;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

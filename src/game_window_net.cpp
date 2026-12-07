@@ -100,6 +100,7 @@ ShowState GameWindow::hostShow() {
     s.announceProgress = screen_.announcement().progress(); // protocol 16
     s.finishActive = screen_.finish().active();
     s.balanceActive = screen_.balance().active();
+    s.balanceProgress = screen_.balance().progress(); // protocol 18
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
     const GameScreen::MapView view = screen_.mapView(); // the one screen's view (protocol 11)
     s.viewX = view.x;
@@ -258,6 +259,9 @@ void GameWindow::followHost(bool eventsPart) {
         // Protocol 16: the running announcement (the host's count) follows the host's loop.
         if (screen_.announcement().active() && show->announceActive && show->announceSerial == shows_.announceSerial)
             screen_.announcement().followHost(show->announceProgress);
+        // Protocol 18: the running year balance follows the host's show likewise.
+        if (screen_.balance().active() && show->balanceActive && show->balanceSerial == shows_.balanceSerial)
+            screen_.balance().followHost(show->balanceProgress);
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;

@@ -52,8 +52,9 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
         } else if (!linked || (at.x != gameTarget.x && at.y != gameTarget.y)) {
             legs.clear();
             at = gameTarget;
-            // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361).
-            panelDistance_.placed(p, field, p == game_.currentPlayer() && game_.flightReturnPending());
+            // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361): held after
+            // Flugzeug's balloon (advanceBalloon, PanelDistance::landed).
+            panelDistance_.placed(p, field);
             air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
             airSet_[size_t(p)] = true;
             if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
