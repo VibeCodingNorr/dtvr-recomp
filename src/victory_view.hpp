@@ -10,6 +10,7 @@
 #include "window_border.hpp"
 
 #include "finale_scenes.hpp"
+#include "victory_follow.hpp"
 #include "record_canvas.hpp"
 #include "sdl_assets.hpp"
 #include "voice_sync.hpp"
@@ -31,8 +32,9 @@ public:
     void setDac(const DacColours* dac) { dac_ = dac; }
     VictoryView(SDL_Renderer* renderer, const std::filesystem::path& root, char language, const int& canvasWidth, const int& canvasHeight);
     // `ranking` lists slots best first (seg1:8EE1); false when the pictures are missing.
-    // SIEG.WAV starts at `now` (seg7:7BC0, just before the loop).
-    bool start(const std::vector<int>& ranking, Uint32 now);
+    // SIEG.WAV starts at `now` (seg7:7BC0, just before the loop). RECOMP: `followHost` for a
+    // network client's window (followHost, victory_follow.hpp).
+    bool start(const std::vector<int>& ranking, Uint32 now, bool followHost = false);
     bool active() const { return active_; }
     void stop() { active_ = false; }
     // seg7:73C5: with subtitles on, seg6:160B(hwnd, 0, -22) lifts the centred window.
@@ -45,6 +47,14 @@ public:
     // once the first pass set DS:9CDE (seg7:7CE9).
     bool closes(const SDL_Event& event, Uint32 now) const;
     void draw(Uint32 now);
+    // RECOMP (network game, protocol 19): the show as far as it has come (recorded in every
+    // window; the host sends it). A following client makes the host's passes with the host's
+    // device answers and none ahead of it; it has no clock of its own and is ended by the host.
+    const VictoryProgress& progress() const { return progress_; }
+    bool following() const { return following_; }
+    // `hostActive` false: the host's window has no victory (yet, or no more: once it had one,
+    // this one ends as well).
+    void followHost(const VictoryProgress& host, bool hostActive);
 
 private:
     SpriteLookup borderSprites_;
@@ -65,6 +75,8 @@ private:
     Uint32 started_ = 0, lastPass_ = 0;
     bool active_ = false;
     bool firstPass_ = false; // DS:9CDE
+    VictoryProgress progress_, host_; // RECOMP: this window's record, the host's (following)
+    bool following_ = false, hostSeen_ = false;
 };
 
 } // namespace dtvr

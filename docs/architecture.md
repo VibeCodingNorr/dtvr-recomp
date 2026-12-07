@@ -1134,6 +1134,72 @@ windmills). What remains is the tester's F4 (the resting vehicle's frame phase, 
 An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
 same 639 lines before and after the round.
 
+### Network game: vehicle frames, finish, victory, balance input order (round mp-net-parity3, protocol 19)
+
+The rest of the tester's "pixel parity 2" findings and the victory, which no run had reached.
+
+- *The resting vehicles' frame phase* (F4). Each vehicle animates in every pass (seg2:4F7D ->
+  seg2:16C1, `src/vehicle_anim.hpp`); a new animation starts from frame 0 at the pass that
+  selects it (seg2:2B30). A window selects it when it draws the change, so two causes gave a
+  client another phase than the host. (1) A resumed game: the client drew its own default game
+  (every vehicle on the start field, facing right) before the host's mirror came; the
+  host's vehicles had started from pass 0 of its clock (`setFrameClock`), the client's selected
+  the loaded game's facings at the mirror's pass (run P3_F4a: start 678 against 0, 429 of 430
+  pairs). The client starts them again from pass 0 when the first mirror is applied
+  (`GameScreen::restartVehicleAnimations`). (2) A drive whose step started or ended at another
+  host frame at the client: an owner's own keys drive his window before the host replays them
+  (run P3_FB: the arrival selected at pass 1683 against the host's 1686, 85 pairs). The host
+  sends every vehicle's animation as its window drew it last (`ShowState::vehicleAnims`:
+  key, start pass, frame and countdown, `VehicleAnimState`; protocol 19, bounded: key -1..20,
+  frame 0..3, countdown -8..8) and a client's vehicle that has selected the same key takes the
+  host's (`VehicleAnimation::adopt`, in `drawMapSprites`); while the keys differ (the drive
+  itself, a few passes) it keeps its own.
+- *The finish window's passes* (F6). ZIEL's loop seg7:3536..367C asks no device: a pass moves
+  the car 2 pixels (seg7:3564), steps the records (seg7:35B6) and waits 20 ms (seg6:0CDF at
+  seg7:35E0); it ends when the car is gone (seg7:3546) or DS:A29C is cleared by a key. So the
+  passes made are the whole show. A client's window ran them on its own clock from its own
+  start frame and was a pass off every few runs. The host sends its window's passes
+  (`ShowState::finishPasses`); a client's finish (`FinishView::start(..., followHost)`) has no
+  clock of its own, makes exactly the host's passes in the host frame it shows
+  (`FinishView::followHost`) and is ended by the host's end, as before.
+- *The victory* (SIEG, seg7:7250). Each pass of its loop (seg7:7BCD..7D6E) asks the voice device
+  of SIEG.WAV whether the speaker talks (seg1:4071 at seg7:7BFF: record 10 to frame 0,
+  countdown 2), whether a cue is due (seg1:414C at seg7:7C20) and, only when none is, whether the
+  voice still plays (seg1:3E64 at seg7:7C2C, skipped by seg7:7C28; a cue or the end: frame 1,
+  countdown 2); after pass 5000 it sends itself VK_RETURN (seg7:7D4E). The same cause as the
+  year balance's poses (F2). Every window records these answers in call order
+  (`VictoryProgress`, `src/victory_follow.hpp`: the passes and three `AnnounceCalls`); the host
+  sends them with its window's state (`ShowState::victoryActive` / `victoryProgress`, protocol
+  19, the same bounded record decoder). A client's victory (`VictoryView::start(...,
+  followHost)`) makes exactly the host's passes with the host's answers (its own device only for
+  a call the record no longer holds), takes no key (skipping is the host's, as for the other
+  shows) and ends when the host's victory has ended. The host's end leads it to the title, which
+  ends its session (`openTitle` -> `endNetworkGame`) before another state is sent, so a client
+  also ends a following victory when the connection is gone. Host and hotseat ask their device as
+  before (`tests/victory_follow_test.cpp`).
+- *The year balance's input order* (round mp-net-parity2's open edge). BILANZ's pump
+  (seg8:99AC..99DC) handles a click (DS:8D5C) and Escape (DS:A6F2 = 0: the closing part,
+  seg8:925C) in the order they come; in the closing part either ends the show (seg8:984E /
+  986C). The record held one click flag and one Escape flag per pass, so a host's Escape then
+  click (the show ended) was replayed at a client as click then Escape (the closing part ran
+  on). Now a pass records a click before its first Escape, that Escape and an input after it
+  or in the closing part (`BalanceInput`, `BalanceProgress::ends`, protocol 19), and a client
+  replays them in that order (`replayBalanceInput`; `tests/balance_follow_test.cpp` checks every
+  order of up to four inputs in both parts).
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the tester's crafted
+saves, isolated XDG; private analysis directory runs P3_*; REAL as the tester classifies it):
+Zucker card owned by the client in a resumed game (P3_F4a, the first fix only) 422 of 427 aligned
+pairs identical, no vehicle difference (was 429 of 430 with another frame phase), the 5 REAL
+pairs the card film's frame (the tester's F8, not taken up); card shop owned by the host
+(P3_F4b) and the client (P3_F4c, both first fix only) 0 REAL, 0 frame differences in F4b; finish
+owned by the client (P3_FB, final) 851 identical, 0 REAL, 1 frame-phase lag pair (was 85), owned
+by the host (P3_FH) 845 of 845 identical; victory after the client's Master-Rallye finish
+(P3_VB, crafted save with no stage left, final) 999 victory shots on each side, 1508 identical,
+0 REAL, the victory run out to pass 5000 on both and the client's ended by the host's end.
+An all-computer hotseat game (4 computers, seed 21, ComputerTempo 4, 20,000 frames) logs the
+same 639 lines with the branch as with main.
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

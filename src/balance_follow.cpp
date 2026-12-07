@@ -13,6 +13,11 @@ bool BalanceProgress::escapeBefore(int32_t pass) const {
     return escapes.answer(pass, v) && v;
 }
 
+bool BalanceProgress::endBefore(int32_t pass) const {
+    bool v = false;
+    return ends.answer(pass, v) && v;
+}
+
 bool BalanceFollowIo::voicePlaying() {
     bool v = false;
     if (!host_ || !host_->voice.answer(own_.voice.calls, v)) v = device_.voicePlaying();

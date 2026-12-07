@@ -73,6 +73,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     ownerBusy_ = false;
     ownerAwait_ = 0;
     remoteSlot_ = slot;
+    mirrorAnimsRestarted_ = false;
     play_.input().setRemote([this](CommandKind kind, int a, int b) { if (netClient_) netClient_->submit(kind, a, b); }, slot);
     play_.hostClock().setPolicy(AckPolicy::Mirror);
     play_.hostClock().setMirrorHook([this](const ClockStep& step) {
@@ -99,6 +100,10 @@ ShowState GameWindow::hostShow() {
     s.announceActive = screen_.announcement().active();
     s.announceProgress = screen_.announcement().progress(); // protocol 16
     s.finishActive = screen_.finish().active();
+    s.finishPasses = s.finishActive ? screen_.finish().passes() : 0; // protocol 19
+    s.victoryActive = screen_.victory().active();
+    if (s.victoryActive) s.victoryProgress = screen_.victory().progress();
+    s.vehicleAnims = screen_.vehicleAnimations();
     s.balanceActive = screen_.balance().active();
     s.balanceProgress = screen_.balance().progress(); // protocol 18
     s.slot = screen_.slotShow(); // the host's own spin, or a network player's as he reported it
@@ -231,6 +236,10 @@ void GameWindow::updateNet() {
         updateHeldReplay(); // a held input whose point this window has reached now
         updateHeldComputerStep(); // a computer's window step held until the drive is there
         netClient_->update();
+        if (!mirrorAnimsRestarted_ && netClient_->mirrored()) { // the host's game is here
+            mirrorAnimsRestarted_ = true;
+            screen_.restartVehicleAnimations();
+        }
         if (const TickMessage* f = netClient_->frame()) // the host frame shown: its clocks
             screen_.followFrame(f->hostMs, f->presentationMs, f->sceneMs, SDL_GetTicks());
         traceRevision(netClient_->frameTaken() ? "frame" : "frame-none");
@@ -239,6 +248,11 @@ void GameWindow::updateNet() {
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
+            // The host's end of the victory ends its session (openTitle): the show is over.
+            if (screen_.victory().active() && screen_.victory().following()) {
+                screen_.victory().stop();
+                victoryShown_ = false;
+            }
             openTitle(); // ends the network game (endNetworkGame)
         }
     }
@@ -262,11 +276,16 @@ void GameWindow::followHost(bool eventsPart) {
         // Protocol 18: the running year balance follows the host's show likewise.
         if (screen_.balance().active() && show->balanceActive && show->balanceSerial == shows_.balanceSerial)
             screen_.balance().followHost(show->balanceProgress);
+        // Protocol 19: the running finish and victory likewise.
+        if (screen_.finish().active() && show->finishActive && show->finishSerial == shows_.finishSerial)
+            screen_.finish().followHost(show->finishPasses);
+        screen_.victory().followHost(show->victoryProgress, show->victoryActive);
         screen_.followSlot(show->slot); // another player's spin as his window plays it
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;
         hostComputerCloses_ = show->computerCloses;
         screen_.followAmbientOrigin({show->ambientX, show->ambientY, show->ambientSince});
+        screen_.followVehicleAnimations(show->vehicleAnims); // protocol 19
         followHostSettings(*show);
     }
 }

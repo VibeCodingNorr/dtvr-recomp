@@ -17,7 +17,7 @@ constexpr int kWidth = 0x1E0, kHeight = 0x168, kWindowW = 0x1F0, kWindowH = 0x17
 VictoryView::VictoryView(SDL_Renderer* renderer, const fs::path& root, char language, const int& canvasWidth, const int& canvasHeight)
     : renderer_(renderer), root_(root), language_(language), canvasWidth_(canvasWidth), canvasHeight_(canvasHeight) {}
 
-bool VictoryView::start(const std::vector<int>& ranking, Uint32 now) {
+bool VictoryView::start(const std::vector<int>& ranking, Uint32 now, bool followHost) {
     active_ = false;
     if (ranking.empty()) return false;
     const fs::path butt("butt");
@@ -54,6 +54,9 @@ bool VictoryView::start(const std::vector<int>& ranking, Uint32 now) {
     voice_ = findVoiceSync(sync_, "sieg.wav"); // seg1:3579 selects the sync.dat record
     started_ = lastPass_ = now;
     firstPass_ = false;
+    progress_ = host_ = VictoryProgress{};
+    following_ = followHost;
+    hostSeen_ = false;
     active_ = true;
     return true;
 }
@@ -69,12 +72,16 @@ bool VictoryView::closes(const SDL_Event& event, Uint32) const {
 void VictoryView::runPass() {
     // seg7:7BFF..7C46 read the voice position at this pass (seg1:3F46: the device's bytes,
     // or on the TimerCount path the milliseconds since the voice started).
+    // The questions in the loop's order (victory_follow.hpp); a following client takes the
+    // host's answers.
     const uint32_t elapsed = lastPass_ - started_;
     const VoiceDevice device = device_ ? device_() : VoiceDevice{};
-    const bool talking = voice_ && voiceSyncTalking(*voice_, elapsed, device);
-    const bool cue = voice_ && voiceSyncCue(*voice_, elapsed, device);
-    const bool playing = voice_ && voiceSyncPlaying(*voice_, elapsed, device);
-    scene_->pass(talking, cue, playing);
+    VictoryDevice ask;
+    ask.talking = [&] { return voice_ && voiceSyncTalking(*voice_, elapsed, device); };
+    ask.cue = [&] { return voice_ && voiceSyncCue(*voice_, elapsed, device); };
+    ask.playing = [&] { return voice_ && voiceSyncPlaying(*voice_, elapsed, device); };
+    const VictoryAnswers a = victoryPass(progress_, following_ ? &host_ : nullptr, ask);
+    scene_->pass(a.talking, a.cue, a.playing);
     const std::vector<PaintRecord> records = scene_->records();
     // seg7:7C8F restore, seg7:7CBD draw changed records, seg7:7CC9 wait, then on the
     // first pass DS:9CDE = 1 with InvalidateRect + UpdateWindow (WM_PAINT seg7:811B
@@ -87,13 +94,30 @@ void VictoryView::runPass() {
 }
 
 void VictoryView::update(Uint32 now) {
-    if (!active_ || !scene_) return;
+    if (!active_ || !scene_ || following_) return; // a following client: followHost
     if (now - lastPass_ > 10 * kSceneStepMs) lastPass_ = now - kSceneStepMs; // no long catch-up after a stall
     while (active_ && now - lastPass_ >= kSceneStepMs) {
         lastPass_ += kSceneStepMs;
         runPass();
         // seg7:7D4E: after pass 0x1388 the window gets VK_RETURN and is destroyed.
         if (scene_->done()) active_ = false;
+    }
+}
+
+void VictoryView::followHost(const VictoryProgress& host, bool hostActive) {
+    if (!active_ || !scene_ || !following_) return;
+    if (!hostActive) {
+        if (hostSeen_) active_ = false; // the host's show ended (a key or seg7:7D4E)
+        return;
+    }
+    hostSeen_ = true;
+    host_ = host;
+    // The host's passes of one host frame at once; the bound only against a corrupt record.
+    for (int n = 0; active_ && n < 1000 && host_.made(progress_.passes); ++n) {
+        // The voice position of the pass the host made (the same 20 ms steps from the start).
+        lastPass_ = started_ + uint32_t(progress_.passes + 1) * kSceneStepMs;
+        runPass();
+        if (scene_->done()) active_ = false; // seg7:7D4E, as the host's
     }
 }
 

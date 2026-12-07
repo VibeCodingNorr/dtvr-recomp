@@ -47,6 +47,8 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         if (frameClock_ && anim_[size_t(p)].key() < 0) anim_[size_t(p)].select(key, 0);
         if (rephase) anim_[size_t(p)].rephase(key, tick, 4 - p); // seg2:5E55-5E7D: +0x1E = 4 - slot
         else anim_[size_t(p)].select(key, tick);
+        if (hostAnims_ && (*hostAnims_)[size_t(p)].key == anim_[size_t(p)].key()) // RECOMP: a client
+            anim_[size_t(p)].adopt((*hostAnims_)[size_t(p)]);
         const int frameNo = anim_[size_t(p)].frame(tick) + 1;
         const std::string name = std::string(1, kPortraitLetters[p]) + (air.plane() ? "F" : "")
                                  + kFacing[facing] + std::to_string(frameNo);
@@ -83,6 +85,12 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         }
     }
     SDL_RenderSetClipRect(renderer_, nullptr);
+}
+
+std::array<VehicleAnimState, kPlayerSlots> GameScreen::vehicleAnimations() const {
+    std::array<VehicleAnimState, kPlayerSlots> s;
+    for (size_t p = 0; p < s.size(); ++p) s[p] = anim_[p].state();
+    return s;
 }
 
 // The Nägel window's WM_PAINT (seg3:24AD) stretches 0x60 x 0x60 pixels of the map DIB

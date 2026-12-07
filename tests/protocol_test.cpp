@@ -254,8 +254,12 @@ int main() {
         show.balanceActive = true;
         CHECK(roundTrip(ShowMessage{show}, towns, out) && std::get<ShowMessage>(out).show == show);
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
+        // Protocol 19 at the end: finish passes, victory flag, an empty VictoryProgress, eight
+        // vehicle animations.
+        constexpr size_t kAnimBytes = kPlayerSlots * 16;
+        constexpr size_t kTail19 = 4 + 1 + 4 + 3 * (4 + 4 + 1 + 1) + kAnimBytes;
         auto badShow = ProtocolCodec::encode(ShowMessage{show});
-        badShow[badShow.size() - 31] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
+        badShow[badShow.size() - kTail19 - 10 - 31] = 2; // a flag (viewZoom, before the clock, the count, views) is 0 or 1
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badShow.begin() + 4, badShow.end()), board, towns, out, error));
         // Protocol 15: the host's light seed and ambient list origin go through; an ambient
         // origin below -1 is refused.
@@ -270,7 +274,8 @@ int main() {
         CHECK(!(seeded == show));
         badShow = ProtocolCodec::encode(ShowMessage{seeded});
         constexpr size_t kCallsBytes = 2 * (4 + 4 + 1 + 1); // protocol 17: two empty AnnounceCalls
-        constexpr size_t kBalanceBytes = 4 + 4 * (4 + 4 + 1 + 1); // protocol 18: an empty BalanceProgress, at the end
+        // Protocol 18 / 19: an empty BalanceProgress and the protocol 19 part, at the end.
+        constexpr size_t kBalanceBytes = 4 + 5 * (4 + 4 + 1 + 1) + kTail19;
         constexpr size_t kProgressBytes = 4 + 4 * AnnounceProgress::kStates + 4 + 4 + kCallsBytes; // protocol 16
         badShow[(badShow.size() - kBalanceBytes) - kProgressBytes - 9] = 0xFF; // ambientX's high byte: -... below -1
         badShow[(badShow.size() - kBalanceBytes) - kProgressBytes - 12] = 0x00;
@@ -354,6 +359,7 @@ int main() {
                 b.talk.record(i % 7 < 3);
                 b.clicks.record(i == 95);
                 b.escapes.record(false);
+                b.ends.record(false);
             }
             CHECK(b.valid() && b.clickBefore(95) && !b.clickBefore(96) && !b.escapeBefore(10));
             CHECK(roundTrip(ShowMessage{balance}, towns, out) && std::get<ShowMessage>(out).show == balance);
@@ -362,15 +368,16 @@ int main() {
                 return ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
             };
             const auto good = ProtocolCodec::encode(ShowMessage{balance});
-            // At the end: escapes (one call value, no toggle: 10 bytes), clicks (two toggles: 18).
-            const size_t clicksAt = good.size() - 10 - 18;
+            // At the end: escapes and ends (one call value, no toggle: 10 bytes each), clicks
+            // (two toggles: 18), then the protocol 19 part.
+            const size_t clicksAt = good.size() - kTail19 - 10 - 10 - 18;
             auto bad = good;
             bad[clicksAt + 10] = 120; // the first toggle at call 120 == calls
             CHECK(!decodes(bad));
             bad = good;
             bad[clicksAt - 1] = 0x80; // the talk record's last toggle negative
             CHECK(!decodes(bad));
-            const size_t passesAt = good.size() - 10 - 18 - (10 + 4 * b.talk.toggles.size()) - (10 + 4) - 4;
+            const size_t passesAt = clicksAt - (10 + 4 * b.talk.toggles.size()) - (10 + 4) - 4;
             CHECK(good[passesAt] == 120);
             bad = good;
             bad[passesAt + 3] = 0x80; // passes < 0
@@ -381,6 +388,98 @@ int main() {
             b.clicks.toggles.push_back(3); // out of order: the encoder refuses it
             bool threw = false;
             try { ProtocolCodec::encode(ShowMessage{balance}); } catch (const std::length_error&) { threw = true; }
+            CHECK(threw);
+        }
+        // Protocol 19: the host's finish passes and victory go through; a negative pass count,
+        // a flag out of range, a victory record with a toggle beyond its calls or a short one
+        // is refused, an invalid one is not encoded.
+        {
+            ShowState finale = followed;
+            finale.finishActive = true;
+            finale.finishPasses = 421;
+            finale.victoryActive = true;
+            VictoryProgress& v = finale.victoryProgress;
+            v.passes = 300;
+            for (int i = 0; i < 300; ++i) {
+                v.talk.record(i % 9 < 4);
+                v.cue.record(i == 200);
+                if (i != 200) v.playing.record(i < 290);
+            }
+            CHECK(v.valid() && v.playing.calls == 299);
+            CHECK(roundTrip(ShowMessage{finale}, towns, out) && std::get<ShowMessage>(out).show == finale
+                  && std::get<ShowMessage>(out).show.finishPasses == 421);
+            CHECK(!(finale == followed));
+            ShowState moved = finale;
+            ++moved.finishPasses;
+            CHECK(!(moved == finale)); // every pass is a reason to send
+            auto decodes = [&](const std::vector<uint8_t>& bytes) {
+                return ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
+            };
+            const auto good = ProtocolCodec::encode(ShowMessage{finale});
+            // At the end (before the vehicles): playing (one toggle: 14 bytes), cue (two toggles:
+            // 18), talk (64: 266), the victory's passes, its flag, the finish's passes.
+            const size_t playingAt = good.size() - kAnimBytes - 14;
+            const size_t passesAt = playingAt - 18 - (10 + 4 * v.talk.toggles.size()) - 4;
+            CHECK(good[passesAt] == 300 % 256 && good[passesAt - 1] == 1 && good[passesAt - 5] == 421 % 256);
+            auto bad = good;
+            bad[passesAt + 3] = 0x80; // victory passes < 0
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[passesAt - 1] = 2; // the victory flag is 0 or 1
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[passesAt - 2] = 0x80; // finish passes < 0
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[playingAt + 10] = 44; // the toggle at call 300 > calls 299 (300 = 0x12C: low byte 0x2C)
+            bad[playingAt + 11] = 1;
+            CHECK(!decodes(bad));
+            bad = good;
+            bad.resize(bad.size() - 1);
+            CHECK(!decodes(bad));
+            v.cue.toggles.push_back(5); // out of order: the encoder refuses it
+            bool threw = false;
+            try { ProtocolCodec::encode(ShowMessage{finale}); } catch (const std::length_error&) { threw = true; }
+            CHECK(threw);
+            finale.victoryProgress = VictoryProgress{};
+            finale.finishPasses = -1;
+            threw = false;
+            try { ProtocolCodec::encode(ShowMessage{finale}); } catch (const std::length_error&) { threw = true; }
+            CHECK(threw);
+        }
+        // Protocol 19: the host's vehicle animations go through; a key, base or countdown out
+        // of range is refused, an invalid one is not encoded.
+        {
+            ShowState anims = followed;
+            anims.vehicleAnims[1] = VehicleAnimState{19, 1686, 2, 0};
+            anims.vehicleAnims[3] = VehicleAnimState{VehicleAnimState::kMaxKey, 0xFFFFFFF0u, 3, -3};
+            CHECK(roundTrip(ShowMessage{anims}, towns, out) && std::get<ShowMessage>(out).show == anims
+                  && std::get<ShowMessage>(out).show.vehicleAnims[1].start == 1686);
+            CHECK(!(anims == followed));
+            auto decodes = [&](const std::vector<uint8_t>& bytes) {
+                return ProtocolCodec::decode(std::vector<uint8_t>(bytes.begin() + 4, bytes.end()), board, towns, out, error);
+            };
+            const auto good = ProtocolCodec::encode(ShowMessage{anims});
+            const size_t at = good.size() - kAnimBytes + 16; // vehicle 1: key, start, base, countdown
+            CHECK(good[at] == 19 && good[at + 4] == 1686 % 256 && good[at + 8] == 2);
+            auto bad = good;
+            bad[at] = uint8_t(VehicleAnimState::kMaxKey + 1); // key above the last animation
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at] = 0xFE, bad[at + 1] = bad[at + 2] = bad[at + 3] = 0xFF; // key -2
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at + 8] = 4; // base: frames 0..3
+            CHECK(!decodes(bad));
+            bad = good;
+            bad[at + 12] = 9; // countdown above 8
+            CHECK(!decodes(bad));
+            bad = good;
+            bad.resize(bad.size() - 1);
+            CHECK(!decodes(bad));
+            anims.vehicleAnims[5].base = 7;
+            bool threw = false;
+            try { ProtocolCodec::encode(ShowMessage{anims}); } catch (const std::length_error&) { threw = true; }
             CHECK(threw);
         }
         badShow = ProtocolCodec::encode(ShowMessage{show});

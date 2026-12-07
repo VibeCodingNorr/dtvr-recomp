@@ -370,7 +370,7 @@ void GameWindow::updateFrame(int frame) {
     screen_.victory().update(SDL_GetTicks());
     if (!screen_.title() && play_.game().phase() == Game::Phase::GameOver && stopSequencesDone(stopSequences())
         && !screen_.messages().open()) {
-        if (!victoryShown_) { music_.interrupt("s"); victoryShown_ = screen_.startVictory(SDL_GetTicks()) || true; }
+        if (!victoryShown_) { music_.interrupt("s"); victoryShown_ = screen_.startVictory(SDL_GetTicks(), netClient_ != nullptr) || true; }
         else if (!screen_.victory().active()) { victoryShown_ = false; openTitle(); }
     }
     if (!screen_.title()
@@ -380,7 +380,8 @@ void GameWindow::updateFrame(int frame) {
         music_.interrupt(play_.game().finishMusic());
         // seg2:13E2 follows the reward's message (seg2:13D0); not after the Master-Rallye.
         stopMusic_.afterNotice = play_.game().phase() == Game::Phase::GameOver ? -1 : play_.game().finishNotice();
-        screen_.startFinish(play_.game().finishField(), play_.game().finishPlayer(), SDL_GetTicks());
+        // a network client's follows the host's passes (protocol 19)
+        screen_.startFinish(play_.game().finishField(), play_.game().finishPlayer(), SDL_GetTicks(), netClient_ != nullptr);
         ++shows_.finishSerial; // recomp: counted for a network game's clients
     }
     updateStatement(); // STAT (seg2:07E1 / 12A3): game_window_statement.cpp

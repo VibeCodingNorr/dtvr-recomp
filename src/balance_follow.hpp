@@ -23,18 +23,48 @@ struct BalanceProgress {
     AnnounceCalls voice; // seg1:3E64: the voice still plays
     AnnounceCalls talk;  // seg1:4071: inside a sync.dat talk interval
     // One call per pass: Enter / Space / a left click (DS:8D5C, seg8:99BA / 99D3) or Escape /
-    // a right click (DS:A6F2 cleared, seg8:99AC / 99DC) came before that pass.
-    AnnounceCalls clicks, escapes;
+    // a right click (DS:A6F2 cleared, seg8:99AC / 99DC) came before that pass (BalanceInput:
+    // a click before the pass's first Escape, that Escape, an input after it; protocol 19).
+    AnnounceCalls clicks, escapes, ends;
     bool operator==(const BalanceProgress& o) const {
-        return passes == o.passes && voice == o.voice && talk == o.talk && clicks == o.clicks && escapes == o.escapes;
+        return passes == o.passes && voice == o.voice && talk == o.talk && clicks == o.clicks && escapes == o.escapes
+               && ends == o.ends;
     }
     bool operator!=(const BalanceProgress& o) const { return !(*this == o); }
     bool made(int32_t pass) const { return pass < passes; }
-    bool valid() const { return passes >= 0 && voice.valid() && talk.valid() && clicks.valid() && escapes.valid(); }
+    bool valid() const {
+        return passes >= 0 && voice.valid() && talk.valid() && clicks.valid() && escapes.valid() && ends.valid();
+    }
     // The host's input before pass `pass` (false when the record no longer holds it).
     bool clickBefore(int32_t pass) const;
     bool escapeBefore(int32_t pass) const;
+    bool endBefore(int32_t pass) const;
 };
+
+// RECOMP (round mp-net-parity3): the input between two passes in the order it matters. In
+// BILANZ's pump (seg8:99AC..99DC) a click sets DS:8D5C, the first Escape leaves the players'
+// part (DS:A6F2 = 0 -> seg8:925C) and any input in the closing part ends the show
+// (seg8:984E / 986C); so a click before the Escape, the Escape and an input after it (or any
+// input in the closing part, `closing`) are what a pass's input can be. Two flags lost the
+// order: Escape then a click ended the host's show, a client replaying click then Escape
+// went on to the closing part.
+struct BalanceInput {
+    bool click = false, escape = false, end = false;
+    void clicked() { (escape ? end : click) = true; }
+    void escaped(bool closing) { (escape || closing ? end : escape) = true; }
+    void record(BalanceProgress& p) const {
+        p.clicks.record(click);
+        p.escapes.record(escape);
+        p.ends.record(end);
+    }
+};
+// A following client's replay of the host's input before pass `pass`, in that order (`click`
+// for the ending input: in the closing part a click ends it as an Escape does).
+template <class Click, class Escape> void replayBalanceInput(const BalanceProgress& host, int32_t pass, Click click, Escape escape) {
+    if (host.clickBefore(pass)) click();
+    if (host.escapeBefore(pass)) escape();
+    if (host.endBefore(pass)) click();
+}
 
 // The device questions of one pass: the host's answer when following and still known,
 // else the window's own device; every answer is recorded in `own`. The rest goes to `device`.

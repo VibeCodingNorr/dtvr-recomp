@@ -128,7 +128,8 @@ private:
     // RECOMP (network game): this window's record, the host's (following) and this window's
     // input since the last pass (recorded with the next one).
     BalanceProgress progress_, host_;
-    bool following_ = false, clickMark_ = false, escapeMark_ = false;
+    bool following_ = false;
+    BalanceInput marks_;
 };
 
 } // namespace dtvr

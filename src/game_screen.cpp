@@ -351,13 +351,13 @@ void GameScreen::applySettings(const Settings& settings) {
     if (!saveSettings(defaultSettingsFile(), settings_, error)) std::cerr << "Optionen: " << error << "\n";
 }
 
-bool GameScreen::startFinish(int field, int player, Uint32 now) {
+bool GameScreen::startFinish(int field, int player, Uint32 now, bool followHost) {
     int town = -1;
     if (field >= 0)
         for (size_t t = 0; t < towns_.size(); ++t)
             if (towns_[t].x == board_.fields[size_t(field)].x && towns_[t].y == board_.fields[size_t(field)].y) town = int(t);
     if (town < 0 || player < 0 || player >= kPlayerSlots) return false;
-    if (!finish_.start(kPortraitLetters[player], towns_[size_t(town)].name, now)) return false;
+    if (!finish_.start(kPortraitLetters[player], towns_[size_t(town)].name, now, followHost)) return false;
     // seg7:2C48: butt/snd/z.wav through seg1:3579, the voice path (waveOut, WaveMix off)
     if (sound_) sound_->playVoice(0, findCaseInsensitive(root_, fs::path("butt") / "snd" / "z.wav"));
     return true;
@@ -398,8 +398,8 @@ bool GameScreen::startIntro(MsRandom& random, Uint32 now) {
     return intro_.start(sound_, &subtitles_, settings_.subtitle != 0 || sound_ == nullptr, random, now);
 }
 
-bool GameScreen::startVictory(Uint32 now) {
-    if (!victory_.start(game_.ranking(), now)) return false;
+bool GameScreen::startVictory(Uint32 now, bool followHost) {
+    if (!victory_.start(game_.ranking(), now, followHost)) return false;
     prepareSubtitles();
     victory_.setLift(subtitles_.enabled() ? 22 : 0);
     constexpr int w = 0x1F0, h = 0x178; // seg7:738D

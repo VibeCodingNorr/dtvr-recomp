@@ -55,7 +55,7 @@ bool BalanceView::start(int intro, const std::vector<Game::BalanceEntry>& entrie
     nextPass_ = now;
     progress_ = host_ = BalanceProgress{};
     following_ = followHost;
-    clickMark_ = escapeMark_ = false;
+    marks_ = BalanceInput{};
     voice(std::string("bilanz_") + char('a' + intro_)); // seg8:8C74, before the loop
     players_.start(entries);
     return true;
@@ -74,15 +74,15 @@ void BalanceView::voice(const std::string& name) {
 
 void BalanceView::click() {
     if (!active_) return;
-    clickMark_ = true; // recorded with the next pass (BalanceProgress::clicks)
+    marks_.clicked(); // recorded with the next pass (BalanceProgress)
     if (closingPart()) { finish(); return; } // seg8:986C after the pump
     players_.click(); // DS:8D5C: used by the next pass that looks (seg8:8D17, 8DF4)
 }
 
 void BalanceView::escape(Uint32) {
     if (!active_) return;
+    marks_.escaped(closingPart()); // recorded with the next pass (BalanceProgress)
     if (closingPart()) { finish(); return; }      // seg8:984E
-    escapeMark_ = true; // recorded with the next pass (BalanceProgress::escapes)
     endAfterPass_ = players_.clickPending();      // DS:8D5C survives the jump (seg8:9253)
     enterClosing();
 }
@@ -155,9 +155,8 @@ void BalanceView::runPasses(Uint32 now) {
 }
 
 void BalanceView::onePass() {
-    progress_.clicks.record(clickMark_);
-    progress_.escapes.record(escapeMark_);
-    clickMark_ = escapeMark_ = false;
+    marks_.record(progress_);
+    marks_ = BalanceInput{};
     PlayersIo device(*this);
     BalanceFollowIo io(device, progress_, following_ ? &host_ : nullptr);
     if (stage_ == Stage::Players) {
@@ -186,8 +185,7 @@ void BalanceView::followPasses() {
     // which the host's ShowState then ends here (GameWindow::followHostShow).
     for (int n = 0; active_ && n < kFollowPassLimit && host_.made(progress_.passes); ++n) {
         const int32_t pass = progress_.passes;
-        if (host_.clickBefore(pass)) click();
-        if (active_ && host_.escapeBefore(pass)) escape(0);
+        replayBalanceInput(host_, pass, [this] { click(); }, [this] { escape(0); });
         if (active_) onePass();
     }
 }

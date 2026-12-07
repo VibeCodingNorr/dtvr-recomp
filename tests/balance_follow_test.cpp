@@ -54,6 +54,7 @@ std::vector<Frame> show(Device& d, BalanceProgress& own, const BalanceProgress* 
         const bool click = host ? host->clickBefore(own.passes) : d.pass == clickAt;
         own.clicks.record(click);
         own.escapes.record(false);
+        own.ends.record(false);
         if (click && !closingPart) players.click();
         BalanceFollowIo io(d, own, host);
         if (!closingPart) {
@@ -71,9 +72,64 @@ std::vector<Frame> show(Device& d, BalanceProgress& own, const BalanceProgress* 
     return frames;
 }
 
+// The effect of BILANZ's input as BalanceView handles it (seg8:99AC..99DC, 925C, 984E /
+// 986C): a click in the players' part sets DS:8D5C, the first Escape leaves it (the click
+// pending ends the show after the next pass), any input in the closing part ends the show.
+struct InputModel {
+    bool closing = false, pending = false, endAfterPass = false, done = false;
+    BalanceInput marks;
+    void click() {
+        if (done) return;
+        marks.clicked();
+        if (closing) done = true;
+        else pending = true;
+    }
+    void escape() {
+        if (done) return;
+        marks.escaped(closing);
+        if (closing) { done = true; return; }
+        endAfterPass = pending;
+        closing = true;
+    }
+    bool operator==(const InputModel& o) const {
+        return closing == o.closing && pending == o.pending && endAfterPass == o.endAfterPass && done == o.done;
+    }
+};
+
+// The host's input sequence `keys` ('c' click, 'e' Escape) before pass 0 of a show that
+// is in the closing part already when `closing`; a client replays the record.
+bool replaysAlike(const std::string& keys, bool closing) {
+    InputModel host, client;
+    host.closing = client.closing = closing;
+    for (char k : keys) (k == 'c') ? host.click() : host.escape();
+    BalanceProgress record;
+    host.marks.record(record);
+    ++record.passes;
+    replayBalanceInput(record, 0, [&] { client.click(); }, [&] { client.escape(); });
+    return host == client;
+}
+
 } // namespace
 
 int main() {
+    // Round mp-net-parity3: the order of a pass's input survives the record (Escape then a
+    // click ended the host's show; two flags made the client go on to the closing part).
+    for (const char* keys : {"c", "e", "ce", "ec", "cec", "ece", "cc", "ee", "ccec", "eec"})
+        for (bool closing : {false, true}) {
+            if (!replaysAlike(keys, closing)) std::fprintf(stderr, "keys %s closing %d\n", keys, int(closing));
+            CHECK(replaysAlike(keys, closing));
+        }
+    {
+        InputModel twoFlags; // the old record: a click flag and an Escape flag, click first
+        twoFlags.escape();
+        twoFlags.click();
+        CHECK(twoFlags.done); // Escape then a click: the host's show ended
+        InputModel replayed;
+        replayed.click();
+        replayed.escape();
+        CHECK(!replayed.done); // what the old replay order made of it
+    }
+
     // The host's own device; a client's device plays every voice twice as long.
     Device hostDevice, clientDevice;
     clientDevice.scale = 2;

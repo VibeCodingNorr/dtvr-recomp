@@ -7,6 +7,7 @@
 // items agree is a real difference (docs/architecture.md "Measuring a network game").
 #include "game_screen.hpp"
 #include "scene.hpp"
+#include "vehicle_anim.hpp"
 
 #include <sstream>
 
@@ -23,6 +24,9 @@ std::string GameScreen::presentationStamp(Uint32 realNow) const {
         if (!game_.players()[size_t(p)].status) continue;
         o << "veh" << p << "=" << shownField_[size_t(p)] << "," << shown_[size_t(p)].x << "," << shown_[size_t(p)].y
           << "," << air_[size_t(p)].height << "\n";
+        const VehicleAnimState a = anim_[size_t(p)].state(); // the frame phase (round mp-net-parity3)
+        o << "anim" << p << "=" << a.key << "," << a.start << "," << a.base << "," << a.countdown << ","
+          << anim_[size_t(p)].frame(animClock_.now() / kVehicleTickMs) << "\n";
     }
     const Uint32 slotNow = clock_.now();
     o << "slot=" << slot_.active(slotNow);
@@ -34,6 +38,8 @@ std::string GameScreen::presentationStamp(Uint32 realNow) const {
     o << "message=" << (messages_.open() && messages_.front() ? messages_.front()->seq : -1) << "\n";
     o << "wipe=" << seasonWipe_.active(realNow) << "\n";
     o << "balloon=" << balloon_.active() << "\n";
+    o << "finish=" << (finish_.active() ? finish_.passes() : -1) << "\n"; // the shows' passes (round mp-net-parity3)
+    o << "victory=" << (victory_.active() ? victory_.progress().passes : -1) << "\n";
     return o.str();
 }
 

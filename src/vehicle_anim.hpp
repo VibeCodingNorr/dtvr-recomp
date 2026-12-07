@@ -26,6 +26,20 @@ int vehicleFrame(uint32_t passes, int frames = 4, int delay = 4, int countdown =
 // and draws in index order (414F ff.): later entries are drawn over earlier ones.
 std::array<int, 8> vehicleDrawOrder(int current);
 
+// RECOMP (network game, round mp-net-parity3): one vehicle's animation as a window drew it
+// last, for the clients (ShowState::vehicleAnims).
+struct VehicleAnimState {
+    static constexpr int kMaxKey = 2 * 8 + 4; // key(mode 2, facing 4)
+    int32_t key = -1;
+    uint32_t start = 0;
+    int32_t base = 0, countdown = 0;
+    bool operator==(const VehicleAnimState& o) const {
+        return key == o.key && start == o.start && base == o.base && countdown == o.countdown;
+    }
+    bool operator!=(const VehicleAnimState& o) const { return !(*this == o); }
+    bool valid() const { return key >= -1 && key <= kMaxKey && base >= 0 && base < 4 && countdown >= -8 && countdown <= 8; }
+};
+
 class VehicleAnimation {
 public:
     // mode 0 plane, 1 driving, 2 standing (DS:1994 column); facing 1-4.
@@ -45,6 +59,12 @@ public:
     }
     int frame(uint32_t pass) const { return (base_ + vehicleFrame(pass - start_, 4, 4, countdown_)) % 4; }
     int key() const { return key_; } // -1 before the first select
+    VehicleAnimState state() const { return {key_, start_, base_, countdown_}; }
+    // RECOMP (a network client): the host window's animation of the same key, so the frames
+    // run in the host's phase although this window selected it at another pass.
+    void adopt(const VehicleAnimState& s) {
+        key_ = s.key, start_ = s.start, base_ = s.base, countdown_ = s.countdown;
+    }
 
 private:
     int key_ = -1;
