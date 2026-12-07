@@ -300,6 +300,7 @@ void GameScreen::advanceVehicles(Uint32 now) {
         ticks = int(carry_ / kVehicleTickMs);
         carry_ %= kVehicleTickMs;
     }
+    passesSince_ = advanced_ ? lastAdvance_ : now;
     lastAdvance_ = now;
     advanced_ = true;
     dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});

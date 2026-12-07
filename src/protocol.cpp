@@ -270,6 +270,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, m->notice);
     } else if (const auto* m = std::get_if<ViewPassMessage>(&message)) {
         for (int32_t v : {m->turn, m->x, m->y}) wire::i32(o, v);
+        wire::u32(o, m->since);
     } else if (const auto* m = std::get_if<InputDoneMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: input slot out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -490,7 +491,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::ViewPass: {
         ViewPassMessage m;
-        ok = r.i32(m.turn, 0, kInt) && r.i32(m.x, 0, 65535) && r.i32(m.y, 0, 65535);
+        ok = r.i32(m.turn, 0, kInt) && r.i32(m.x, 0, 65535) && r.i32(m.y, 0, 65535) && r.u32(m.since);
         put(std::move(m));
         break;
     }

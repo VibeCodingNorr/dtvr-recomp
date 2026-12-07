@@ -140,6 +140,7 @@ public:
     uint64_t submit(CommandKind kind, int a = 0, int b = -1);
     // Tests: a forged command that claims another slot and client (the host must refuse it).
     uint64_t submitClaiming(int slot, int client, CommandKind kind, int a = 0, int b = -1);
+    uint64_t lastSent() const { return lastSent_; } // the id of the last command sent (0: none)
     std::optional<CommandResult> result(uint64_t id) const;
     // RECOMP: this client's last command has no answer yet, or the state it produced has not
     // reached the mirror: the window must not act on the older mirror (e.g. open ONFIELD

@@ -859,7 +859,7 @@ unchanged:
 | Lever, stop key pass, slide-out of the slot window (seg2:6A09, 6AA2, 6B08) | when his key came in the reels' passes | owner: `SlotShow` (protocol 10) |
 | CancelRoll's one reel draw (seg2:69AD -> 776A, reels set turning by seg2:7671) | whether his reels already turned | owner: `CancelRoll.a` kept by the authority (protocol 15: a client's mirror tells it that the roll can be taken back) |
 | Return's arrival (seg2:0BC3 -> 0D38: the vehicle stopped on the cell grid, seg2:2C0F) | where his drawn vehicle stood | owner: `PressReturn.a` kept by the authority |
-| Drive-on from a view point (seg2:1DE2 / 1E35 with the held key DS:A77A) | whether his key was held when his vehicle waited there | owner: `ViewPassMessage` (protocol 11); a followed vehicle waits there until it comes |
+| Drive-on from a view point (seg2:1DE2 / 1E35 with the held key DS:A77A) | whether his key was held when his vehicle waited there | owner: `ViewPassMessage` (protocol 11, its time protocol 23); a followed vehicle waits there until it comes, then drives the passes it missed |
 | The last field's pass or stop (seg2:1CB0 -> 3620 MoveCounter / 207C) | his held key when his vehicle aligns | owner: his `Step`, else his answer to `SettleLastField` (HostClock waits for him) |
 | The held arrow's drive (seg4:01F2) | his key's hold | owner: his `Step` commands |
 | Risiko's CHANCE / STOP (seg7:6C0D, scored at the tick seg7:68C5) | when his key came in the light loop | owner (user decision 2026-12-02, replacing the host-arrival rule of 2026-12-01): each `RisikoTick` waits for his window, which sends his presses before it answers the tick they belong to |
@@ -1396,6 +1396,71 @@ and client-owned (P6_V_B, the same save with the players swapped) about 1000 vic
 each side to pass ~5000, STAT shown, 1482 / 1489 identical, 0 REAL. All-computer hotseat logs (3
 computers, seeds 21 and 77, ComputerTempo 4, 9000 frames) are the same with main (c1cb127) and
 the branch.
+
+### Network game: the session test, the rockfall's scene, the drive-on in time (round mp-net-parity7, protocol 23)
+
+- *net-session hung under a parallel ctest* (once for about 8 minutes, a tester's run 240 s to
+  its timeout). A test bug, not one of the session: the host played a lost network player's
+  slot on (`giveToHost`) with the choices of its own slot 0, so in that slot's forced sale it
+  offered slot 0's entries (refused) and its EndTurn, which the authority accepts with the
+  rule's false (the forced sale stays locked, seg1:5748) and a new revision. The game never
+  ended, and every iteration sent a state and a mirror to each client: all 400000 iterations
+  took minutes under load (a game takes about 3 s). Found with a copy of the test that dumped
+  the game after 100000 iterations (seeds 6 and 9, revision 88436 / 90909, phase Arrived,
+  slot 2 local, forced sale, cash below 0); no process could be attached (ptrace scope 1).
+  The host's player now chooses for the acting slot; the client leaves at a revision (40)
+  instead of an iteration, which a loaded machine reached after the game had ended (`paused &&
+  handed` failed in about 1 of 25 parallel runs); every game loop ends with a failure after
+  50000 iterations without a new revision, 400000 iterations or 60 s, and ctest gives the
+  test 300 s. The transport, the session's loops (catchUp, drain, publish) and the host clock's
+  flush were checked: each takes at least one message or step per pass.
+- *A forced sale closed on a prediction whose EndTurn the host refuses.* A window closes the
+  forced sale on the predicted EndTurn (round mp-net-parity5) and keeps it closed until the
+  game's state ends it. Had the host refused that EndTurn (a stale revision, a state the
+  prediction did not see), the forced sale stood in the game, but no window opened it again for
+  that turn. Now (`ForcedClose`, src/forced_close.hpp) the owner's machine reopens it when its
+  EndTurn's answer is a refusal (or the rule's false), every other window when its state has
+  reached the revision of the owner's InputDone (after his commands, protocol 11) and the
+  forced sale still stands in the same turn.
+- *The rockfall's rock before its scene* (P5_F1e / P6_F1e: at (360, 360) at the client only).
+  The client learnt of the close of the message before it (4201) with the host frame's input
+  part, after its frame logic, so the event's message (5082) stood at the front for one drawn
+  frame before its scene started, and `syncObstacleTiles` wrote the rock (held only while a
+  scene runs or the message waits). rally.exe starts the scene before the rocks and the message
+  (seg8:6E0F at 5DD1, seg6:273B at 5E72, seg6:51EA at 5EBA). Every window now also starts the
+  front message's scene after the frame's input (`GameWindow::followFrontMessage`); hotseat had
+  the same frame after a key or click (docs/formats.md "Road obstacles").
+- *F9: the owner's vehicle ahead after a view point.* Traced: the step starts on the same
+  presentation time on both machines (`--net-trace` "TRACE step", P6_V_B pres=30808); the
+  difference comes from the view point stop (seg2:1DE2 / 1E35). The owner's window drives on
+  when his key is held, the others when his `ViewPassMessage` has come. The host sent its own
+  at the start of the next frame, so a client drove on one host frame later; a client's own
+  reaches the host after its presentation delay. Both then drove the same passes per frame,
+  one frame apart, until the arrival (4 px, the panel digit and the route arrows a frame
+  later). Now the pass goes out right after the drive that made it (`shareViewPasses`, in the
+  frame part of that host frame: a client drives on in the same host frame), and it carries
+  the presentation time its frame counted the passes from (`ViewPassMessage::since`, protocol
+  23); a window that learns of it later drives the passes it missed at once (at most 250), so
+  the vehicle is where the owner's is from the frame it learnt of it. What remains is
+  inherent: a client's own drive-on is made at its presentation of a host frame that the host
+  has already shown, so the host's (and the others') vehicle stands for that frame (P7_V_B: one
+  pair, 4 px, equal the next frame). Dr. Drago's trail takes only the frame's own passes.
+
+Protocol 23 decodes the pass's time as any u32 (it is only a difference of clocks); a pass of
+protocol 22 (without it) and one with a byte too many are refused.
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the parity5 / parity6
+scenarios, isolated XDG; private analysis directory runs P7_*; REAL as stampcmp.py classifies
+it): rockfall (P7_F1e) 106 identical, 0 REAL, 0 scene lag (P6: 6 REAL, 20 lag); the other
+events (P7_F1c, P7_F1f) 0 REAL and 0 scene lag (P6: 45 / 3 scene lag pairs), one pair each a
+computer's message closed a host frame later at the client (seen in P5_F1f, not changed);
+Dr. Drago's gift (P7_F1b) 103 identical, 0 REAL; the drive to the last field host-owned (P7_V_H)
+916 identical, 0 vehicle pairs (P6: 1) and client-owned (P7_V_B) 916 identical, one vehicle pair
+of 4 px at the view point, equal the next frame (P6: 2 pairs of 8 and 12 px at the arrival).
+net-session passed 384 of 384 runs 48 at a time and four full ctest -j16 runs beside 16 more
+copies in a loop (before: about 1 failure in 25 parallel runs, and the hang). All-computer
+hotseat logs (3 computers, seeds 21 and 77, ComputerTempo 4, 9000 frames) are the same with
+main (ca4a2c1) and the branch.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

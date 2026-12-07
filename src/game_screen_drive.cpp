@@ -13,6 +13,7 @@ namespace {
 
 constexpr int kVehicleWidth = 48, kVehicleHeight = 32; // frames of sbs/<letter>.sbs
 constexpr int kVehiclePixelsPerTick = 2 << 1;
+constexpr int kMaxMissedPasses = 250; // 5 s of passes: a pass of a long-gone frame is not driven
 
 LegPoint legPoint(SDL_Point p) { return LegPoint{p.x, p.y}; }
 SDL_Point sdlPoint(LegPoint p) { return SDL_Point{p.x, p.y}; }
@@ -75,11 +76,17 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
     // when that key came is the owner's presentation timing, so a followed player's
     // vehicle drives on when his window did (ViewPassMessage), not by the key here.
     const bool followed = followSlots_[size_t(p & 7)] && !game_.isComputer(p);
-    if (viewStop_ && p == game_.currentPlayer()
-        && (followed ? ownerPassed(viewCell_) : arrowHeld_)) {
+    const ViewPass* passed = followed && viewStop_ ? ownerPassed(viewCell_) : nullptr;
+    if (viewStop_ && p == game_.currentPlayer() && (followed ? passed != nullptr : arrowHeld_)) {
         viewStop_ = false;
         viewPassed_ = viewCell_;
-        if (!followed) viewPasses_.push_back(ViewPass{game_.turnSerial(), viewCell_.x, viewCell_.y});
+        if (!followed) viewPasses_.push_back(ViewPass{game_.turnSerial(), viewCell_.x, viewCell_.y, passesSince_});
+        // RECOMP, a network game (protocol 23, round mp-net-parity7, F9): the owner drove on in
+        // a frame whose passes counted from `since`; learnt of later, the passes of the frames
+        // between are driven now, so that the vehicle arrives with the owner's (it arrived one
+        // host frame later, 4 px behind, and its panel digit and route arrows changed later).
+        if (passed && frameClock_)
+            ticks += std::clamp(int(passesSince_ / kVehicleTickMs) - int(passed->since / kVehicleTickMs), 0, kMaxMissedPasses);
     }
     for (int t = 0; t < ticks; ++t) {
         if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point

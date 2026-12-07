@@ -310,7 +310,7 @@ bool GameWindow::handleEstates(const SDL_Event& event) {
     } else if (action.kind == Kind::Close && estates.forced()) { // seg1:5748: locked: Zaehler2
         const int turn = play_.game().turnSerial(); // before the EndTurn's player change
         if (play_.input().act(CommandKind::EndTurn)) {
-            forcedClosed_ = turn;
+            forcedClosed_.close(turn, netClient_ && !replaying_ ? netClient_->lastSent() : 0); // its own EndTurn
             estates.close();
             report();
         } else {

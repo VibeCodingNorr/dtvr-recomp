@@ -29,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 22; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 23; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -64,6 +64,8 @@ constexpr uint16_t kProtocolVersion = 22; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     cyclePhase (the host's standing water cycle)
                                          // 22: Show.dragoAnim (Dr. Drago's frame phase),
                                          //     Show.labelTurn (the panel label's turn start)
+                                         // 23: ViewPass.since (the owner's drive-on in time:
+                                         //     the others drive the passes they missed)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -343,8 +345,12 @@ inline bool inputPointReached(const InputMessage& input, const InputMessage& her
 // windows wait until their game has `revision` (the host's, filled in when it relays).
 // RECOMP: the owner's vehicle drove on from the view point (x, y) in turn `turn`: the key
 // that does it (DS:A77A, seg2:1DE2) came at his window's timing; the others follow.
+// Protocol 23: `since` is the owner's presentation time (ms) from which his drive counted the
+// passes of the frame it drove on in; a window that learns of it later drives the passes it
+// missed, so that the vehicle is where the owner's is at the same presentation time.
 struct ViewPassMessage {
     int32_t turn = 0, x = 0, y = 0;
+    uint32_t since = 0;
 };
 struct InputDoneMessage {
     int slot = 0;

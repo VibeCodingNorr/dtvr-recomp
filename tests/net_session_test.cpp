@@ -113,7 +113,18 @@ struct Player { // a network player: his transport, session and his last unanswe
     int notices = 0, sounds = 0;
 };
 
-// Plays a game; `dropAt`: the iteration at which the second client leaves (-1 never).
+// No game may spin: a loop that ends neither by its game's end nor by a change of the
+// authority's revision for kStallIterations, or that runs more than kMaxIterations or longer
+// than kGameDeadline, fails at once. Round mp-net-parity7: the host played a lost player's
+// slot with slot 0's choices, so in that slot's forced sale it sold nothing and its EndTurn
+// (accepted, false, a new revision each time: a state and a mirror sent every iteration) ran
+// all 400000 iterations, minutes under a parallel ctest (a game takes about 3 s).
+constexpr int kStallIterations = 50000;
+constexpr int kMaxIterations = 400000;
+constexpr auto kGameDeadline = std::chrono::seconds(60);
+
+// Plays a game; `dropAt`: the authority's revision at which the second client leaves (-1
+// never; a revision, not an iteration: how many iterations a game takes depends on the load).
 void playGame(uint16_t seed, int dropAt, int stages) {
     std::vector<Town> towns;
     const Board board = ring(towns);
@@ -167,9 +178,24 @@ void playGame(uint16_t seed, int dropAt, int stages) {
     std::vector<uint64_t> forged; // commands of client 1 for other slots and clients
     std::minstd_rand hostR(seed);
     bool paused = false, handed = false;
-    int iterations = 0;
-    for (; iterations < 400000 && g.phase() != Game::Phase::GameOver; ++iterations) {
-        if (iterations == dropAt) {
+    int iterations = 0, stalled = 0;
+    uint64_t lastRevision = au.revision();
+    bool dropped = false;
+    const auto started = std::chrono::steady_clock::now();
+    for (; g.phase() != Game::Phase::GameOver; ++iterations) {
+        if (au.revision() != lastRevision) {
+            lastRevision = au.revision();
+            stalled = 0;
+        }
+        if (++stalled > kStallIterations || iterations >= kMaxIterations
+            || std::chrono::steady_clock::now() - started > kGameDeadline) {
+            std::fprintf(stderr, "seed %u: stalled at revision %llu (phase %d, acting %d, forced sale %d)\n",
+                         unsigned(seed), (unsigned long long)au.revision(), int(g.phase()), Authority::actingSlot(g),
+                         int(g.forcedSale()));
+            break;
+        }
+        if (!dropped && dropAt >= 0 && au.revision() >= uint64_t(dropAt)) {
+            dropped = true;
             players[1].session.reset();
             players[1].net.reset(); // the second client leaves
         }
@@ -181,9 +207,11 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         }
         if (!host.paused()) hostClock(clock, g);
         clock.advance(1);
-        // The host's own human (slot 0), commands as client 0.
+        // The host's own human (slot 0, and a lost player's slot it plays on), commands as
+        // client 0. Its choice is the acting slot's: a forced sale sells that slot's entries
+        // (with slot 0's the host's EndTurn was refused for good, round mp-net-parity7).
         if (!host.paused() && !g.isComputer(Authority::actingSlot(g)) && au.control(Authority::actingSlot(g)).client == kHostClient) {
-            const Choice c = choose(g, g.obstacleQuestion(), g.investmentOffer(), 0, hostR);
+            const Choice c = choose(g, g.obstacleQuestion(), g.investmentOffer(), Authority::actingSlot(g), hostR);
             Command cmd;
             cmd.session = kSession;
             cmd.id = uint64_t(iterations) + 1;
@@ -428,7 +456,7 @@ int main() {
     playGame(3, -1, 1);
     playGame(8, -1, 1);
     playGame(4, -1, 1);
-    playGame(5, 150, 1); // the second client leaves during the game
+    playGame(5, 40, 1); // the second client leaves during the game (at revision 40)
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

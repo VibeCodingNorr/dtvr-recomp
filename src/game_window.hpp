@@ -14,6 +14,7 @@
 #include "computer_replay.hpp"
 #include "controller.hpp"
 #include "display_control.hpp"
+#include "forced_close.hpp"
 #include "game_screen.hpp"
 #include "held_input.hpp"
 #include "logo_view.hpp"
@@ -114,6 +115,7 @@ private:
     void command(int id);
     // game_window_frame.cpp
     void updateFrame(int frame);
+    void followFrontMessage(bool unfocus); // game_window_frame.cpp
     ReplayTiming replayTiming() const; // computer_replay.hpp: pause factor, DS:16
     // Recomp: the clock of the computer's replay waits (ONFIELD hold, card press, SELPLAYER,
     // town dialog, card shop, forced sale). Real time at rate 1, but it stands still while
@@ -162,6 +164,7 @@ private:
     void startHostSession(LobbyHost& host);
     void startClientSession(LobbyClient& client);
     void updateNet();
+    void shareViewPasses(); // game_window_net.cpp
     void answerPause(const LobbyScreen::Result& r);
     void endNetworkGame(); // recomp: the session ends (title, lost connection)
     void traceNet();       // developer option --net-trace
@@ -336,7 +339,7 @@ private:
     int statementSeen_;         // Game::statementSerial already shown
     bool statementShown_ = false; // STAT was opened for Game::Phase::Statement
     int investAnswered_ = -1;   // the turn whose offer this window answered (its state may follow)
-    int forcedClosed_ = -1;     // the turn whose forced sale this window closed (its state may follow)
+    ForcedClose forcedClosed_;  // the forced sale this window closed (its state may follow; forced_close.hpp)
     Uint32 forcedCloseAt_ = 0;  // seg1:589C: when the settled forced sale posts its two VK_BACK
     int shopSerial_ = -1;
     // The town dialog of a stop opens once (turn serial and town; stop_order.hpp).
