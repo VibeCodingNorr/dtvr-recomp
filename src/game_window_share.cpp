@@ -35,7 +35,7 @@ void GameWindow::dispatchEvent(const SDL_Event& event) {
     // is held before it is shared (releaseRisikoInput dispatches it again): decided during the
     // blink, the game's next player (a computer) kept it from the host, and the owner's window
     // closed its message alone (Z4_rk1: the host's 41002 stayed open). What is not shared (the
-// display keys, the quit question) stays live as in handleEvent.
+    // display keys, the quit question) stays live as in handleEvent.
     if (risikoInput_.waiting() && windowInput(event) && queueRisikoInput(event)) return;
     const std::optional<InputMessage> shared = sharedInput(event);
     if (shared && netClient_) {

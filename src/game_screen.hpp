@@ -365,7 +365,7 @@ public:
     SpriteLookup spriteLookup() { return [this](const std::string& name) { return sprite(name); }; }
 
 private:
-    void updateTurnLabel(bool wiping); // the panel label at a turn start (seg2:048A / 5AA8)
+    void updateTurnLabel(bool wiping, bool standingOnly); // the panel label at a turn start (seg2:048A / 5AA8)
     void adoptHostDrago(uint32_t pass); // a client: the host's anchor of Dr. Drago's frames
     static constexpr char kPortraitLetters[8] = {'D', 'F', 'E', 'M', 'U', 'J', 'I', 'V'}; // seg2:2D43
     // seg2:1C87-1C90 synchronizes the driving loop with seg6:0CDF(20), independently

@@ -1689,7 +1689,11 @@ Tester report pixel-parity-4 (runs Z4_*), checked against rally.exe:
 - *F2: the panel's field line in a turn's first ONFIELD picture* (Z4_risH, Z4_cTschuessB). The
   host's label turn (protocol 22) arrives with its frame's input part, after the client's frame
   logic, so the client set its label (seg2:048A / 5AA8, DS:B632) a frame later. It now sets it
-  when the label turn arrives (`GameScreen::followLabelTurn`).
+  when the label turn arrives (`GameScreen::followLabelTurn`), but only with its vehicle
+  standing on its field (the start field of seg2:048A's first pass): after a resume or a
+  Dr.-Drago meeting the client's vehicle could still be on its way there, and marking the turn
+  then kept the last field line for the whole turn (tester, Z6_pfN / Z6_mBa); that case is
+  left to the frame logic as before (Z7_pf, Z7_mBa, Z7_risH, Z7_cTschuessB/H: 0 REAL).
 - *F3: the vehicle Tschüss carries.* seg3:28ED moves nobody before the balloon (seg2:04AD sets
   the flier down after it, 2CBC); up to seg2:4F7D at 2A46 the vehicle keeps its animation. The
   game's new field made the window select the drive animation for the one picture between the
