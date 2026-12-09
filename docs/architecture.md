@@ -268,8 +268,10 @@ from it. The window proposes each clock step where it called it before; `advance
   the player; a lost client's steps are released when a computer or the host takes his
   slot), and a step whose state the game has left is dropped unmade (see "alternating
   turns" below).
-- Skipping: the year balance's show and the scenes run on the host's window; their steps
-  wait for no client. The host and the input owner skip them for all (user decision
+- Skipping: the skippable shows (`SkipShow`: stage announcement, finish, year balance,
+  victory) run on the host's window; their steps wait for no client. The card films and the
+  event scenes are not skippable in rally.exe (see "pixel parity" below) and are not among
+  them. The host and the input owner skip the shows for all (user decision
   2026-12-09, replacing 2026-12-01's "only the host skips"): a client owner's key or click
   goes to the host as `InputKind::ShowSkip` (protocol 30, `src/show_skip.hpp`), and the
   host's window takes it while that show still runs; the other clients' input does nothing.
@@ -1001,7 +1003,9 @@ around the copy showed that `SDL_RenderCopy` of that texture changed no pixel an
 SDL 3.4's software renderer (under sdl2-compat 2.32; the dummy video driver's renderer and the
 fallback without a GPU) marks static textures for RLE; once such a blended texture has been
 copied scaled while the clip rectangle cuts the scaled picture (the zoomed map at its edge),
-every later copy of it draws nothing. Which machine hit it depended on which frames its zoom
+every later copy of it draws nothing. The tester confirmed it independently: plain ARGB textures
+with per-pixel alpha are affected as well as colour-keyed ones, and every scaled copy the clip
+cuts triggers it. Which machine hit it depended on which frames its zoom
 and scrolling drew, not on the game. All pictures now become streaming textures
 (`src/texture_upload.hpp`, `createTexture`), which never take that path;
 `tests/texture_upload_test.cpp` reproduces the SDL behaviour and checks the pixels against
