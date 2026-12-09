@@ -470,9 +470,15 @@ void GameScreen::toggleZoom() {
 }
 
 int GameScreen::zoomFactor() const {
-    // DS:9C70 + 1: the zoom of the player of the last turn start, as the centring uses
-    // (turnPlayer), or 1 at an event place (eventFocus).
-    return viewZoomFactor(zoom_.data(), int(zoom_.size()), turnPlayer(), focus_.active || balloonZoom_);
+    // DS:9C70 + 1: the zoom of the player of the last turn start, or 1 at an event place
+    // (eventFocus). seg2:0407 sets DS:9C70 (0431) and centres (044E -> seg6:3064 -> 2B19)
+    // with no message pump between them, and the zoom key does the same (seg4:0891 /
+    // 0968 seg6:2E54(3), then 08A7 / 097E seg2:3216): the zoom changes with the origin,
+    // so it is the zoom of the player the view was last centred for (centredTurn_). With
+    // turnPlayer() the window drew one frame with the new zoom around the old origin when
+    // the turn player changed after the frame's centring (round mp-net-zoom-frame).
+    return viewZoomFactor(zoom_.data(), int(zoom_.size()), viewZoomPlayer(centredTurn_, turnPlayer()),
+                          focus_.active || balloonZoom_);
 }
 
 void GameScreen::startSurroundings() {

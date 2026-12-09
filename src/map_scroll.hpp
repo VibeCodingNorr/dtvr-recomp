@@ -20,6 +20,10 @@ struct MapViewSize { int width = 0, height = 0; bool zoomed = false; };
 // raises it to 1 without storing it (seg6:2EBD..2EE5; only mode 3 stores, 2E7C..2E8D),
 // and seg6:2E54(1) after it gives back the value before.
 int viewZoomFactor(const bool* playerZoom, int players, int turnStarter, bool eventPlace);
+// The `turnStarter` of viewZoomFactor: the player the view was last centred for
+// (`centredFor`, -1: not yet), else `turnPlayer`. seg2:0407 sets DS:9C70 (0431) and the
+// origin (044E, seg2:3216) with no paint between them, so the zoom changes with the origin.
+int viewZoomPlayer(int centredFor, int turnPlayer);
 // seg6:2B19(1): x in [0, 0xFF - ceil(width / 16)], y in [0, 0x100 - ceil(height / 16)].
 TilePoint clampOrigin(TilePoint origin, const MapViewSize& view);
 // seg6:3064(px, py): origin = (p + 16 - size / 2) >> 4, then clamped.

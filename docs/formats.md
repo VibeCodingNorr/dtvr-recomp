@@ -615,8 +615,8 @@ Confirmed from code (rally.exe SHA-256 aa3dde36…6b83, `tools/segdis.py 2 1CB0 
   announcement and the arriving player stays shown until then. **Zoom** (round gap-sweep
   #5): seg2:0420..0431 sets DS:9C70 from +0x15 of DS:94E2 before seg6:2E54(0) and the
   centring, so the view shows the zoom of the player of the last seg2:0407, a sleeper
-  included; `GameScreen::zoomFactor` now takes `turnPlayer` (`started`) like the
-  centring, through `viewZoomFactor` (src/map_scroll.cpp) instead of the final player's
+  included; `GameScreen::zoomFactor` now takes the player of the last centring
+  (`turnPlayer`, `started`; see "Zoom", round mp-net-zoom-frame), through `viewZoomFactor` (src/map_scroll.cpp) instead of the final player's
   zoom. An event place raises DS:9C70 with seg6:2E54(2), which never writes +0x15
   (seg6:2EBD..2EE5; only mode 3, the Zoom command, stores it at 2E7C..2E8D), and
   seg6:2E54(1) lowers it after the message; the rebuild no longer writes the player's
@@ -3401,6 +3401,18 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
 - Rebuilt in `src/game_screen.cpp`: per player, zoom 1 shows half the world area
   twice as large (world and vehicles); Umfeld uses the halved viewport. The zoom
   flag is not part of the save file yet.
+- Zoom and origin change together (round mp-net-zoom-frame): the turn start seg2:0407
+  writes DS:9C70 at 0431, then seg6:2E54(0) (view size only), seg8:0362 (KillTimer)
+  and the centring seg2:3216 at 044E (seg6:3064 writes DS:956A / 9568 and clamps with
+  seg6:2B19, no call that paints or pumps messages); the repaint follows with
+  seg2:05A8(1) at 0497. The zoom key likewise toggles at seg4:0891 / 0968 and centres
+  at 08A7 / 097E before seg2:05A8(1). No picture of rally.exe shows a new zoom around
+  the old origin. Hotseat correction: `GameScreen::zoomFactor` takes the zoom of the
+  player the view was last centred for (`centredTurn_`, set by `centreOnPlayer`), no
+  longer `turnPlayer()` directly: when the turn player changed after the frame's
+  centring (a message taken after `advanceVehicles`), the window drew one frame with
+  the new zoom around the old origin (6 of 18 zoom changes in a hotseat run, 2 of 18 on
+  a network host, none on the client, which takes both from the host's state).
 
 ### Map scrolling (round 67)
 

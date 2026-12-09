@@ -17,6 +17,8 @@ int viewZoomFactor(const bool* playerZoom, int players, int turnStarter, bool ev
     return turnStarter >= 0 && turnStarter < players && playerZoom[turnStarter] ? 2 : 1;
 }
 
+int viewZoomPlayer(int centredFor, int turnPlayer) { return centredFor >= 0 ? centredFor : turnPlayer; }
+
 TilePoint clampOrigin(TilePoint origin, const MapViewSize& view) {
     const int w = (view.width + 15) >> 4, h = (view.height + 15) >> 4;
     origin.x = std::max(0, std::min(origin.x, 0xFF - w));
