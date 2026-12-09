@@ -18,7 +18,7 @@
 #include "game_screen.hpp"
 #include "held_input.hpp"
 #include "logo_view.hpp"
-#include "main_menu_follow.hpp"
+#include "owner_windows.hpp"
 #include "music_player.hpp"
 #include "lobby_view.hpp"
 #include "net_session.hpp"
@@ -111,7 +111,7 @@ private:
     Uint32 computerMenuAt_ = 0;                         // and when (seg6:1532's wait)
     void openTitle();
     void startGame(bool fresh = false);
-    void askQuit(bool reopenMain);
+    void askQuit(bool reopenMain, bool shared = false);
     void foreignSaveNotice(const std::string& edition); // recomp: the foreign-save message
     void command(int id);
     // game_window_frame.cpp
@@ -214,13 +214,21 @@ private:
     int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
     bool replaying_ = false;
     bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
-    // RECOMP (protocol 25): this machine's own MAIN1 chain and another owner's (main_menu_follow.hpp).
-    MainMenuChain mainChain_;
-    MainMenuFollow mainFollow_;
-    void shareMainMenu(int value); // the owner's MAIN1 chain ended: tell the others
+    // RECOMP (protocol 28, owner_windows.hpp): another owner's MAIN1, save dialog, options and
+    // quit question shown here; the replayed input's switches and whether it came from the host.
+    OwnerWindows ownerWindows_;
+    uint16_t replayOptions_ = 0;
+    bool replayFromHost_ = false;
+    bool quitShared_ = false;      // this machine's quit question is its owner's (Q, 1064): shared
+    void shareOptions();           // the owner's options opened again (his recomp menu changed them)
+    void shareSaveLabels();        // the host's save dialog: its slot labels for the others
+    void viewQuit(bool reopenMain); // the owner's quit question, shown here
+    bool sharedQuestion();          // the quit question in front is the owner's (shared / viewed)
+    bool viewerDrops(const SDL_Event& event); // this machine's input into the owner's windows
+    void closeOwnerWindows();       // his machine is gone: his windows with it
     void postForcedClose();        // seg1:58A7 / 58BB: the two VK_BACK to the forced sale dialog
     void sharePostedClose();       // the owner's posted close in his stream (protocol 26)
-    void updateMainChain();        // per frame
+    void updateOwnerWindows();     // per frame
     uint64_t ownerAwait_ = 0;  // the revision its commands produced
     uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)
     void followHostSettings(const ShowState& host);

@@ -1781,8 +1781,8 @@ Open: Steuerlos (computer players), Risiko (mini-game), card fields, Nebel.
   with the draw position, and seg2:4327 draws what then stands there into the hand for
   almost nothing (seg3:032D(1): an empty position 0xFF is "drawn" as an empty slot without
   advancing DS:94FA); each further Return draws again. A traced original bug (a card for nothing), not rebuilt
-  like the other traced bugs of user decision 2026-12-01 (Return there does nothing; open
-  for the user's decision); the info line's left part stays empty there (unverified).
+  like the other traced bugs of user decision 2026-12-01 (Return there does nothing; user
+  decision 2026-12-09: not rebuilt); the info line's left part stays empty there (unverified).
   The cash, though, is drawn by seg3:553C in every mode, also while choosing in the
   header (seg3:5736-57A6 after the mode test seg3:562C, called at the opening seg3:4595):
   the rebuild drew it only with a listed entry chosen; now always

@@ -245,7 +245,7 @@ void GameWindow::shareViewPasses() {
 
 void GameWindow::updateNet() {
     traceNet();
-    updateMainChain(); // protocol 25 (game_window_share.cpp)
+    updateOwnerWindows(); // protocol 28 (game_window_share.cpp)
     shareViewPasses();
     if (netHost_) {
         // Protocol 12: this frame's clocks first; every client's window shows this frame
@@ -256,7 +256,11 @@ void GameWindow::updateNet() {
         netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
-        if (netHost_->paused()) mainFollow_.reset(); // the owner's machine is gone: his MAIN1 with it
+        if (netHost_->paused()) { // the owner's machine is gone: his windows with it (protocol 28)
+            unsigned lost = 0;
+            for (int slot : netHost_->lostSlots()) lost |= 1u << (slot & 7);
+            if (ownerWindows_.lostWith(lost)) closeOwnerWindows();
+        }
         if (netHost_->paused() && !lobby_.isOpen()) {
             const int slot = *netHost_->lostSlots().begin();
             lobby_.screen().openPause(slot, play_.game().playerName(slot));
@@ -371,8 +375,8 @@ void GameWindow::endNetworkGame() {
     hostComputerClosed_.clear();
     ownerBusy_ = false;
     ownerAwait_ = 0;
-    mainChain_.reset();
-    mainFollow_.reset();
+    closeOwnerWindows(); // the owner's windows shown here end with the network game (protocol 28)
+    quitShared_ = false;
     screen_.setFollowSlots({});
     screen_.setCycleClock(0);
     screen_.setFrameClock(false);
@@ -414,7 +418,7 @@ void GameWindow::followHostPause(uint8_t lostSlots) {
     LobbyScreen& pause = lobby_.screen();
     const bool shown = pause.mode() == LobbyScreen::Mode::Paused && !pause.pauseAnswers();
     const bool waits = lostSlots != 0 && sharedOwner() != remoteSlot_ && !screen_.title();
-    if (lostSlots != 0) mainFollow_.reset(); // a lost owner's MAIN1 holds nothing (protocol 25)
+    if (ownerWindows_.lostWith(lostSlots)) closeOwnerWindows(); // a lost owner's windows (protocol 28)
     if (waits && !lobby_.isOpen()) {
         int slot = 0;
         while (!(lostSlots & (1u << slot))) ++slot;

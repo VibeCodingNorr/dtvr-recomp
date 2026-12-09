@@ -789,7 +789,7 @@ in the game area. The network code's deviations from hotseat, and what becomes o
 | `client_view::offerShown` (a client opens only its own investment offer) | none (recomp) | removed: shown everywhere; a computer's declines by seg6:0FB4 on every machine |
 | STAT / offer of a network player closed when the game moved on (`networkPlayer`) | none | removed: closed by his replayed key, as a human's in hotseat |
 | The zoom, scroll, Umfeld and overview of the player on turn were this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | removed for what keys and buttons do (menu Zoom, Umfeld, Übersicht, the keys); the map's edge scrolling by the mouse's position is not shared (mouse movement is not sent) |
-| The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | kept as each machine's own; to be confirmed by the user. Protocol 25 (round mp-net-parity9): the others hold their turn menu while the owner is in it and open SELPLAYER with his Mitspieler (`src/main_menu_follow.hpp`) |
+| The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | user decision 2026-12-09 (protocol 28, round mp-net-parity12): shown on every machine with the owner's content, only his input acts; no save, setting or leaving at the others (`src/owner_windows.hpp`). Replaces protocol 25's hold of the turn menu |
 | `ShowState` skip-follow (stage announcement, finish, year balance) | user decision 2026-12-01: only the host skips, for all | kept |
 | `awaitingHost` (no ONFIELD / held-arrow step on a mirror older than the own command's answer) | technical: the hotseat window acts on the state its command produced | kept |
 | HostClock's 10 s timeout | none | removed (round mp-net-turn2) |
@@ -1626,7 +1626,7 @@ The open points of round mp-net-parity8.
 - *The card shop's cleared entry (seg3:5813 sets byte +1 of the 50 entries to 0xFF; the
   selection seg3:48D0 / 48D7 / 49EE).* Traced (docs/formats.md "Card shop"): rally.exe draws no
   frame there and its Return buys from that entry (a card for almost nothing, a traced original
-  bug, not rebuilt: Return does nothing; open for the user's decision); the cash of the info
+  bug, not rebuilt by user decision 2026-12-09: Return does nothing); the cash of the info
   line is drawn in every mode (seg3:562C / 5736), which the rebuild did only with an entry
   chosen (corrected, hotseat as well). A client shows the same: its card shop is the same
   `CardShopView` with the owner's keys in the same order on the state his last key left
@@ -1656,7 +1656,8 @@ The open points of round mp-net-parity8.
   closed, then ONFIELD on both) and P9d_S2 (Bert's MAIN1: no menu at the host until Bert's
   "Weiter spielen", then ONFIELD on both). The owner's replayed Q (the quit question, seg4:0259)
   no longer asks the other machines (it is the owner machine's own, like MAIN1's). Hotseat is
-  unchanged. Unit-tested (tests/main_menu_follow_test.cpp).
+  unchanged. Unit-tested (tests/main_menu_follow_test.cpp). Replaced by protocol 28 (round
+  mp-net-parity12, below): the others show MAIN1 and its windows.
 - *The second joiner's Return in the join dialog.* Run P9d_J2 (host, Bert, Carl joining 4.5 s
   later; the LAN game listed): Carl's Return in Adresse and Port goes on to the next field and
   Down to the footer, as Bert's (screenshots after every key), and both join with Return on the
@@ -1664,8 +1665,8 @@ The open points of round mp-net-parity8.
   second Return of round mp-net-parity8, not the joiner's. No change (tests/join_form_test.cpp
   covers the keys).
 
-Protocol 25 adds the input kind MainMenu (value 6, `key` 0 or 1066 only); an Input of another
-kind or value is refused (tests/main_menu_follow_test.cpp).
+Protocol 25 added the input kind MainMenu (value 6, `key` 0 or 1066 only); protocol 28 reuses
+value 6 as Options.
 
 ### Network game: the Risiko result's owner, first pictures of a turn (round mp-net-parity11, protocol 27)
 
@@ -1708,6 +1709,68 @@ Tester report pixel-parity-4 (runs Z4_*), checked against rally.exe:
   until the owner's InputDone (`awaitingOwner`); the owner's window opened ONFIELD at once.
   Protocol 27: the host sends the InputDone back to the owner's machine as well, whose window
   waits for it after each own input like the host (`ownInput`).
+
+### Network game: the owner's main menu and its windows, the obstacle question for all (round mp-net-parity12, protocol 28)
+
+User decision 2026-12-09: while the owner (the player whose input is taken, on the machine that
+opened MAIN1) is in MAIN1's save dialog, the options OPTION or the quit question, the other
+machines show the same windows with the same content (selection, slot, focus), to look at only.
+This replaces "the others see only the map" of protocol 25. The recomp Escape menu is not
+meant. rally.exe (one screen): ONFIELD's Hauptmenü (1033) opens MAIN1 (items 1065 Weiter
+spielen, 1060 Neues Spiel, 1062 Spiel speichern, 1066 Mitspieler, 1063 Optionen, 1064 Rallye
+beenden, read from the menu resource); 1062 at seg4:07B8 closes MAIN1 (seg5:52AC DS:9EDE),
+runs the save dialog seg8:B157(1) and opens ONFIELD again (seg2:068F at seg4:07D8); 1063 at
+seg4:07E0 runs OPTION (seg1:ACDA) and ONFIELD again (seg4:07FB); 1064 at seg4:082B asks seg4:0EDF
+and on No opens MAIN1 again (seg4:0851, seg5:5214 with DS:9EDE); the main window's Q asks the
+same question (seg4:0259 -> 0EDF).
+
+- MAIN1, the save dialog, OPTION and the quit question of 1064 and Q are shared like every
+  window of the game (`GameWindow::windowInput`): the owner's keys, buttons and mouse go into
+  his stream and the others play them in the same windows (`src/owner_windows.hpp`). Not
+  shared: the title's MAIN, a quit question of the machine's own (desktop close, Alt+F4, the
+  recomp menu), the lobby's questions. F8 is OPTION's eighth switch while it is open
+  (seg1:B60A) and shared then.
+- Without the owner's local effects: no save file at the others (only the host saves; a
+  client's MAIN1 grays "Spiel speichern" and "Neues Spiel" as before, and another machine
+  shows the owner's MAIN1 as his machine has it: `InputMessage::fromHost`); no option changes
+  their settings (options are each machine's own, user decision 2026-12-02): OPTION opens there
+  with the owner's eight switches (`InputMessage::options`, two bits each) and the toggles
+  change only that window; the Wave switch's laugh (seg2:BB48) plays there as on the one
+  screen. The question's Yes leaves no game there (the owner's machine leaves it; the others
+  then follow the lost connection or the host's pause, and the owner's windows close with
+  it: `closeOwnerWindows`). Neues Spiel (the host's) opens no title at the others: the host's
+  leaving ends the network game there.
+- The host's save dialog shows the host's slot labels on every machine: `InputKind::SaveLabels`
+  (the nine labels as drawn, a bit per other-edition slot) follows the click that opened it in
+  the host's stream; a client's SaveLabels is refused by the host.
+- The owner's recomp menu over his OPTION (which opens it again with new switches after a
+  change) sends `InputKind::Options` (value 6, `key` 0) with his switches; the others open
+  their OPTION again with them.
+- The others' own input into these windows is dropped (`viewerDrops`; OPTION clears DS:94C4,
+  so seg1:00D2 would let it through). Protocol 25's hold of the turn menu and
+  `InputKind::MainMenu` are gone: the others' MAIN1 stays open and ONFIELD comes after it as
+  for every window.
+- Input windows Options (the 4:3 stage) and Save (the dialog's box) place the owner's clicks.
+- Tester audit 5 (TESTER-REPORT-pixel-parity-5, F1 / F2): the obstacle question (text 600,
+  seg2:24A6: seg6:51EA type 4; answer 6 -> seg3:0E11, seg8:697C, else seg2:2527 / 2624; its
+  player DS:94E2, filter seg1:00D2) was not shared (`windowInput` left out every Yes / No
+  window) and was redacted for all but the acting player (`PublicState`, `encodeFor`,
+  `noticesFor`). The one screen shows it and the vehicle's approach to all: it is now in every
+  viewer's state and message list, and its Left / Right / Return are the owner's input like any
+  other.
+
+Runs (German data, host 1024 and Bert, 2 rounds or less): P12c_S1 / S2 (host saves; Bert shows
+the dialog with the host's labels, slot and footer focus until it closes, identical pairs; only
+the host's slot file written), P12c_O1 (Bert's options: the host shows his switches and toggles,
+identical pairs; the host's settings file untouched, Bert's changed), P12c_Q1 / Q2 (the host's quit
+question of 1064 and of Q: No reopens MAIN1 on both, Yes ends the host and Bert's window
+follows the lost connection to the title, the question closed with it), P12c_Q4 (Bert's question
+of 1064: No and Yes; the host shows it and closes it with Bert's lost connection, then its pause
+question), P12c_obBJ / BN / HJ / HN (obstacle question, both owners, Ja and Nein: the question
+and the approach on both machines, all pairs identical or misaligned). Bert's Q in the drive
+phase reached no window (the host took no input of his then); the same at b501bdc, open.
+Hotseat all-computer logs (seeds 21 and 77) byte-identical to b501bdc. Unit tests:
+tests/owner_windows_test.cpp, tests/net_session_test.cpp, tests/public_state_test.cpp.
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
@@ -1805,8 +1868,8 @@ generator reset, the deck reduced to one card of each type left (the shop's offe
 shuffled positions with the rest taken (neither the next card nor the deck's content, and
 every hand as the host has it (since 2026-12-02; before, placeholders of their size), no
 undo text (since protocol 15 a placeholder `Game::kMirroredRollUndo` for a roll that can be
-taken back, see "pixel parity" below), no viewer log, no countdowns, the obstacle question only for the acting
-player and only the slot's own investments. `PublicState(mirror, slot)` equals
+taken back, see "pixel parity" below), no viewer log, no countdowns (the obstacle question for every slot since protocol 28)
+and only the slot's own investments. `PublicState(mirror, slot)` equals
 `PublicState(host, slot)`. The client applies it (`applyMirror`) keeping the messages and
 cues its window has not taken yet, and gets the host's messages (`Notices`) and the
 sounds, card films and music cues (`Cues`, public like the card films of the hotseat
@@ -1892,8 +1955,9 @@ own screen — his window's light loop decides, the host's RisikoTick waits for 
 2026-12-02 (user decision): hand cards are public too — a network game shows what the
 hotseat screen shows; the remaining redactions have other reasons (the generator and the
 deck order tell coming draws, the countdowns and computer plans tell coming events,
-rally.exe shows no other player's investment, the obstacle question is the acting
-player's answer, the viewer log names drawn cards).
+rally.exe shows no other player's investment, the viewer log names drawn cards). Since
+protocol 28 the obstacle question is shown to all (the hotseat screen shows it; only the
+acting player's input answers it).
 
 ### Presentation draft (2026-11-24, not implemented)
 

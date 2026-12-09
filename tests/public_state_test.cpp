@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Tests of the viewer's redacted state (src/public_state.hpp, stage A5): own hand only,
-// other hands as counts, no generator, no countdowns, the obstacle question for the acting
-// player alone, and the views (TableState) reading a PublicState as they read the Game.
+// other hands as counts, no generator, no countdowns, the obstacle question for every viewer
+// (protocol 28), and the views (TableState) reading a PublicState as they read the Game.
 #include "authority.hpp"
 #include "card_window_choice.hpp"
 #include "estates.hpp"
@@ -115,8 +115,9 @@ int main() {
                 }
             }
             CHECK(ps.drago().countdown == 0 && ps.drago().holder == g.drago().holder);
-            // The obstacle question for the acting player only.
-            CHECK((ps.obstacleQuestion().card >= 0) == (viewer == g.currentPlayer() && g.obstacleQuestion().card >= 0));
+            // The obstacle question for every viewer (protocol 28: the hotseat screen shows it).
+            CHECK(ps.obstacleQuestion().card == g.obstacleQuestion().card
+                  && ps.obstacleQuestion().direction == g.obstacleQuestion().direction);
             // The views read the same through TableState (except the hidden hands).
             CHECK(view(ps, viewer) == view(g, viewer)); // the hands shown are the viewer's own
             CHECK(sheet(statSheet(ps)) == sheet(statSheet(g)));
@@ -146,7 +147,8 @@ int main() {
             CHECK(view(PublicState(a, viewer), viewer) == view(a, viewer)); // the hands shown are the viewer's
         }
     }
-    // The event filter: the obstacle question (Yes / No) only for the acting player.
+    // The event filter: since protocol 28 every message for all, the obstacle question (Yes / No)
+    // too (only its owner's input answers it).
     {
         std::vector<Notice> all(3);
         all[0].text = 4011;
@@ -155,8 +157,8 @@ int main() {
         all[2].text = 5500;
         CHECK(noticesFor(all, 1, 1).size() == 3);
         const std::vector<Notice> other = noticesFor(all, 0, 1);
-        CHECK(other.size() == 2 && other[0].text == 4011 && other[1].text == 5500);
-        CHECK(noticesFor(all, -1, 1).size() == 2);
+        CHECK(other.size() == 3 && other[0].text == 4011 && other[1].text == 600 && other[2].text == 5500);
+        CHECK(noticesFor(all, -1, 1).size() == 3);
         // The Weihnachten gift's card picture (seg3:126F) for everybody (hands public).
         all[0].cardPicture = 12;
         CHECK(noticesFor(all, 1, 1)[0].cardPicture == 12);
@@ -166,7 +168,7 @@ int main() {
         all[0].actor = 2;
         all[1].actor = 2;
         CHECK(noticesFor(all, 2, 3).size() == 3 && noticesFor(all, 2, 3)[0].cardPicture == 12);
-        CHECK(noticesFor(all, 3, 3).size() == 2 && noticesFor(all, 3, 3)[0].cardPicture == 12);
+        CHECK(noticesFor(all, 3, 3).size() == 3 && noticesFor(all, 3, 3)[0].cardPicture == 12);
     }
     // The shop's offer: list indices, not deck positions (which would tell the next card).
     {

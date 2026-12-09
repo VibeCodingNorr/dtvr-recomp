@@ -430,6 +430,31 @@ void pendingOrder(bool windowFirst) {
     client.sendInputDone();
     CHECK(pump([&] { return atHost.size() == 2 && host.heldInputs(peer) == 0; }));
     client.sendInputDone();
+    // Protocol 28: a client's save dialog labels are refused (only the host saves), his claim
+    // to be the host is cleared, and his options opened again are a press like PostedClose.
+    atHost.clear();
+    InputMessage labels = key;
+    labels.kind = InputKind::SaveLabels;
+    labels.key = 0;
+    labels.texts.assign(kSaveLabels, "leer");
+    InputMessage claimed = key;
+    claimed.fromHost = true;
+    InputMessage options = key;
+    options.kind = InputKind::Options;
+    options.key = 0;
+    client.sendInput(labels);
+    client.sendInput(claimed);
+    client.sendInput(options);
+    client.sendInput(second);
+    CHECK(pump([&] { return atHost.size() == 1 && host.heldInputs(peer) == 2; }));
+    claimed.fromHost = false;
+    CHECK(atHost[0] == claimed);
+    client.sendInputDone();
+    CHECK(pump([&] { return atHost.size() == 2 && host.heldInputs(peer) == 1; }));
+    CHECK(atHost[1] == options);
+    client.sendInputDone();
+    CHECK(pump([&] { return atHost.size() == 3 && host.heldInputs(peer) == 0; }));
+    client.sendInputDone();
     atHost.clear();
     owner = 1; // not his any more: dropped, and nothing waits for it
     client.sendInput(key);

@@ -4,6 +4,7 @@
 #include "edition.hpp"
 #include "protocol_wire.hpp"
 #include "save.hpp"
+#include "settings.hpp"
 #include "snapshot.hpp"
 
 #include <stdexcept>
@@ -269,6 +270,14 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::i32(o, m->field);
         wire::u8(o, m->moving);
         wire::i32(o, m->notice);
+        wire::u16(o, m->options); // protocol 28
+        wire::u8(o, m->fromHost);
+        if (m->kind == InputKind::SaveLabels) {
+            if (m->texts.size() != kSaveLabels) throw std::length_error("protocol: save labels");
+            for (const std::string& t : m->texts) wire::str(o, t, kMaxSaveLabelBytes);
+        } else if (!m->texts.empty()) {
+            throw std::length_error("protocol: texts of an input without labels");
+        }
     } else if (const auto* m = std::get_if<ViewPassMessage>(&message)) {
         for (int32_t v : {m->turn, m->x, m->y}) wire::i32(o, v);
         wire::u32(o, m->since);
@@ -483,8 +492,14 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
              && r.u16(m.h) && m.h <= kMaxAnchorSize && inputPointValid(InputAnchor(anchor), InputWindow(window), m.w, m.h)
              && r.u64(m.revision)
              && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt)
-             && (kind != uint8_t(InputKind::MainMenu) || m.key == 0 || m.key == 1066) // protocol 25
-             && (kind != uint8_t(InputKind::PostedClose) || m.key == 0); // protocol 26
+             && (kind != uint8_t(InputKind::PostedClose) || m.key == 0) // protocol 26
+             && (kind != uint8_t(InputKind::Options) || m.key == 0)     // protocol 28
+             && (kind != uint8_t(InputKind::SaveLabels) || (m.key >= 0 && m.key < (1 << kSaveLabels)))
+             && r.u16(m.options) && switchesValid(m.options) && r.flag(m.fromHost);
+        if (ok && kind == uint8_t(InputKind::SaveLabels)) {
+            m.texts.resize(kSaveLabels);
+            for (std::string& t : m.texts) ok = ok && r.str(t, kMaxSaveLabelBytes);
+        }
         m.slot = slot;
         m.kind = InputKind(kind);
         m.anchor = InputAnchor(anchor);
