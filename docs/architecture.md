@@ -1667,6 +1667,48 @@ The open points of round mp-net-parity8.
 Protocol 25 adds the input kind MainMenu (value 6, `key` 0 or 1066 only); an Input of another
 kind or value is refused (tests/main_menu_follow_test.cpp).
 
+### Network game: the Risiko result's owner, first pictures of a turn (round mp-net-parity11, protocol 27)
+
+Tester report pixel-parity-4 (runs Z4_*), checked against rally.exe:
+
+- *F1: Risiko, a network player's dark press or win.* The CHANCE blink seg7:6A76-6ABB waits
+  with seg6:0CDF (a TimerCount loop, seg6:0D25) and repaints with InvalidateRect /
+  UpdateWindow only: no pump. Text 41002 (seg7:6AE3 -> seg6:51EA at 6B26) and 41003 (6B52 ->
+  6B95) are shown inside the Risiko loop with DS:94E2 still the driver; nextPlayer
+  (seg7:6BC2 -> seg2:06FC) comes after. So the keys of the blink reach the message window's
+  pump, and seg1:00D2 (00E6 reads DS:94E2, 00EA calls seg2:5C02) passes the driver's. The
+  rebuild's game has already gone to the next player when the press is scored; its window
+  held the blink's input only inside `handleEvent`, after the sharing decision
+  (`dispatchEvent`), which therefore asked the next player (a computer after 41002): the
+  owner's machine kept his Return and closed its message alone, the host's 41002 stayed open
+  (Z4_rk1); after 41003 (the driver drives on) his Return went out during the blink and closed
+  the client's message the moment it appeared (Z4_risB2). Now a network window holds that
+  input before the sharing decision, and `releaseRisikoInput` dispatches it again at the next
+  pump, when the message (its candidate, the driver) owns the input (Z5_rk1: host and client
+  show and close 41002 in the same host frames). Hotseat is unchanged.
+- *F2: the panel's field line in a turn's first ONFIELD picture* (Z4_risH, Z4_cTschuessB). The
+  host's label turn (protocol 22) arrives with its frame's input part, after the client's frame
+  logic, so the client set its label (seg2:048A / 5AA8, DS:B632) a frame later. It now sets it
+  when the label turn arrives (`GameScreen::followLabelTurn`), but only with its vehicle
+  standing on its field (the start field of seg2:048A's first pass): after a resume or a
+  Dr.-Drago meeting the client's vehicle could still be on its way there, and marking the turn
+  then kept the last field line for the whole turn (tester, Z6_pfN / Z6_mBa); that case is
+  left to the frame logic as before (Z7_pf, Z7_mBa, Z7_risH, Z7_cTschuessB/H: 0 REAL).
+- *F3: the vehicle Tschüss carries.* seg3:28ED moves nobody before the balloon (seg2:04AD sets
+  the flier down after it, 2CBC); up to seg2:4F7D at 2A46 the vehicle keeps its animation. The
+  game's new field made the window select the drive animation for the one picture between the
+  card and the balloon's start, which the balloon then kept (seen at the host, Z4_cTschuessH).
+  That picture now keeps the vehicle's animation (`drawMapSprites`); hotseat had the same
+  artefact (a deviation from rally.exe, corrected there too).
+- *F4: Dr. Drago's pose in a client's first picture after a resume* (Z4_dp2/5/8). The host's
+  anchor of his frames came with the input part as well; it is now taken when it arrives
+  (`GameScreen::followDragoAnimation`). The stamp of `--shot-every` lists his frames
+  (`dragopose=`).
+- *F5: the turn menu after an owner's Umfeld* (Z4_umB). The host opens nothing new by itself
+  until the owner's InputDone (`awaitingOwner`); the owner's window opened ONFIELD at once.
+  Protocol 27: the host sends the InputDone back to the owner's machine as well, whose window
+  waits for it after each own input like the host (`ownInput`).
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

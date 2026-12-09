@@ -260,11 +260,11 @@ public:
     // takes the host's and steps them on to its own pass: its first pass and its record changes
     // came at other host frames, so its frames ran in another phase.
     DragoAnimState dragoAnimation() const { return dragoAnchor_; }
-    void followDragoAnimation(const DragoAnimState& host) { hostDrago_ = host; }
+    void followDragoAnimation(const DragoAnimState& host);
     // RECOMP (protocol 22): the turn whose start (seg2:0407 / 048A) set the panel's field label
     // last; a client sets its label for a turn only once the host's window has.
     int labelTurn() const { return labelTurn_; }
-    void followLabelTurn(int hostTurn) { hostLabelTurn_ = hostTurn; }
+    void followLabelTurn(int hostTurn);
     void setFrameHostMs(uint32_t hostMs) { frameHostMs_ = hostMs; } // the host's own frames
     // RECOMP (protocol 15): the ambient animations' list of the current view (tile origin) and
     // the host clock of the pass it was started from (tickAmbient). A client whose window
@@ -365,6 +365,8 @@ public:
     SpriteLookup spriteLookup() { return [this](const std::string& name) { return sprite(name); }; }
 
 private:
+    void updateTurnLabel(bool wiping, bool standingOnly); // the panel label at a turn start (seg2:048A / 5AA8)
+    void adoptHostDrago(uint32_t pass); // a client: the host's anchor of Dr. Drago's frames
     static constexpr char kPortraitLetters[8] = {'D', 'F', 'E', 'M', 'U', 'J', 'I', 'V'}; // seg2:2D43
     // seg2:1C87-1C90 synchronizes the driving loop with seg6:0CDF(20), independently
     // of the 50 ms palette timer. Vehicle definitions have delay 4; seg2:1941-1971

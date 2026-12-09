@@ -28,6 +28,15 @@ namespace dtvr {
 
 void GameWindow::dispatchEvent(const SDL_Event& event) {
     if (swallowLogoSkip(event)) return;
+    // seg7:6A76-6ABB (round mp-net-parity11): input of the CHANCE blink waits in the queue for
+    // the next pump, whose seg1:00D2 asks DS:94E2 then: after a dark press or the win that is
+    // the message window's (41002 / 41003, seg7:6B26 / 6B95), still with the driver, for the
+    // next player only after it (seg7:6BC2). The owner is decided at that pump, so the input
+    // is held before it is shared (releaseRisikoInput dispatches it again): decided during the
+    // blink, the game's next player (a computer) kept it from the host, and the owner's window
+    // closed its message alone (Z4_rk1: the host's 41002 stayed open). What is not shared (the
+    // display keys, the quit question) stays live as in handleEvent.
+    if (risikoInput_.waiting() && windowInput(event) && queueRisikoInput(event)) return;
     const std::optional<InputMessage> shared = sharedInput(event);
     if (shared && netClient_) {
         // Protocol 12: a client's own input goes to the host, which takes it into its frame and
@@ -42,7 +51,12 @@ void GameWindow::dispatchEvent(const SDL_Event& event) {
 }
 
 // Protocol 12: this client's own input as the host sent it back, in the host frame it took it.
+// Protocol 27 (round mp-net-parity11, Z4_umB): the host's window opens nothing new by itself
+// until the owner's InputDone (awaitingOwner: his commands may follow); his own window waits
+// for the same InputDone, which the host sends back in the frame it took it, so the turn menu
+// after his Umfeld opens in the same host frame on both (it opened one or two frames early).
 void GameWindow::ownInput(const InputMessage& m) {
+    ownerBusy_ = true; // until the host's InputDone (ownerInputDone)
     if (m.kind == InputKind::PostedClose) { // protocol 26: its EndTurn goes out here, before InputDone
         postForcedClose();
     } else if (m.kind != InputKind::MainMenu) { // protocol 25: done here before it was sent
@@ -153,6 +167,18 @@ SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
 }
 
 std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
+    std::optional<InputMessage> m = windowInput(event);
+    if (!m) return std::nullopt;
+    const Game& g = play_.game();
+    const int p = sharedOwner();
+    if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
+    m->slot = p;
+    pointOf(*m);
+    return m;
+}
+
+// A network game's window input as it would be shared, whoever owns it now (sharedInput).
+std::optional<InputMessage> GameWindow::windowInput(const SDL_Event& event) {
     if ((!netHost_ && !netClient_) || screen_.title() || lobby_.isOpen() || recompMenu_.isOpen() || quitAsked_)
         return std::nullopt;
     if ((menu_.isOpen() && (menu_.name() == "MAIN1" || menu_.name() == "MAIN")) || screen_.saveDialog().isOpen()
@@ -193,11 +219,6 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     default:
         return std::nullopt;
     }
-    const Game& g = play_.game();
-    const int p = sharedOwner();
-    if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
-    m.slot = p;
-    pointOf(m);
     return m;
 }
 

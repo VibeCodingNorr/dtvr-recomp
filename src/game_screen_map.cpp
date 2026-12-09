@@ -38,8 +38,17 @@ void GameScreen::drawMapSprites(const SDL_Rect& target, SDL_Point origin, int z)
         // Every vehicle animates on every pass, standing ones too (mode 2, src/vehicle_anim.hpp).
         int facing = std::clamp(game_.facing(p), 1, 4);
         int key = VehicleAnimation::key(air.plane() ? 0 : vehicleMoving(p) ? 1 : 2, facing);
+        // seg3:28ED: Tschüss / Flugzeug move nobody before the balloon (seg2:04AD sets the flier
+        // down after it, seg3:2CBC), so the vehicle keeps its animation from the card's play
+        // to the balloon's start (advanceBalloon takes it then); the game's new field made it
+        // select the drive for one picture (round mp-net-parity11, Z4_cTschuessH).
+        const Game::CarryEvent& carry = game_.carryEvent();
+        const bool carryDue = carry.serial != balloonSeen_ && p == carry.player && anim_[size_t(p)].key() >= 0;
         if (balloon_.active() && p == balloonPlayer_ && balloonAnimKey_ >= 0) { // game_screen_carry.cpp
             key = balloonAnimKey_;
+            facing = std::clamp(key % 8, 1, 4);
+        } else if (carryDue) {
+            key = anim_[size_t(p)].key();
             facing = std::clamp(key % 8, 1, 4);
         }
         // RECOMP (network game): the first animation runs from pass 0 of the host's clock, not

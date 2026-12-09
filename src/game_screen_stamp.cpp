@@ -35,6 +35,9 @@ std::string GameScreen::presentationStamp(Uint32 realNow) const {
     o << "scene=" << (eventSceneActive(animClock_.now()) ? int((animClock_.now() - sceneStart_) / kSceneStepMs) : -1) << "\n";
     o << "drago=" << dragoVehicle_.placed() << "," << dragoVehicle_.x() << "," << dragoVehicle_.y() << ","
       << dragoVehicle_.travelling() << "\n";
+    const DragoAnimState d = dragoVehicle_.animState(); // his frames (round mp-net-parity11)
+    o << "dragopose=" << d.mainRecord << "," << d.mainFrame << "," << d.mainCountdown << "," << d.secondRecord << ","
+      << d.secondFrame << "," << d.secondCountdown << "\n";
     o << "message=" << (messages_.open() && messages_.front() ? messages_.front()->seq : -1) << "\n";
     o << "wipe=" << seasonWipe_.active(realNow) << "\n";
     o << "balloon=" << balloon_.active() << "\n";

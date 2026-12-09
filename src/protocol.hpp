@@ -29,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 26; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 27; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -72,6 +72,8 @@ constexpr uint16_t kProtocolVersion = 26; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     main_menu_follow.hpp)
                                          // 26: InputKind::PostedClose (the two VK_BACK the
                                          //     owner's settled forced sale posts, seg1:58A7)
+                                         // 27: InputDone also back to the owner's machine,
+                                         //     whose window waits for it like the host's
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
