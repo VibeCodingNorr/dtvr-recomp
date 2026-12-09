@@ -13,7 +13,7 @@
 
 namespace dtvr {
 
-std::string GameScreen::presentationStamp(Uint32 realNow) const {
+std::string GameScreen::presentationStamp() const {
     std::ostringstream o;
     const int cur = game_.currentPlayer();
     o << "view=" << origin_.x << "," << origin_.y << "," << (cur >= 0 && zoom_[size_t(cur)]) << "\n";
@@ -39,7 +39,7 @@ std::string GameScreen::presentationStamp(Uint32 realNow) const {
     o << "dragopose=" << d.mainRecord << "," << d.mainFrame << "," << d.mainCountdown << "," << d.secondRecord << ","
       << d.secondFrame << "," << d.secondCountdown << "\n";
     o << "message=" << (messages_.open() && messages_.front() ? messages_.front()->seq : -1) << "\n";
-    o << "wipe=" << seasonWipe_.active(realNow) << "\n";
+    o << "wipe=" << seasonWipe_.active(wipeNow()) << "\n";
     o << "balloon=" << balloon_.active() << "\n";
     o << "finish=" << (finish_.active() ? finish_.passes() : -1) << "\n"; // the shows' passes (round mp-net-parity3)
     o << "victory=" << (victory_.active() ? victory_.progress().passes : -1) << "\n";

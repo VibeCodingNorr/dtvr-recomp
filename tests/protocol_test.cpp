@@ -256,7 +256,7 @@ int main() {
         corpus.push_back(ProtocolCodec::encode(ShowMessage{show}));
         // Protocol 19 at the end: finish passes, victory flag, an empty VictoryProgress, eight
         // vehicle animations.
-        constexpr size_t kTail22 = 6 * 4 + 4 + 4 + 1; // protocol 22: Dr. Drago's frames, the pass, the label turn; 24: lost slots
+        constexpr size_t kTail22 = 6 * 4 + 4 + 4 + 1 + 4 + 4; // protocol 22: Dr. Drago's frames, the pass, the label turn; 24: lost slots; 29: scene notice, start
         constexpr size_t kTail21 = 1 + 1 + 1 + kTail22; // protocol 21: no closed notices, the cycle flag and phase
         constexpr size_t kTail20 = 4 + 1 + 4 + 2 + kTail21; // protocol 20: film serial, flag, frames; subtitle
         constexpr size_t kAnimBytes = kPlayerSlots * 16 + kTail20; // the vehicles and what follows them

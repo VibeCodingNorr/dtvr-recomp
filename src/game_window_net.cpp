@@ -126,6 +126,8 @@ ShowState GameWindow::hostShow() {
     s.cyclePhase = s.cycleHeld ? screen_.cyclePhase() : 0;
     s.dragoAnim = screen_.dragoAnimation(); // protocol 22: changes with a record only
     s.labelTurn = screen_.labelTurn();
+    s.sceneNotice = sceneNotice_; // protocol 29: the last event scene's notice and start
+    s.sceneStart = sceneNotice_ >= 0 ? screen_.eventSceneStart() : 0;
     for (int slot : netHost_->lostSlots()) s.lostSlots |= uint8_t(1u << (slot & 7)); // protocol 24
     const GameScreen::AmbientOrigin ambient = screen_.ambientOrigin(); // protocol 15
     s.ambientX = ambient.x;
@@ -207,6 +209,7 @@ void GameWindow::traceNet() {
       << " acting=" << Authority::actingSlot(g) << " field=" << (g.currentPlayer() >= 0 ? g.playerField(g.currentPlayer()) : -1) << " steps=" << g.stepsTaken() << "/" << g.allowance() << " lf=" << g.lastFieldPending() << " bar=" << (g.barrierStopCell().x >= 0) << " spin=" << g.spinPending() << "/" << g.spinSerial()
       << " slot=" << screen_.slotActive(screen_.presentationNow()) << " menu=" << (menu_.isOpen() ? menu_.name() : "-")
       << " msg=" << (screen_.messages().open() ? screen_.messages().frontText() : 0)
+      << " own=" << screen_.ownQuestion().open() // this machine's own quit question (round mp-net-parity13)
       << " town=" << screen_.estates().isOpen() << " cards=" << cards_.isOpen() << " invest=" << screen_.invest().isOpen()
       << " ann=" << screen_.announcement().active() << " modal=" << modal_ << " moving=" << moving_
       << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
@@ -338,6 +341,8 @@ void GameWindow::followHost(bool eventsPart) {
         screen_.followVehicleAnimations(show->vehicleAnims); // protocol 19
         screen_.followDragoAnimation(show->dragoAnim);       // protocol 22
         screen_.followLabelTurn(show->labelTurn);
+        if (show->sceneNotice >= 0 && show->sceneNotice == sceneNotice_) // protocol 29: the host's start
+            screen_.alignEventScene(show->sceneStart);
         followHostSettings(*show);
         followHostPause(show->lostSlots);
     }

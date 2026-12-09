@@ -230,6 +230,7 @@ std::optional<InputMessage> GameWindow::windowInput(const SDL_Event& event) {
     if ((!netHost_ && !netClient_) || screen_.title() || lobby_.isOpen() || recompMenu_.isOpen())
         return std::nullopt;
     if (quitAsked_ && !quitShared_) return std::nullopt; // this machine's own quit question
+    if (screen_.ownQuestion().open()) return std::nullopt; // ... standing apart (round mp-net-parity13)
     // This machine's own windows: the title's MAIN, the lobby's question (recomp) and a quit
     // question of its own. The obstacle question (text 600, seg2:24A6) is the game's: shared
     // (round mp-net-parity12, tester's audit 5 F1: its Left / Right / Return did not reach the

@@ -304,7 +304,7 @@ void GameWindow::shootEvery() {
     const std::string path = numberedShotPath(options_.screenshot, int(tick % 1000000));
     displayControl_.screenshot(path);
     std::ofstream stamp(path.substr(0, path.find_last_of('.')) + ".txt");
-    stamp << "wall=" << frameWall_ << "\n" << windowStamp() << screen_.presentationStamp(SDL_GetTicks());
+    stamp << "wall=" << frameWall_ << "\n" << windowStamp() << screen_.presentationStamp();
 }
 
 // The window's part of the stamp: the state shown and the windows open.
@@ -353,7 +353,8 @@ int GameWindow::run() {
         displayControl_.beginFrame();
         screen_.draw();
         lobby_.draw();
-        if (!quitAsked_ && (screen_.setup().isOpen() || lobbyKeyboard_ || joinKeyboard_)) keyboard_.draw(); // the quit question takes the input first
+        screen_.drawOwnQuestion(); // recomp: this machine's own over everything (network game)
+        if (!quitAsked_ && !screen_.ownQuestion().open() && (screen_.setup().isOpen() || lobbyKeyboard_ || joinKeyboard_)) keyboard_.draw(); // the quit question takes the input first
         if (recompMenu_.isOpen()) recompMenu_.menu().setMusic(musicMenuState(music_, musicIssues_));
         recompMenu_.draw();
         displayControl_.endFrame();
@@ -515,6 +516,10 @@ void GameWindow::beginStartAnnouncement(bool show, uint32_t seed) {
 void GameWindow::askQuit(bool reopenMain, bool shared) {
     Notice q{700, {}};
     q.buttons = 4;
+    if (ownQuestionApart(netHost_ || netClient_, shared)) { // recomp: over the shared windows, which stay
+        if (!screen_.ownQuestion().open()) screen_.ownQuestion().push(q);
+        return;
+    }
     screen_.messages().push(q);
     quitReopensMain_ = reopenMain;
     quitAsked_ = true;

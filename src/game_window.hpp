@@ -255,6 +255,7 @@ private:
     std::optional<uint32_t> announceSeedReady() const;
     void desktopClose(); // SDL_QUIT: through the quit question (recomp)
     void handleQuestion(const SDL_Event& event); // Yes / No message (texts 600, 700)
+    void handleOwnQuestion(const SDL_Event& event); // this machine's own quit question (network)
     void handleKey(const SDL_Event& event);
     // seg1:00D2 -> 01D7: drops a human's keys and buttons on a computer's turn (true: taken),
     // with the demo end or the takeover; computerInputFiltered: seg2:5C02 with DS:94C4.
@@ -380,6 +381,7 @@ private:
     // it was when that question is answered No (CommandPlan::returnAfter).
     bool recompReturn_ = false;
     int sceneSerial_ = -1; // message serial whose event scene has been started
+    int sceneNotice_ = -1; // Notice::seq of that scene (protocol 29: the host's for the clients)
     // A new game between PLAYER and TEMP (seg4:0DA9): the setup's slots and names.
     std::array<uint8_t, kPlayerSlots> pendingStatus_{};
     std::array<std::string, kPlayerSlots> pendingNames_;

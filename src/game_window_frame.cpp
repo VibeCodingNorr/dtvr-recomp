@@ -46,8 +46,13 @@ void GameWindow::followFrontMessage(bool unfocus) {
         screen_.eventFocus(front->focusX, front->focusY);
         if (screen_.messages().frontSerial() != sceneSerial_) {
             sceneSerial_ = screen_.messages().frontSerial();
-            if (const EventScene* scene = eventSceneForNotice(front->text))
+            if (const EventScene* scene = eventSceneForNotice(front->text)) {
                 screen_.startEventScene(*scene, front->focusX, front->focusY, front->variant, screen_.sceneNow());
+                sceneNotice_ = front->seq;
+                // Protocol 29: a client counts the passes from the host window's start of it.
+                const ShowState* show = netClient_ ? netClient_->show() : nullptr;
+                if (show && front->seq >= 0 && show->sceneNotice == front->seq) screen_.alignEventScene(show->sceneStart);
+            }
         }
     } else if (unfocus) {
         screen_.eventFocus(-1, -1);

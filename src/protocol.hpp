@@ -29,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 28; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 29; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -79,6 +79,8 @@ constexpr uint16_t kProtocolVersion = 28; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     InputKind 6 is Options (was MainMenu),
                                          //     SaveLabels, Input.options / fromHost,
                                          //     InputWindow Options / Save
+                                         // 29: Show.sceneNotice / sceneStart (the event scene
+                                         //     the host's window plays and its start)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -269,6 +271,13 @@ struct ShowState {
     // while the host has not answered (NetHostSession::lostSlots, bit per slot): a client shows
     // that the game waits for the host's answer (LobbyScreen::openPause without the answers).
     uint8_t lostSlots = 0;
+    // Protocol 29 (round mp-net-parity13, tester audit 5: a client's rain / snow scene one pass
+    // behind the host's): the notice (Notice::seq, -1 none) whose event scene (seg8:6E0F, before
+    // its message) the host's window started last, and the host's scene clock (sceneNow) at its
+    // start. A client's scene of that notice counts its passes from there, whichever host frame
+    // its own message came to the front in.
+    int32_t sceneNotice = -1;
+    uint32_t sceneStart = 0;
     bool operator==(const ShowState& o) const {
         return announceSerial == o.announceSerial && finishSerial == o.finishSerial
                && balanceSerial == o.balanceSerial && announceActive == o.announceActive
@@ -281,7 +290,8 @@ struct ShowState {
                && victoryProgress == o.victoryProgress && vehicleAnims == o.vehicleAnims
                && filmSerial == o.filmSerial && filmActive == o.filmActive && filmFrames == o.filmFrames
                && subtitle == o.subtitle && cycleHeld == o.cycleHeld && cyclePhase == o.cyclePhase
-               && dragoAnim == o.dragoAnim && labelTurn == o.labelTurn && lostSlots == o.lostSlots;
+               && dragoAnim == o.dragoAnim && labelTurn == o.labelTurn && lostSlots == o.lostSlots
+               && sceneNotice == o.sceneNotice && sceneStart == o.sceneStart;
     }
     bool operator!=(const ShowState& o) const { return !(*this == o); }
     // The host's window is done with the presentation of `serial` (or has not shown it and

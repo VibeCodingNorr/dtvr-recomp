@@ -23,7 +23,8 @@ public:
     // "Hold:<key>" only presses a key, "Release:<key>" only lets it go, "Wait" skips an interval;
     // "Text:<chars>" types text (SDL_TEXTINPUT; no comma in it); "Shot" asks for a numbered
     // screenshot of this frame (takeShot()); "Drive" holds an arrow the current vehicle can
-    // drive (not back), "DriveStop" lets it go (takeDrive()).
+    // drive (not back), "DriveStop" lets it go (takeDrive()); "Close" posts SDL_QUIT (a
+    // desktop close: the quit question of this machine).
     // Throws on an unknown name.
     explicit ScriptedInput(const std::string& keys = {});
     // Posts the next key (down and up) every `interval` frames, the first at `interval`;
@@ -49,6 +50,7 @@ private:
         std::string text;             // Text:<chars>, one SDL_TEXTINPUT
         bool shot = false;            // Shot
         int drive = 0;                // Drive 1 / DriveStop 2
+        bool close = false;           // Close: SDL_QUIT
     };
     std::vector<Entry> entries_;
     size_t next_ = 0;
