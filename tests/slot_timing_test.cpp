@@ -207,6 +207,19 @@ int main() {
         CHECK(r.follow(lever, in) == 1 && r.leverPulled(in));
     }
 
+    {
+        // The stamp's pass (passOrNone): -1 while the lever waits, also long after the
+        // slide-in (the plain difference to kNever would wrap), then the passes since it.
+        SlotTiming t;
+        t.start({1, 2, 3}, 0, SlotTiming::Mode::Keys);
+        const uint32_t in = SlotTiming::kSlideTime;
+        CHECK(t.passOrNone(0) == -1 && t.passOrNone(in) == -1 && t.passOrNone(in + 3920 * T) == -1);
+        const uint32_t lever = in + 50 * T;
+        CHECK(t.key(lever) == 1);
+        CHECK(t.passOrNone(lever - 1) == -1);
+        CHECK(t.passOrNone(lever) == 0 && t.passOrNone(lever + 7 * T) == 7);
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

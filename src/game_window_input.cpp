@@ -176,7 +176,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         return;
     }
     if (screen_.announcement().active()) { // ZIEL seg7:50D6
-        if (netClient_) return; // recomp: skipping is the host's and applies to all (ShowState)
+        if (netClient_) return; // recomp: the host's window skips for all (ShowState, show_skip.hpp)
         const bool key = event.type == SDL_KEYDOWN
                          && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_SPACE
                              || event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER);
@@ -185,7 +185,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         return;
     }
     if (screen_.balance().active()) { // a click lets the show master go on (seg8:8D5C)
-        if (netClient_) return; // recomp: the host's show (user decision 2026-12-01)
+        if (netClient_) return; // recomp: the host's show, also its owner's ShowSkip (show_skip.hpp)
         const SDL_Keycode k = event.type == SDL_KEYDOWN ? event.key.keysym.sym : SDLK_UNKNOWN;
         const int button = event.type == SDL_MOUSEBUTTONDOWN ? event.button.button : 0;
         if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || button == SDL_BUTTON_LEFT)
@@ -195,12 +195,12 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         return;
     }
     if (screen_.victory().active()) { // seg7:83EE: Esc / Space / Enter or a left click
-        if (netClient_) return; // recomp: skipping is the host's and applies to all (ShowState)
+        if (netClient_) return; // recomp: the host's window skips for all (ShowState, show_skip.hpp)
         if (screen_.victory().closes(event, SDL_GetTicks())) screen_.victory().stop();
         return;
     }
     if (screen_.finish().active()) { // ZIEL seg7:4D0A / 4D35: DS:A29C = 0 ends the loop seg7:3536..3677
-        if (netClient_) return; // recomp: skipping is the host's and applies to all (ShowState)
+        if (netClient_) return; // recomp: the host's window skips for all (ShowState, show_skip.hpp)
         const SDL_Keycode k = event.type == SDL_KEYDOWN ? event.key.keysym.sym : SDLK_UNKNOWN;
         if (k == SDLK_ESCAPE || k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER
             || (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)) {

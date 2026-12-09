@@ -776,7 +776,7 @@ int main() {
               && std::get<TickMessage>(out) == (TickMessage{123456, 7890, 4321, true}));
         corpus.push_back(ProtocolCodec::encode(click));
         auto badInput = ProtocolCodec::encode(click);
-        badInput[6] = 9; // no such kind
+        badInput[6] = kInputKinds; // no such kind
         CHECK(!ProtocolCodec::decode(std::vector<uint8_t>(badInput.begin() + 4, badInput.end()), board, towns, out, error));
         badInput = ProtocolCodec::encode(click);
         badInput[5] = 8; // no such slot

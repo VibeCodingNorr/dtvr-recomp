@@ -30,7 +30,7 @@ std::string GameScreen::presentationStamp() const {
     }
     const Uint32 slotNow = clock_.now();
     o << "slot=" << slot_.active(slotNow);
-    if (slot_.active(slotNow)) o << "," << slot_.timing().passAt(slotNow) << "," << slot_.timing().slideOffset(slotNow);
+    if (slot_.active(slotNow)) o << "," << slot_.timing().passOrNone(slotNow) << "," << slot_.timing().slideOffset(slotNow);
     o << "\n";
     o << "scene=" << (eventSceneActive(animClock_.now()) ? int((animClock_.now() - sceneStart_) / kSceneStepMs) : -1) << "\n";
     o << "drago=" << dragoVehicle_.placed() << "," << dragoVehicle_.x() << "," << dragoVehicle_.y() << ","

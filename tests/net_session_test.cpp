@@ -455,12 +455,25 @@ void pendingOrder(bool windowFirst) {
     client.sendInputDone();
     CHECK(pump([&] { return atHost.size() == 3 && host.heldInputs(peer) == 0; }));
     client.sendInputDone();
+    // Protocol 30: his key on a show (ShowSkip) is a press like his other keys.
+    atHost.clear();
+    InputMessage skip = key;
+    skip.kind = InputKind::ShowSkip;
+    skip.x = int32_t(SkipShow::Finish);
+    skip.y = 1;
+    client.sendInput(skip);
+    client.sendInput(second);
+    CHECK(pump([&] { return atHost.size() == 1 && host.heldInputs(peer) == 1; }));
+    CHECK(atHost[0] == skip);
+    client.sendInputDone();
+    CHECK(pump([&] { return atHost.size() == 2 && host.heldInputs(peer) == 0; }));
+    client.sendInputDone();
     atHost.clear();
     owner = 1; // not his any more: dropped, and nothing waits for it
     client.sendInput(key);
     client.sendInput(second);
     client.sendInputDone();
-    CHECK(pump([&] { return doneAtHost.size() >= 7 && host.heldInputs(peer) == 0; }));
+    CHECK(pump([&] { return doneAtHost.size() >= 9 && host.heldInputs(peer) == 0; }));
     CHECK(atHost.empty());
     owner = me;
     doneAtHost.clear();

@@ -90,7 +90,11 @@ public:
         return !reels_.empty() && releaseTime() != kNever && now >= releaseTime();
     }
     bool leverPulled(uint32_t now) const { return lever_ != kNever && now >= lever_; }
-    int passAt(uint32_t now) const { return int((now - lever_) / kTickMs); } // the lever's pass is 0
+    // The lever's pass is 0. Only meaningful once the lever is pulled (leverPulled(now)):
+    // before it lever_ is kNever and the difference wraps; every caller checks it first.
+    int passAt(uint32_t now) const { return int((now - lever_) / kTickMs); }
+    // RECOMP (debug stamp, --shot-every): the pass since the lever, -1 before the lever.
+    int passOrNone(uint32_t now) const { return leverPulled(now) ? passAt(now) : -1; }
     int stopKeyPass() const { return stopKeyPass_; }
     // Pixels the window has moved down from y = -height (seg2:6717 / 67B8).
     int slideOffset(uint32_t now) const;
