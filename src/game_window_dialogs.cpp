@@ -81,7 +81,7 @@ bool GameWindow::queueRisikoInput(const SDL_Event& event) {
 }
 
 void GameWindow::releaseRisikoInput() {
-    for (const SDL_Event& event : risikoInput_.release()) handleEvent(event);
+    for (const SDL_Event& event : risikoInput_.release()) dispatchEvent(event); // shared as at that pump
 }
 
 bool GameWindow::handleGameDialog(const SDL_Event& event) {

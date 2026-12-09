@@ -116,14 +116,7 @@ void GameScreen::animateDrago() {
     // countdown DS:9D0D at seg2:B0D9).
     const uint32_t pass = animClock_.now() / kVehicleTickMs;
     if (!dragoAnimStarted_) dragoAnimPass_ = pass, dragoAnimStarted_ = true;
-    // RECOMP, a network client (protocol 22): the host's frames of the same records whenever
-    // this window's anchor is another (a record changed here, or the host sent a new one); the
-    // passes since then follow on this window's (the host's) clock, and its anchor is the host's.
-    if (hostDrago_ && *hostDrago_ != dragoAnchor_ && hostDrago_->pass <= pass
-        && dragoVehicle_.adoptAnimation(*hostDrago_)) {
-        dragoAnimPass_ = hostDrago_->pass;
-        dragoAnchor_ = *hostDrago_;
-    }
+    adoptHostDrago(pass);
     for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();
     // The anchor the clients take: a new one only when a record is set, so the frames of the
     // passes between follow from it (and the host's state does not change every few passes).
@@ -133,6 +126,29 @@ void GameScreen::animateDrago() {
         dragoAnchor_ = now;
     }
     dragoSelections_ = dragoVehicle_.selections();
+}
+
+// RECOMP, a network client (protocol 22): the host's frames of the same records whenever this
+// window's anchor is another (a record changed here, or the host sent a new one); the passes
+// since then follow on this window's (the host's) clock, and its anchor is the host's.
+void GameScreen::adoptHostDrago(uint32_t pass) {
+    if (hostDrago_ && *hostDrago_ != dragoAnchor_ && hostDrago_->pass <= pass
+        && dragoVehicle_.adoptAnimation(*hostDrago_)) {
+        dragoAnimPass_ = hostDrago_->pass;
+        dragoAnchor_ = *hostDrago_;
+    }
+}
+
+// RECOMP (round mp-net-parity11, Z4_dp2 / dp5 / dp8): the host's anchor comes with its frame's
+// input part, after this window's frame logic (GameWindow::followHost); the host drew that
+// frame with it. Taken here at once, a client's first picture after a resume no longer shows
+// the frames its own first passes ran (a running pose where the host's stood at its start).
+void GameScreen::followDragoAnimation(const DragoAnimState& host) {
+    hostDrago_ = host;
+    if (!dragoAnimStarted_ || !dragoVehicle_.placed()) return;
+    const uint32_t pass = animClock_.now() / kVehicleTickMs;
+    adoptHostDrago(pass);
+    for (; dragoAnimPass_ < pass; ++dragoAnimPass_) dragoVehicle_.animatePass();
 }
 
 void GameScreen::noteDragoPass(int player, int pass, SDL_Point at) {

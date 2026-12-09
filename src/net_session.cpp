@@ -86,7 +86,7 @@ void NetHostSession::update() {
             const SlotControl& c = authority_.control(slot);
             if (d->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
                 if (doneHook_) doneHook_(slot, authority_.revision());
-                relay(e.peer, InputDoneMessage{slot, authority_.revision()});
+                relay(-1, InputDoneMessage{slot, authority_.revision()}); // the owner too (protocol 27)
                 PeerInput& pi = peerInput_[e.peer];
                 if (!pi.outstanding.empty()) pi.outstanding.pop_front();
                 takeHeldInputs(e.peer, slot);
@@ -393,7 +393,7 @@ void NetClientSession::handle(Message& m) {
         } else if (auto* cs = std::get_if<ComputerStepMessage>(&m)) {
             if (stepHook_ && !stepHook_(*cs)) held_ = true;
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {
-            if (doneHook_ && d->slot != slot_) doneHook_(d->slot, d->revision);
+            if (doneHook_) doneHook_(d->slot, d->revision); // its own too (protocol 27)
         } else if (auto* a = std::get_if<AckMessage>(&m)) {
             results_[a->id] = a->result;
             if (results_.size() > 256) results_.erase(results_.begin());

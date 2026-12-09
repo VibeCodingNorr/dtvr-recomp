@@ -330,14 +330,18 @@ void GameScreen::advanceVehicles(Uint32 now) {
         seenCentreSpin_ = game_.spinSerial();
         centreOnPlayer();
     }
-    // seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the stop path
-    // on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it. nextPlayer seg2:07EF runs
-    // the events' messages (seg8:1624) before that turn start (seg2:0407), so the label waits
-    // while a message of the turn before is shown (turnPlayer(), Notice::started): set at the
-    // turn change it kept the last player's field ("Karten-Feld") for the new turn (round
-    // mp-net-parity6; a network client, whose message came later, showed the new one).
-    // RECOMP, a network client (protocol 22): its window learns of a message after the state
-    // that changed the turn, so it also waits until the host's turn start has set the label.
+    updateTurnLabel(wiping);
+}
+
+// seg2:048A sets DS:9AD0 = 0xFF, so the drive's first pass of the turn takes the stop path
+// on the start field and seg2:20CF -> 5AA8 fills DS:B632 with it. nextPlayer seg2:07EF runs
+// the events' messages (seg8:1624) before that turn start (seg2:0407), so the label waits
+// while a message of the turn before is shown (turnPlayer(), Notice::started): set at the
+// turn change it kept the last player's field ("Karten-Feld") for the new turn (round
+// mp-net-parity6; a network client, whose message came later, showed the new one).
+// RECOMP, a network client (protocol 22): its window learns of a message after the state
+// that changed the turn, so it also waits until the host's turn start has set the label.
+void GameScreen::updateTurnLabel(bool wiping) {
     const bool hostStarted = !hostLabelTurn_ || *hostLabelTurn_ >= game_.turnSerial();
     if (!wiping && !balloon_.active() && game_.turnSerial() != labelTurn_ && turnPlayer() == game_.currentPlayer()
         && hostStarted) {
@@ -345,6 +349,15 @@ void GameScreen::advanceVehicles(Uint32 now) {
         const int p = turnPlayer();
         if (p >= 0 && !vehicleMoving(p)) labelField_ = game_.playerField(p);
     }
+}
+
+// RECOMP (round mp-net-parity11, Z4_risH / Z4_cTschuessB): the host's label turn comes with
+// its frame's input part, after this window's frame logic (GameWindow::followHost). The host
+// set its label in that frame's logic, before it drew the turn's first ONFIELD; set here at
+// once, the client's first ONFIELD shows the same field line (it kept the last one a frame).
+void GameScreen::followLabelTurn(int hostTurn) {
+    hostLabelTurn_ = hostTurn;
+    updateTurnLabel(seasonWipe_.active(SDL_GetTicks()));
 }
 
 SDL_Point GameScreen::vehicleTarget(int player) const {

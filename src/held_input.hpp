@@ -20,6 +20,7 @@ class HeldInput {
 public:
     void hold(bool held) { held_ = held; }
     bool held() const { return held_; }
+    bool waiting() const { return held_ || !queue_.empty(); } // offer() would queue
     // True: the event is queued (held, or older input still waits); false: handle it now.
     bool offer(const Event& event) {
         if (!held_ && queue_.empty()) return false;

@@ -367,12 +367,13 @@ void pendingOrder(bool windowFirst) {
     // in order and InputDone with the host's revision; another slot's is refused; the host's
     // own reaches the client's hook, never the client's own slot's echo.
     std::vector<InputMessage> atHost, atClient;
-    std::vector<uint64_t> doneAtHost, doneAtClient;
+    std::vector<uint64_t> doneAtHost, doneAtClient, ownDone;
     host.setInputHooks([&](const InputMessage& m) { atHost.push_back(m); },
                        [&](int, uint64_t r) { doneAtHost.push_back(r); });
     bool holdNext = false; // the window waits for its presentation point (protocol 11)
+    // Protocol 27: the host sends the owner's InputDone back to him as well.
     client.setInputHooks([&](const InputMessage& m) { atClient.push_back(m); return !holdNext; },
-                         [&](int, uint64_t r) { doneAtClient.push_back(r); });
+                         [&](int slot, uint64_t r) { (slot == me ? ownDone : doneAtClient).push_back(r); });
     int owner = 1; // the host's window takes the computer's input now (its turn)
     host.setInputOwner([&] { return owner; });
     InputMessage key;
@@ -393,6 +394,8 @@ void pendingOrder(bool windowFirst) {
     client.sendInputDone();
     CHECK(pump([&] { return !doneAtHost.empty(); }));
     CHECK(atHost.size() == 1 && atHost[0] == key && doneAtHost[0] == au.revision());
+    CHECK(pump([&] { return ownDone.size() == 2; })); // his own InputDone back, with the same revision
+    CHECK(ownDone[1] == au.revision());
     // Round mp-net-parity8: his next input waits at the host until the InputDone of his last
     // press (after its commands); a motion is taken without one, but in order.
     atHost.clear();

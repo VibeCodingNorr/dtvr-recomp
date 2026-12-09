@@ -1678,7 +1678,11 @@ ADAB / 4766 / 04AD, seg6:2BD9, seg2:06FC, seg5:71B3).
   frames (+0x1E / +0x2C, seg2:1941-19BD) and seg2:AF38 Dr. Drago's (DS:9D0D, seg2:B0D9).
   The carried vehicle keeps its animation +0x20 (facing and mode) until seg2:04AD /
   5067 set the start facing after the flight.
-  Previously the vehicle jumped to the hidden field.
+  Previously the vehicle jumped to the hidden field. *Round mp-net-parity11:* nothing
+  between the card and seg3:2A46 changes the carried vehicle's record, but the game's
+  new field made the window draw the one picture before the balloon's start with the
+  drive animation (mode 1), which the flight then kept; that picture keeps the
+  vehicle's animation now (`drawMapSprites`).
 - Recomp choices, not evidence: after the flight the origin is clamped to the larger view
   of the restored zoom (rally.exe's seg6:2E54(1) leaves DS:956A / 9568 unchanged; how its
   next redraw treats an origin past the edge is not traced); the balloon and the frames

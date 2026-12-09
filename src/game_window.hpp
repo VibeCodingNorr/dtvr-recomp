@@ -173,6 +173,7 @@ private:
     // window input goes to every machine; the others replay it (game_window_share.cpp).
     void dispatchEvent(const SDL_Event& event);
     std::optional<InputMessage> sharedInput(const SDL_Event& event);
+    std::optional<InputMessage> windowInput(const SDL_Event& event);
     void replayInput(const InputMessage& input);
     void ownInput(const InputMessage& input);    // a client's own, sent back by the host
     void followHost(bool eventsPart = false);     // a client: the host's show of the frame shown
