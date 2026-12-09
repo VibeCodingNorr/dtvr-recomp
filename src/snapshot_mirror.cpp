@@ -11,7 +11,6 @@ namespace dtvr {
 
 std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuffleSeed) {
     Game c(game); // the presentation taps are not copied
-    const int acting = game.escapePlayer();
     // The generator: not the host's (it would tell every coming draw).
     c.rng_ = MsRandom(1);
     // The deck: only the shop's offer is shown (one card of each type left, seg3:5813(0)),
@@ -48,7 +47,7 @@ std::string SnapshotCodec::encodeFor(const Game& game, int viewer, uint32_t shuf
     c.aiShop_ = Game::ComputerShop{};
     c.aiSale_ = Game::ComputerSale{};
     // events_.turns stays: the number of player changes is seen by all (the music follows it).
-    if (viewer < 0 || viewer != acting) c.question_ = Game::ObstacleQuestion{};
+    // The obstacle question stays (protocol 28): the hotseat screen shows it to all.
     std::array<Obstacle, ObstacleTable::kSlots> slots = c.obstacles_.slots();
     for (Obstacle& o : slots) // investments are not shown (only the investor's own)
         if ((o.type == kProfessorInvestment || o.type == kFootballInvestment) && o.player != viewer) o = Obstacle{};

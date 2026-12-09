@@ -55,6 +55,29 @@ SaveView::Result SaveView::handle(const SDL_Event& event) {
     return Result::None;
 }
 
+std::vector<SaveView::Label> SaveView::labels(const SaveSlots& slots) const {
+    std::vector<Label> out;
+    const auto it = texts_.find(11);
+    const std::string empty = it == texts_.end() ? std::string() : it->second;
+    for (int s = 0; s < kSaveSlots; ++s) {
+        std::string label = slots.description(s);
+        // GetPrivateProfileString default: German "leer" (DS:80D7), English string 11.
+        if (label.empty()) label = emptySlotLabel(layout_.edition, empty);
+        // Recomp (round E3): another edition's save with its edition mark, in the grayed
+        // colour unless chosen (docs/save-format.md "Editions").
+        const std::string foreign = slots.foreignSlot(s);
+        out.push_back(Label{markForeignSave(label, foreign), !foreign.empty()});
+    }
+    return out;
+}
+
+void SaveView::showLabels(const std::vector<std::string>& texts, unsigned foreign) {
+    std::vector<Label> shown(kSaveSlots);
+    for (size_t s = 0; s < shown.size() && s < texts.size(); ++s)
+        shown[s] = Label{texts[s], ((foreign >> s) & 1u) != 0};
+    shown_ = std::move(shown);
+}
+
 void SaveView::draw(const SaveSlots& slots) {
     if (!open_) return;
     const SDL_Rect b = box();
@@ -74,18 +97,13 @@ void SaveView::draw(const SaveSlots& slots) {
                TextStyle{22, true, false, false, false, 1, kWhite});
     // Slots seg8:B746: KO_ZI for the chosen slot, KO_Z otherwise, at (slot + 1) * 42;
     // the description in Arial 13 weight 400 at (15, slot * 42 + 52).
+    const std::vector<Label> all = shown_ ? *shown_ : labels(slots);
     for (int s = 0; s < kSaveSlots; ++s) {
         const bool chosen = s == slot_;
         blit(chosen ? "KO_ZI" : "KO_Z", (s + 1) * kRow);
-        std::string label = slots.description(s);
-        // GetPrivateProfileString default: German "leer" (DS:80D7), English string 11.
-        if (label.empty()) label = emptySlotLabel(layout_.edition, text(11));
-        // Recomp (round E3): another edition's save with its edition mark, in the grayed
-        // colour unless chosen (docs/save-format.md "Editions").
-        const std::string foreign = slots.foreignSlot(s);
-        label = markForeignSave(label, foreign);
-        text_.draw(renderer_, label, ScreenRect{b.x + 15, b.y + s * kRow + 0x34, kWidth - 15, 0x29},
-                   TextStyle{13, false, false, false, false, 0, chosen ? kWhite : foreign.empty() ? kBrown : kGrayed});
+        const Label& label = all[size_t(s)];
+        text_.draw(renderer_, label.text, ScreenRect{b.x + 15, b.y + s * kRow + 0x34, kWidth - 15, 0x29},
+                   TextStyle{13, false, false, false, false, 0, chosen ? kWhite : !label.foreign ? kBrown : kGrayed});
     }
     // Footer seg8:BBD2: KO_Z at y 420; text 116 (Nein) from x 30, text 114 (Ok) right
     // aligned to x 528, y + 8 + 10; the highlighted button (DS:8D64) in white.

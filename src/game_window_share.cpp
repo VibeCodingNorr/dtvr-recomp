@@ -13,12 +13,13 @@
 // a replayed window's command is not sent (LocalInput). Until the replayed input's
 // commands are in the window's game, it opens nothing new by itself (awaitingOwner).
 //
-// Not shared: the display keys and F8 (each machine's own window), the recomp menu, the
-// stage announcement, finish and year balance (only the host skips them, for all: user
-// decision 2026-12-01, ShowState) and the main menu MAIN1 with what it opens (save dialog,
-// options, the quit question): a session's own (saving, a new game or the end leave the
-// network game, B4b; to be confirmed by the user) — another machine closes it at once and,
-// protocol 25 (main_menu_follow.hpp), holds its turn menu until the owner is back from it.
+// Not shared: the display keys and F8 (each machine's own window; F8 is OPTION's eighth switch
+// while it is open, seg1:B60A), the recomp menu, the stage announcement, finish and year
+// balance (only the host skips them, for all: user decision 2026-12-01, ShowState), the title's
+// menu MAIN and a quit question of this machine's own (desktop close, Alt+F4, the recomp menu).
+// Protocol 28 (user decision 2026-12-09, owner_windows.hpp): the main menu MAIN1 with what it
+// opens (save dialog, options, the quit question of 1064 and Q) is shared like every window of
+// the game; the others show it and play the owner's input without his local effects.
 #include "game_window.hpp"
 // The owner's mouse movement is shared (user decision 2026-12-02); the cursor stays local.
 
@@ -59,21 +60,21 @@ void GameWindow::ownInput(const InputMessage& m) {
     ownerBusy_ = true; // until the host's InputDone (ownerInputDone)
     if (m.kind == InputKind::PostedClose) { // protocol 26: its EndTurn goes out here, before InputDone
         postForcedClose();
-    } else if (m.kind != InputKind::MainMenu) { // protocol 25: done here before it was sent
+    } else if (m.kind != InputKind::Options && m.kind != InputKind::SaveLabels) { // protocol 28: done before it was sent
         const SDL_Event e = eventOf(placed(m), ownMouse_);
         if (!handleStatementEvent(e)) handleEvent(e);
     }
     if (netClient_) netClient_->sendInputDone();
 }
 
-// RECOMP (protocol 25, main_menu_follow.hpp): this machine's owner left his MAIN1 chain, back
-// in the game (0) or into SELPLAYER (1066); the others learn it at this point of his stream.
-void GameWindow::shareMainMenu(int value) {
+// RECOMP (protocol 28, owner_windows.hpp): this machine's owner changed settings in his recomp
+// menu over his options window, which opened again with them (handleRecompMenu); the others
+// open theirs again with his switches at this point of his stream.
+void GameWindow::shareOptions() {
     InputMessage m;
-    m.kind = InputKind::MainMenu;
-    m.key = value;
+    m.kind = InputKind::Options;
     m.slot = sharedOwner();
-    if (m.slot < 0 || m.slot >= kPlayerSlots) return;
+    if (m.slot < 0 || m.slot >= kPlayerSlots || play_.game().isComputer(m.slot) || elsewhere(m.slot)) return;
     pointOf(m);
     if (netClient_) {
         netClient_->sendInput(m); // back from the host as ownInput: nothing more to do then
@@ -81,6 +82,27 @@ void GameWindow::shareMainMenu(int value) {
         netHost_->shareInput(m);
         netHost_->shareInputDone(m.slot);
     }
+}
+
+// RECOMP (protocol 28): the host's save dialog (only the host saves a network game) opened
+// in its owner's MAIN1: the nine labels it shows, from this machine's save directory, go to the
+// others with his click's input (before its InputDone), so theirs show the same slots.
+void GameWindow::shareSaveLabels() {
+    if (!netHost_ || replaying_) return;
+    InputMessage m;
+    m.kind = InputKind::SaveLabels;
+    m.slot = sharedOwner();
+    if (m.slot < 0 || m.slot >= kPlayerSlots) return;
+    pointOf(m);
+    const std::vector<SaveView::Label> labels = screen_.saveDialog().labels(screen_.saveSlots());
+    for (size_t i = 0; i < labels.size() && i < kSaveLabels; ++i) {
+        std::string text = labels[i].text;
+        if (text.size() > kMaxSaveLabelBytes) text.resize(kMaxSaveLabelBytes);
+        m.texts.push_back(std::move(text));
+        if (labels[i].foreign) m.key |= 1 << i;
+    }
+    m.texts.resize(kSaveLabels);
+    netHost_->shareInput(m); // no InputDone of its own: the click's follows
 }
 
 // seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice to the dialog itself
@@ -113,16 +135,41 @@ void GameWindow::sharePostedClose() {
     }
 }
 
-// Per frame: MAIN1 and its own windows (the save dialog, the options, the quit question) closed.
-void GameWindow::updateMainChain() {
+// Per frame: the owner's MAIN1, save dialog, options and quit question shown here closed.
+void GameWindow::updateOwnerWindows() {
     if (!netHost_ && !netClient_) {
-        mainChain_.reset();
-        mainFollow_.reset();
+        ownerWindows_.reset();
         return;
     }
-    const bool open = (menu_.isOpen() && menu_.name() == "MAIN1") || screen_.saveDialog().isOpen()
-                      || screen_.options().isOpen() || quitAsked_;
-    if (mainChain_.ended(open)) shareMainMenu(MainMenuFollow::kBack);
+    ownerWindows_.update((menu_.isOpen() && menu_.name() == "MAIN1") || screen_.saveDialog().isOpen()
+                         || screen_.options().isOpen());
+}
+
+// The owner's machine is gone while his windows are shown here: they go with it (nobody else
+// may answer them; the host's pause question follows, protocol 24).
+void GameWindow::closeOwnerWindows() {
+    if (!ownerWindows_.viewing()) return;
+    if (menu_.isOpen() && menu_.name() == "MAIN1") menu_.close();
+    screen_.saveDialog().close();
+    screen_.options().close();
+    if (ownerWindows_.question() && screen_.messages().question() && screen_.messages().frontText() == 700)
+        screen_.messages().dismiss();
+    ownerWindows_.reset();
+}
+
+// The quit question in front is the owner's of a network game: his own here (Q, 1064), or
+// his shown on another machine.
+bool GameWindow::sharedQuestion() {
+    if (!screen_.messages().question() || screen_.messages().frontText() != 700) return false;
+    return (quitAsked_ && quitShared_) || ownerWindows_.question();
+}
+
+// This machine's own key, button or mouse movement while the owner's windows are shown here:
+// they take only his input (seg1:00D2's rule for the network game). OPTION clears DS:94C4
+// (input_filter.hpp), so its window would take it. The recomp menu and the display keys stay.
+bool GameWindow::viewerDrops(const SDL_Event& event) {
+    if (replaying_ || !ownerWindows_.viewing()) return false;
+    return windowInput(event).has_value();
 }
 
 SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
@@ -160,7 +207,8 @@ SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
         e.motion.yrel = m.y - mouse.y;
         mouse = SDL_Point{m.x, m.y};
         break;
-    case InputKind::MainMenu: break; // no event (replayInput)
+    case InputKind::Options: break;    // no event (replayInput)
+    case InputKind::SaveLabels: break; // no event (replayInput)
     case InputKind::PostedClose: break; // no event (postForcedClose)
     }
     return e;
@@ -179,11 +227,17 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
 
 // A network game's window input as it would be shared, whoever owns it now (sharedInput).
 std::optional<InputMessage> GameWindow::windowInput(const SDL_Event& event) {
-    if ((!netHost_ && !netClient_) || screen_.title() || lobby_.isOpen() || recompMenu_.isOpen() || quitAsked_)
+    if ((!netHost_ && !netClient_) || screen_.title() || lobby_.isOpen() || recompMenu_.isOpen())
         return std::nullopt;
-    if ((menu_.isOpen() && (menu_.name() == "MAIN1" || menu_.name() == "MAIN")) || screen_.saveDialog().isOpen()
-        || screen_.options().isOpen() || screen_.messages().question())
-        return std::nullopt; // this machine's own session windows
+    if (quitAsked_ && !quitShared_) return std::nullopt; // this machine's own quit question
+    // This machine's own windows: the title's MAIN, the lobby's question (recomp) and a quit
+    // question of its own. The obstacle question (text 600, seg2:24A6) is the game's: shared
+    // (round mp-net-parity12, tester's audit 5 F1: its Left / Right / Return did not reach the
+    // others, whose window kept it open).
+    const int front = screen_.messages().question() ? screen_.messages().frontText() : 0;
+    if ((menu_.isOpen() && menu_.name() == "MAIN") || front == kRecompNoticeText
+        || (front == 700 && !sharedQuestion()))
+        return std::nullopt;
     if (screen_.announcement().active() || screen_.finish().active() || screen_.balance().active()
         || screen_.victory().active())
         return std::nullopt; // the host's shows (ShowState)
@@ -192,7 +246,9 @@ std::optional<InputMessage> GameWindow::windowInput(const SDL_Event& event) {
     case SDL_KEYDOWN:
     case SDL_KEYUP: {
         const SDL_Keycode k = event.key.keysym.sym;
-        if (k == SDLK_F11 || k == SDLK_F12 || k == SDLK_F8 || (event.key.keysym.mod & KMOD_ALT)) return std::nullopt;
+        if (k == SDLK_F11 || k == SDLK_F12 || (k == SDLK_F8 && !screen_.options().isOpen())
+            || (event.key.keysym.mod & KMOD_ALT))
+            return std::nullopt;
         m.kind = event.type == SDL_KEYDOWN ? InputKind::KeyDown : InputKind::KeyUp;
         m.key = int32_t(k);
         m.mod = uint16_t(event.key.keysym.mod);
@@ -234,6 +290,8 @@ InputWindow GameWindow::inputWindow() {
     if (screen_.carrying()) return InputWindow::Canvas;
     if (screen_.messages().open()) return InputWindow::Message; // a click closes it (seg6:54C0)
     if (menu_.isOpen()) return InputWindow::Menu;
+    if (screen_.options().isOpen()) return InputWindow::Options; // drawn in the 4:3 stage (toStage)
+    if (screen_.saveDialog().isOpen()) return InputWindow::Save;
     if (screen_.pictureShown() || screen_.slotActive(screen_.presentationNow())) return InputWindow::Canvas;
     if (screen_.overview().isOpen())
         return screen_.overview().mouse().isOpen() ? InputWindow::Cross : InputWindow::Overview;
@@ -278,6 +336,8 @@ AnchorFrame GameWindow::anchorFrame(InputWindow window) {
         for (const SDL_Rect& r : cards_.buttonRects()) f.controls.push_back(rect(r));
         break;
     case InputWindow::Estates: f.frame = rect(screen_.estates().box()); break;
+    case InputWindow::Options: f.frame = layout_.stage(); break;
+    case InputWindow::Save: f.frame = rect(screen_.saveDialog().box()); break;
     case InputWindow::Overview: f.frame = rect(screen_.overview().inputFrame()); break;
     case InputWindow::Surroundings: // client coordinates against the view's size (seg6:1798)
         f.frame = ScreenRect{f.client.x, f.client.y, f.view.w, f.view.h};
@@ -336,6 +396,8 @@ void GameWindow::pointOf(InputMessage& m) {
     m.moving = p >= 0 && screen_.vehicleMoving(p);
     const Notice* front = screen_.messages().open() ? screen_.messages().front() : nullptr;
     m.notice = front ? front->seq : -1;
+    m.options = packSwitches(screen_.settings().value); // protocol 28: shown where his input opens OPTION
+    m.fromHost = netHost_ != nullptr;
 }
 
 // The owner's window was at its point when it took the input (inputPointReached). The
@@ -390,16 +452,17 @@ void GameWindow::updateHeldReplay() {
 
 void GameWindow::replayInput(const InputMessage& m) {
     if (netHost_ && m.slot != sharedOwner()) return; // not the owner's now: dropped (seg1:00D2)
-    if (m.kind == InputKind::MainMenu) { // protocol 25: the owner left his MAIN1
-        mainFollow_.ownerLeft();
+    if (m.kind == InputKind::Options) { // protocol 28: his options opened again (his recomp menu)
         ownerBusy_ = true; // its InputDone comes as for any input
-        if (m.key == MainMenuFollow::kPlayers) {
-            replaySlot_ = m.slot;
-            replaying_ = true;
-            command(1066); // SELPLAYER, as at the owner (seg4:0804)
-            replaying_ = false;
-            replaySlot_ = -1;
+        if (screen_.options().isOpen() && ownerWindows_.viewing()) {
+            Settings shown = screen_.settings();
+            shown.value = unpackSwitches(m.options);
+            screen_.options().open(shown);
         }
+        return;
+    }
+    if (m.kind == InputKind::SaveLabels) { // protocol 28: the host's slot labels (no InputDone)
+        if (screen_.saveDialog().isOpen()) screen_.saveDialog().showLabels(m.texts, unsigned(m.key));
         return;
     }
     if (m.kind == InputKind::PostedClose) { // protocol 26: the owner's settled forced sale
@@ -414,15 +477,16 @@ void GameWindow::replayInput(const InputMessage& m) {
     const SDL_Event e = eventOf(placed(m), replayMouse_);
     const bool menuWasOpen = recompMenu_.isOpen();
     replaySlot_ = m.slot;
+    replayOptions_ = m.options;
+    replayFromHost_ = m.fromHost;
     replaying_ = true;
     ownerBusy_ = true;
     if (!handleStatementEvent(e)) handleEvent(e);
     replaying_ = false;
     replaySlot_ = -1;
-    // The owner's Escape that opened his recomp menu (where rally.exe does nothing) is his,
-    // and so is his main menu (Hauptmenü, 1033).
+    // The owner's Escape that opened his recomp menu (where rally.exe does nothing) is his.
+    // His main menu MAIN1 stays open here (protocol 28, owner_windows.hpp).
     if (!menuWasOpen && recompMenu_.isOpen()) recompMenu_.menu().close();
-    if (menu_.isOpen() && (menu_.name() == "MAIN1" || menu_.name() == "MAIN")) menu_.close();
     if (m.kind == InputKind::KeyUp && SDL_Keycode(m.key) == heldArrow_) heldArrow_ = SDLK_UNKNOWN;
 }
 

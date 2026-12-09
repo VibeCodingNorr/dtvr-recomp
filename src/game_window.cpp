@@ -322,6 +322,10 @@ std::string GameWindow::windowStamp() {
       << screen_.announcement().active() << screen_.finish().active() << screen_.balance().active()
       << screen_.film().active() << screen_.sight().isOpen() << screen_.selectPlayer().isOpen()
       << screen_.flight().isOpen() << screen_.nails().isOpen() << "\n";
+    // Protocol 28: MAIN1's own windows (save dialog and its slot, options, the quit question).
+    const bool quit = screen_.messages().question() && screen_.messages().frontText() == 700;
+    o << "dialogs=" << screen_.saveDialog().isOpen() << screen_.saveDialog().slot() << screen_.options().isOpen()
+      << quit << "\n";
     return o.str();
 }
 
@@ -403,9 +407,11 @@ void GameWindow::openMenu(const std::string& name) {
     }
     // Recomp, a network client's MAIN1 (user decision 2026-12-02): "Spiel speichern" is the
     // host's (the host's game is the one saved) and "Neues Spiel" too (it ends the network
-    // game for all); both are grayed here. "Rallye beenden" leaves the network game for this
-    // machine; the options stay each machine's own.
-    if (netClient_ && name == "MAIN1")
+    // game for all); both are grayed there. "Rallye beenden" leaves the network game for that
+    // machine; the options stay each machine's own. Protocol 28: another machine shows the
+    // owner's MAIN1 as his machine has it (grayed when it is a client's, owner_windows.hpp).
+    const bool clientsMenu = replaying_ ? !replayFromHost_ : netClient_ != nullptr;
+    if (clientsMenu && name == "MAIN1")
         for (NeMenuItem& item : items)
             if (item.id == 1062 || item.id == 1060) item.flags |= 0x01;
     if (items.empty()) menu_.close();
@@ -439,10 +445,9 @@ bool GameWindow::turnMenuDue() {
     // mirror still shows the state before the Würfeln it chose), every window for the
     // state of another owner's input it replayed (awaitingOwner). A network player's menu
     // opens on every machine, as on the one hotseat screen (protocol 11).
-    // An owner's MAIN1 holds it until he is back (protocol 25, main_menu_follow.hpp).
+    // An owner's MAIN1 is open on every machine meanwhile (protocol 28, owner_windows.hpp).
     return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer())
-           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner() && !awaitingMirror()
-           && !mainFollow_.holds(g.currentPlayer(), g.turnSerial());
+           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner() && !awaitingMirror();
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
@@ -505,12 +510,25 @@ void GameWindow::beginStartAnnouncement(bool show, uint32_t seed) {
     stopMusic_.afterAnnouncement = true; // seg4:0EB5: seg1:275E after seg7:372F(2)
 }
 
-void GameWindow::askQuit(bool reopenMain) {
+// `shared`: the owner's question of a network game (Q, 1064), shown on every machine
+// (protocol 28); his input answers it there too (game_window_share.cpp).
+void GameWindow::askQuit(bool reopenMain, bool shared) {
     Notice q{700, {}};
     q.buttons = 4;
     screen_.messages().push(q);
     quitReopensMain_ = reopenMain;
     quitAsked_ = true;
+    quitShared_ = shared && (netHost_ || netClient_);
+    menu_.close();
+}
+
+// RECOMP (protocol 28): the owner's quit question, replayed here; only his answer closes it
+// (handleQuestion), and its Yes leaves no game here.
+void GameWindow::viewQuit(bool reopenMain) {
+    Notice q{700, {}};
+    q.buttons = 4;
+    screen_.messages().push(q);
+    ownerWindows_.questionAsked(replaySlot_, reopenMain);
     menu_.close();
 }
 
@@ -544,7 +562,15 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         break;
     }
     case 1025: askQuit(false); break;                        // Rallye beenden: seg4:0733 -> 073F (0EDF)
-    case 1023: case 1063: screen_.options().open(screen_.settings()); break; // Optionen: seg1:ACE7
+    case 1023: case 1063:                                    // Optionen: seg1:ACE7
+        if (replaying_) { // protocol 28: the owner's window with his switches, this machine's own kept
+            Settings shown = screen_.settings();
+            shown.value = unpackSwitches(replayOptions_);
+            screen_.options().open(shown);
+        } else {
+            screen_.options().open(screen_.settings());
+        }
+        break;
     case 1026: screen_.showPicture(creditsPicture(layout_.edition, screen_.languageLetter())); break; // seg4:070C -> seg6:0A4D
     case 1024: {                                             // Demo: seg4:05A8 -> seg4:0DA9(1)
         // seg2:01AF: slots 0, 2, 4, 6 are computers (zoom 1, 0, 1, 0), no setup dialog.
@@ -567,21 +593,28 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         break;
     case 1033:                                               // Hauptmenü
         openMenu("MAIN1");
-        // Recomp (protocol 25): another machine closes the owner's MAIN1 at once
-        // (replayInput) and holds its turn menu until he is back (main_menu_follow.hpp).
-        if (replaying_) mainFollow_.ownerOpened(replaySlot_, play_.game().turnSerial());
-        else if (netHost_ || netClient_) mainChain_.opened();
+        // Recomp (protocol 28): another machine shows the owner's MAIN1 (owner_windows.hpp).
+        if (replaying_) ownerWindows_.opened(replaySlot_);
         break;
-    case 1064: askQuit(true); break;                         // Rallye beenden: seg4:082B -> 0837 (0EDF), No: MAIN1 (0851)
+    case 1064:                                               // Rallye beenden: seg4:082B -> 0837 (0EDF), No: MAIN1 (0851)
+        if (replaying_) viewQuit(true);
+        else askQuit(true, true);
+        break;
     case 1062:                                               // Spiel speichern: seg8:B157(1)
-        if (netClient_) break; // recomp: only the host saves a network game (grayed, openMenu)
+        // Recomp: only the host saves a network game (grayed at a client, openMenu); another
+        // machine shows the host's dialog with its labels (protocol 28, shareSaveLabels).
+        if (replaying_ ? !replayFromHost_ : netClient_ != nullptr) break;
         screen_.saveDialog().open(true);
+        if (replaying_) screen_.saveDialog().awaitLabels();
+        else shareSaveLabels();
         break;
-    case 1060: openTitle(); break;                           // Neues Spiel: seg4:075B, back to the title
+    case 1060:                                               // Neues Spiel: seg4:075B, back to the title
+        if (replaying_) break; // recomp: the host's (grayed at a client); his leaving ends the network game here
+        openTitle();
+        break;
     case 1065: break;                                        // Weiter spielen: seg4:0753, ONFIELD again
     case 1066: {                                             // Mitspieler: seg4:0804 -> seg2:51EA(0xFF)
-        // Recomp (protocol 25): SELPLAYER is a window of the game; the others open it too.
-        if (!replaying_ && mainChain_.players()) shareMainMenu(MainMenuFollow::kPlayers);
+        // Recomp: SELPLAYER is a window of the game; the others open it with the owner's click.
         const Game& g = play_.game();
         std::vector<int> all;
         std::array<uint8_t, kPlayerSlots> status{};

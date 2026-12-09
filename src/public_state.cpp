@@ -20,7 +20,9 @@ PublicState::PublicState(const Game& g, int viewer)
         hands_[size_t(p)] = g.hand(p); // every hand (user decision 2026-12-02)
         for (size_t s = 0; s < hands_[size_t(p)].size(); ++s) types_[size_t(p)][s] = g.cardTypeOfSlot(hands_[size_t(p)][s]);
     }
-    if (viewer_ >= 0 && viewer_ == Authority::actingSlot(g)) question_ = g.obstacleQuestion();
+    // The obstacle question (seg2:24A6) is on the one hotseat screen for all; only the acting
+    // player answers it (protocol 28, round mp-net-parity12).
+    question_ = g.obstacleQuestion();
     // Investments (Professor / football club, seg8:6FBF) are not shown in rally.exe: only
     // the investor's own stay in his state.
     std::array<Obstacle, ObstacleTable::kSlots> slots = obstacles_.slots();
@@ -50,15 +52,9 @@ int PublicState::cardTypeOfSlot(int deckSlot) const {
     return -1;
 }
 
-std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int viewer, int actingSlot) {
-    std::vector<Notice> out;
-    for (const Notice& n : notices) {
-        const int owner = n.actor >= 0 ? n.actor : actingSlot; // the actor when it was made
-        if (viewer == owner) out.push_back(n);
-        else if (n.buttons != 4) // the question stays the acting player's (his answer)
-            out.push_back(n);        // card pictures too: the hands are public (2026-12-02)
-    }
-    return out;
-}
+// Protocol 28 (round mp-net-parity12): every message for all, the obstacle question too (the
+// hotseat screen shows it; only its owner's input answers it, game_window_share.cpp), card
+// pictures too (the hands are public, 2026-12-02).
+std::vector<Notice> noticesFor(const std::vector<Notice>& notices, int, int) { return notices; }
 
 } // namespace dtvr

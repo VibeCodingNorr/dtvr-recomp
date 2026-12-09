@@ -7,7 +7,8 @@
 // the event countdown, Dr. Drago's countdown and the computers' plans. Every hand is shown
 // (user decision 2026-12-02, replacing the hidden hands of 2026-12-01: a network game shows
 // what rally.exe's hotseat screen shows). The obstacle question
-// (seg2:24A6, text 600 with the card picture) is the acting player's alone. The views read
+// (seg2:24A6, text 600 with the card picture) is shown to all since protocol 28; only the
+// acting player answers it. The views read
 // a PublicState through TableState exactly as they read the host's Game.
 #pragma once
 
@@ -54,7 +55,7 @@ public:
     int cardTypeOfSlot(int deckSlot) const override;
     std::vector<CardOffer> shopOffers() const override { return shopOffers_; }
 
-    // The obstacle question for the viewer: none unless the viewer is the acting player.
+    // The obstacle question: shown to every viewer (protocol 28), answered by the acting player.
     const Game::ObstacleQuestion& obstacleQuestion() const { return question_; }
     EventKind investmentOffer() const { return offer_; }
     const ObstacleTable& obstacles() const { return obstacles_; }
@@ -88,9 +89,9 @@ private:
     ObstacleTable obstacles_;
 };
 
-// The notices a viewer gets (the event filter): the obstacle question (buttons Yes / No,
-// seg6:51EA mode 4) only for the acting player (his answer), every other message for all,
-// card pictures included (user decision 2026-12-02). The viewer log
+// The notices a viewer gets: since protocol 28 every message for all, the obstacle question
+// (buttons Yes / No, seg6:51EA mode 4) too, answered by the acting player's input only, card
+// pictures included (user decision 2026-12-02). The viewer log
 // Game::messages (with card names) never leaves the host: no message carries it.
 // The owner is the message's Notice::actor (the acting player when it was made), `actingSlot`
 // only for a message without one.

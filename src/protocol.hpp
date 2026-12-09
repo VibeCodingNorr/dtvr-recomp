@@ -29,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 27; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 28; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -69,11 +69,16 @@ constexpr uint16_t kProtocolVersion = 27; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 24: Show.lostSlots (a network player's lost
                                          //     connection: the game waits for the host)
                                          // 25: InputKind::MainMenu (the owner's MAIN1 ends:
-                                         //     main_menu_follow.hpp)
+                                         //     main_menu_follow.hpp, removed in 28)
                                          // 26: InputKind::PostedClose (the two VK_BACK the
                                          //     owner's settled forced sale posts, seg1:58A7)
                                          // 27: InputDone also back to the owner's machine,
                                          //     whose window waits for it like the host's
+                                         // 28: the owner's MAIN1, save dialog, options and
+                                         //     quit question shared (owner_windows.hpp):
+                                         //     InputKind 6 is Options (was MainMenu),
+                                         //     SaveLabels, Input.options / fromHost,
+                                         //     InputWindow Options / Save
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -312,12 +317,17 @@ struct SlotShowMessage { SlotShow slot; };
 // `window`, `control`, the reference size `w` x `h`, the sender's original canvas width
 // `base`) and placed through the receiver's own layout, so each machine may have its own
 // canvas (resolution, widescreen).
-// Protocol 25: MainMenu, the owner's MAIN1 chain ended (main_menu_follow.hpp), `key` 0 back in
-// the game or 1066 SELPLAYER opened (Mitspieler); no event of its own.
 // Protocol 26: PostedClose, the two VK_BACK the settled forced sale posts to its dialog
 // (seg1:58A7 / 58BB) on the owner's machine, in his stream (`key` 0); no event of its own.
-enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion, MainMenu, PostedClose };
-constexpr uint8_t kInputKinds = 8;
+// Protocol 28 (round mp-net-parity12, user decision 2026-12-09; owner_windows.hpp): the owner's
+// MAIN1 and what it opens are shown on every machine. Options (`key` 0, no event): his options
+// window opened again with the switches in `options` (after a change in his recomp menu);
+// SaveLabels (the host's only, `key` the mask of the other editions' slots): the nine slot
+// labels of his save dialog in `texts`, which the others show in theirs.
+enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion, Options, PostedClose, SaveLabels };
+constexpr uint8_t kInputKinds = 9;
+constexpr size_t kSaveLabels = 9;          // the save dialog's slots (save_slots.hpp kSaveSlots)
+constexpr size_t kMaxSaveLabelBytes = 256; // a description is cut at 79 characters (seg8:BD58)
 // Motion: `button` is the held buttons' mask (SDL_BUTTON_LMASK .. X2MASK: bits 0-4).
 constexpr uint8_t kMotionButtons = 31;
 struct InputMessage {
@@ -341,11 +351,18 @@ struct InputMessage {
     int32_t field = -1;
     bool moving = false;
     int32_t notice = -1;
+    // Protocol 28: the owner's eight OPTION switches (packSwitches, settings.hpp), shown when
+    // his input opens his options window elsewhere; whether his machine is the host (MAIN1's
+    // "Spiel speichern" / "Neues Spiel" are the host's); SaveLabels' labels.
+    uint16_t options = 0;
+    bool fromHost = false;
+    std::vector<std::string> texts;
     bool operator==(const InputMessage& o) const {
         return slot == o.slot && kind == o.kind && key == o.key && mod == o.mod && repeat == o.repeat
                && button == o.button && clicks == o.clicks && x == o.x && y == o.y && anchor == o.anchor
                && window == o.window && control == o.control && base == o.base && w == o.w && h == o.h && revision == o.revision
-               && field == o.field && moving == o.moving && notice == o.notice;
+               && field == o.field && moving == o.moving && notice == o.notice && options == o.options
+               && fromHost == o.fromHost && texts == o.texts;
     }
 };
 // A window at point `here` has reached the owner's point of `input`: its game is that

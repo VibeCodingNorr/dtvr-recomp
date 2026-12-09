@@ -8,6 +8,7 @@
 #include "pad_map.hpp"
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -75,6 +76,13 @@ struct Settings {
     std::string encode() const;
     static Settings decode(const std::string& text); // unknown lines and bad values are ignored
 };
+
+// RECOMP (protocol 28, owner_windows.hpp): the eight OPTION switches in two bits each (switch
+// i in bits 2i..2i+1), as a network owner's input carries them. switchesValid: every value
+// below its switch's states (Joystick 0-2, the others 0-1).
+uint16_t packSwitches(const std::array<int, Settings::kCount>& value);
+bool switchesValid(uint16_t packed);
+std::array<int, Settings::kCount> unpackSwitches(uint16_t packed); // values of a valid word
 
 // The project was called DTVR Recomb: when `path` (a file or folder below a
 // "dtvr-recomp" folder) does not exist yet, copy it once from the same place under

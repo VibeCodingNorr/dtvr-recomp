@@ -99,6 +99,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
     }
     if (!replaying_ && lobbyKeyboard_ && handleKeyboard(event)) return; // the lobby's name by the on-screen keyboard
     if (!replaying_ && lobby_.isOpen() && !recompMenu_.isOpen()) { handleLobbyEvent(event); return; } // modal (recomp, B3)
+    if (viewerDrops(event)) return;        // protocol 28: the owner's MAIN1 chain shown here takes his input only
     if (queueRisikoInput(event)) return;   // no pump during the CHANCE blink (seg7:6A76)
     if (computerTurnFilter(event)) return; // seg1:00D2 -> 01D7 in every message pump
     if (screen_.film().active() && (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN))
@@ -218,10 +219,12 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         const OptionsView::Result r = screen_.options().handle(toStage(event, layout_));
         if (const int fx = screen_.options().takeSound(); fx >= 0) sound_.play(2, fx);
         if (r == OptionsView::Result::RecompMenu) { // graphics, sound sets and more (recomp)
-            recompMenu_.menu().openAt(menuSettings(), !screen_.title(), "Grafik");
+            if (!replaying_) recompMenu_.menu().openAt(menuSettings(), !screen_.title(), "Grafik"); // the owner's own
             return;
         }
-        if (r != OptionsView::Result::None) {
+        // Protocol 28: the owner's options shown on another machine change nothing of its own
+        // settings (options are each machine's own, user decision 2026-12-02).
+        if (r != OptionsView::Result::None && !replaying_) {
             screen_.applySettings(screen_.options().settings());
             syncColorcycle();
         }
@@ -301,7 +304,7 @@ void GameWindow::handleEvent(const SDL_Event& event) {
             return;
         }
         if (r == SaveView::Result::Close && screen_.title()) { saveDialog.close(); openTitle(); return; }
-        if (r == SaveView::Result::Confirm) {
+        if (r == SaveView::Result::Confirm && !replaying_) { // protocol 28: the host's dialog shown elsewhere saves nothing there
             std::string error;
             const int slot = saveDialog.slot();
             const bool saved = screen_.saveSlots().save(slot, play_.game(), saveDescription(play_.game(), screen_.texts()), error);
@@ -412,8 +415,11 @@ void GameWindow::handleQuestion(const SDL_Event& event) {
     sound_.play(0, 2); // seg6:5627: Plopp02 when the window closes
     if (text == kRecompNoticeText) { // recomp: a question of PLAYER as the lobby
         answerLobbyQuestion(variant, answer == 6);
+    } else if (text == 700 && replaying_ && ownerWindows_.question()) { // protocol 28: the owner's, shown here
+        if (ownerWindows_.answered(answer == 6)) openMenu("MAIN1"); // his No after 1064 (seg4:0851)
     } else if (text == 700) { // seg4:0F20
         quitAsked_ = false;
+        quitShared_ = false;
         if (answer == 6) running_ = false;
         else if (quitReopensMain_) openMenu("MAIN1");
         else if (recompReturn_) { // asked from the recomp menu
@@ -453,7 +459,10 @@ void GameWindow::handleRecompMenu(const SDL_Event& event) {
             screen_.layoutChanged();
         }
         displayControl_.apply(screen_.settings());
-        if (screen_.options().isOpen()) screen_.options().open(screen_.settings()); // shows the same switches
+        if (screen_.options().isOpen() && !ownerWindows_.viewing()) { // shows the same switches
+            screen_.options().open(screen_.settings());
+            shareOptions(); // protocol 28: the others show them too
+        }
     } else if (a == Action::MusicChanged) {
         std::string error;
         if (!applyMusicChoice(music_, recompMenu_.menu().music(), musicConfig_, error))
@@ -530,9 +539,13 @@ void GameWindow::handleKey(const SDL_Event& event) {
         sound_.play(0, 35 + s.pause); // MEMO01-04 (seg6:0DFD / 0DCA / 0DDB / 0DEC)
         return;
     }
-    // Recomp: the quit question is the owner machine's own in a network game (user decision
-    // 2026-12-02, game_window_share.cpp); his replayed Q asks nothing here.
-    if (key == SDLK_q && !screen_.title()) { if (!replaying_) askQuit(false); return; } // seg4:0259: Q -> seg4:0EDF
+    // Recomp, protocol 28 (user decision 2026-12-09): the owner's question is shown on every
+    // machine; only his answer closes it (owner_windows.hpp).
+    if (key == SDLK_q && !screen_.title()) { // seg4:0259: Q -> seg4:0EDF
+        if (replaying_) viewQuit(false);
+        else askQuit(false, true);
+        return;
+    }
     // WM_SYSKEYDOWN VK_F4 of the main window (seg4:0048): the quit question, also at the
     // title; the SBBUTTON windows swallow it (seg1:0F4B passes on only F10).
     if (key == SDLK_F4 && (event.key.keysym.mod & KMOD_ALT)) { askQuit(false); return; }

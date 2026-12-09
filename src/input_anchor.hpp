@@ -44,9 +44,10 @@ constexpr uint8_t kInputAnchors = 6;
 // PICT, the balloon's flight); Cross: a steering cross MCTRL (the map's or the overview's).
 enum class InputWindow : uint8_t {
     None, Canvas, Cross, Message, Menu, Statement, Risiko, Invest, Nails, Flight, SelectPlayer, CardShop,
-    Cards, Estates, Overview, Surroundings
+    Cards, Estates, Overview, Surroundings,
+    Options, Save // protocol 28: OPTION (the 4:3 stage it is drawn in) and the save dialog
 };
-constexpr uint8_t kInputWindows = 16;
+constexpr uint8_t kInputWindows = 18;
 constexpr uint8_t kMaxInputControls = 32; // more than any window has (8 cards, 8 drivers)
 constexpr int kMaxAnchorSize = 8192;      // a window or control size on the wire
 

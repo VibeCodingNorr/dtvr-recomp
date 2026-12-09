@@ -132,4 +132,23 @@ bool saveSettings(const fs::path& file, const Settings& settings, std::string& e
     return writeSaveFile(file.string(), settings.encode(), error);
 }
 
+uint16_t packSwitches(const std::array<int, Settings::kCount>& value) {
+    uint16_t packed = 0;
+    for (int i = 0; i < Settings::kCount; ++i)
+        packed = uint16_t(packed | ((unsigned(value[size_t(i)]) & 3u) << (2 * i)));
+    return packed;
+}
+
+bool switchesValid(uint16_t packed) {
+    for (int i = 0; i < Settings::kCount; ++i)
+        if (int((packed >> (2 * i)) & 3u) >= Settings::states(i)) return false;
+    return true;
+}
+
+std::array<int, Settings::kCount> unpackSwitches(uint16_t packed) {
+    std::array<int, Settings::kCount> value{};
+    for (int i = 0; i < Settings::kCount; ++i) value[size_t(i)] = int((packed >> (2 * i)) & 3u);
+    return value;
+}
+
 } // namespace dtvr
