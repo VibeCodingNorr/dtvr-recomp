@@ -14,9 +14,11 @@
 // commands are in the window's game, it opens nothing new by itself (awaitingOwner).
 //
 // Not shared: the display keys and F8 (each machine's own window; F8 is OPTION's eighth switch
-// while it is open, seg1:B60A), the recomp menu, the stage announcement, finish and year
-// balance (only the host skips them, for all: user decision 2026-12-01, ShowState), the title's
-// menu MAIN and a quit question of this machine's own (desktop close, Alt+F4, the recomp menu).
+// while it is open, seg1:B60A), the recomp menu, the title's menu MAIN and a quit question of
+// this machine's own (desktop close, Alt+F4, the recomp menu). The shows (stage announcement,
+// finish, year balance, victory) are the host's, which its ShowState ends at every client; a
+// client owner's key or click on them goes to the host as ShowSkip (protocol 30, user decision
+// 2026-12-09, show_skip.hpp).
 // Protocol 28 (user decision 2026-12-09, owner_windows.hpp): the main menu MAIN1 with what it
 // opens (save dialog, options, the quit question of 1064 and Q) is shared like every window of
 // the game; the others show it and play the owner's input without his local effects.
@@ -38,6 +40,12 @@ void GameWindow::dispatchEvent(const SDL_Event& event) {
     // closed its message alone (Z4_rk1: the host's 41002 stayed open). What is not shared (the
     // display keys, the quit question) stays live as in handleEvent.
     if (risikoInput_.waiting() && windowInput(event) && queueRisikoInput(event)) return;
+    if (netClient_) {
+        if (const std::optional<InputMessage> skip = showSkipInput(event)) {
+            netClient_->sendInput(*skip); // the host's window takes it (replayInput)
+            return;
+        }
+    }
     const std::optional<InputMessage> shared = sharedInput(event);
     if (shared && netClient_) {
         // Protocol 12: a client's own input goes to the host, which takes it into its frame and
@@ -60,7 +68,8 @@ void GameWindow::ownInput(const InputMessage& m) {
     ownerBusy_ = true; // until the host's InputDone (ownerInputDone)
     if (m.kind == InputKind::PostedClose) { // protocol 26: its EndTurn goes out here, before InputDone
         postForcedClose();
-    } else if (m.kind != InputKind::Options && m.kind != InputKind::SaveLabels) { // protocol 28: done before it was sent
+    } else if (m.kind != InputKind::Options && m.kind != InputKind::SaveLabels // protocol 28: done before it was sent
+               && m.kind != InputKind::ShowSkip) { // protocol 30: the host's window takes it
         const SDL_Event e = eventOf(placed(m), ownMouse_);
         if (!handleStatementEvent(e)) handleEvent(e);
     }
@@ -210,6 +219,20 @@ SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
     case InputKind::Options: break;    // no event (replayInput)
     case InputKind::SaveLabels: break; // no event (replayInput)
     case InputKind::PostedClose: break; // no event (postForcedClose)
+    case InputKind::ShowSkip: // protocol 30: the owner's key or click on a show
+        if (m.button) {
+            e.type = SDL_MOUSEBUTTONDOWN;
+            e.button.state = SDL_PRESSED;
+            e.button.button = m.button;
+            e.button.clicks = 1;
+        } else {
+            e.type = SDL_KEYDOWN;
+            e.key.state = SDL_PRESSED;
+            e.key.repeat = m.repeat ? 1 : 0;
+            e.key.keysym.sym = SDL_Keycode(m.key);
+            e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+        }
+        break;
     }
     return e;
 }
@@ -222,6 +245,55 @@ std::optional<InputMessage> GameWindow::sharedInput(const SDL_Event& event) {
     if (p < 0 || p >= kPlayerSlots || g.isComputer(p) || elsewhere(p)) return std::nullopt; // not ours to give
     m->slot = p;
     pointOf(*m);
+    return m;
+}
+
+// Protocol 30: the show handleEvent gives this input to (its order: nothing of the windows
+// before it in front), with this window's count of it (ShowState; the victory has none).
+std::optional<GameWindow::ShownShow> GameWindow::showInFront() {
+    if (screen_.title() || lobby_.isOpen() || recompMenu_.isOpen() || screen_.ownQuestion().open() || quitAsked_
+        || screen_.statement().isOpen() || screen_.saveDialog().isOpen() // STAT first (dispatchEvent)
+        || keyboard_.isOpen() || screen_.film().active() || screen_.intro().active() || screen_.sight().isOpen()
+        || screen_.mouseControl().isOpen() || screen_.carrying() || screen_.messages().open()
+        || screen_.joinDialog().isOpen() || menu_.isOpen())
+        return std::nullopt;
+    if (screen_.announcement().active()) return ShownShow{SkipShow::Announcement, shows_.announceSerial};
+    if (screen_.balance().active()) return ShownShow{SkipShow::Balance, shows_.balanceSerial};
+    if (screen_.victory().active()) return ShownShow{SkipShow::Victory, 0};
+    if (screen_.finish().active()) return ShownShow{SkipShow::Finish, shows_.finishSerial};
+    return std::nullopt;
+}
+
+// Protocol 30 (user decision 2026-12-09, show_skip.hpp): this client's player is the input
+// owner and presses a key or button the show in front takes (handleEvent: ZIEL seg7:4D0A /
+// 4D35, SIEG seg7:7DEA / 7E16, BILANZ seg8:99AC-99DC): the ShowSkip for the host. Any other
+// input on a show does nothing (it is not sent).
+std::optional<InputMessage> GameWindow::showSkipInput(const SDL_Event& event) {
+    if (!netClient_) return std::nullopt;
+    const std::optional<ShownShow> front = showInFront();
+    if (!front) return std::nullopt;
+    const int p = sharedOwner();
+    if (p < 0 || p >= kPlayerSlots || play_.game().isComputer(p) || elsewhere(p)) return std::nullopt;
+    InputMessage m;
+    m.kind = InputKind::ShowSkip;
+    m.slot = p;
+    if (event.type == SDL_KEYDOWN) {
+        const SDL_Keycode k = event.key.keysym.sym;
+        const bool enter = k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER;
+        if (!enter && k != SDLK_ESCAPE) return std::nullopt;
+        if (event.key.keysym.mod & KMOD_ALT) return std::nullopt; // WM_SYSKEYDOWN: not the window's
+        m.key = int32_t(k);
+        m.repeat = event.key.repeat != 0;
+    } else if (event.type == SDL_MOUSEBUTTONDOWN) {
+        const bool right = front->show == SkipShow::Balance && event.button.button == SDL_BUTTON_RIGHT;
+        if (event.button.button != SDL_BUTTON_LEFT && !right) return std::nullopt;
+        m.button = event.button.button;
+    } else {
+        return std::nullopt;
+    }
+    m.x = int32_t(front->show);
+    m.y = front->serial;
+    pointOf(m);
     return m;
 }
 
@@ -363,7 +435,9 @@ void GameWindow::anchor(InputMessage& m, int x, int y) {
 }
 
 InputMessage GameWindow::placed(InputMessage m) {
-    if (m.kind == InputKind::Wheel || m.kind == InputKind::KeyDown || m.kind == InputKind::KeyUp) return m;
+    if (m.kind == InputKind::Wheel || m.kind == InputKind::KeyDown || m.kind == InputKind::KeyUp
+        || m.kind == InputKind::ShowSkip)
+        return m;
     int x = 0, y = 0;
     const AnchoredPoint p{m.anchor, m.window, m.control, m.x, m.y, m.base, m.w, m.h};
     const AnchorFrame frame = anchorFrame(m.window);
@@ -410,7 +484,7 @@ bool GameWindow::pointReached(const InputMessage& m) {
 }
 
 bool GameWindow::takeReplay(const InputMessage& m) {
-    if (pointReached(m)) {
+    if (m.kind == InputKind::ShowSkip || pointReached(m)) { // a ShowSkip does nothing at a client
         replayInput(m);
         return true;
     }
@@ -465,6 +539,16 @@ void GameWindow::replayInput(const InputMessage& m) {
     if (m.kind == InputKind::SaveLabels) { // protocol 28: the host's slot labels (no InputDone)
         if (screen_.saveDialog().isOpen()) screen_.saveDialog().showLabels(m.texts, unsigned(m.key));
         return;
+    }
+    if (m.kind == InputKind::ShowSkip) { // protocol 30: the owner's key or click on a show
+        ownerBusy_ = true; // its InputDone comes as for any input
+        if (!netHost_) return; // a client: the host's ShowState ends or advances its show
+        const std::optional<ShownShow> front = showInFront();
+        const bool applies = front && showSkipApplies(m.x, m.y, int32_t(front->show), true, front->serial);
+        if (options_.netTrace)
+            std::cerr << "TRACE showskip slot=" << m.slot << " show=" << m.x << " serial=" << m.y << " key=" << m.key
+                      << " button=" << int(m.button) << (applies ? " taken" : " passed") << "\n";
+        if (!applies) return; // the show has passed here: the key reaches no other window
     }
     if (m.kind == InputKind::PostedClose) { // protocol 26: the owner's settled forced sale
         replaySlot_ = m.slot;

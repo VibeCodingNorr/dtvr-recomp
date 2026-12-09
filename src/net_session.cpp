@@ -134,7 +134,7 @@ void NetHostSession::takeInput(int peer, int slot, InputMessage in) {
     relay(-1, in); // also back to him: his window handles it in this frame (protocol 12)
     const bool press = in.kind == InputKind::KeyDown || in.kind == InputKind::ButtonDown
                        || in.kind == InputKind::ButtonUp || in.kind == InputKind::Options
-                       || in.kind == InputKind::PostedClose;
+                       || in.kind == InputKind::PostedClose || in.kind == InputKind::ShowSkip;
     peerInput_[peer].outstanding.push_back(press); // his window answers each with InputDone
 }
 

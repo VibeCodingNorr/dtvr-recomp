@@ -10,6 +10,7 @@
 #include "authority.hpp"
 #include "host_clock.hpp"
 #include "public_state.hpp"
+#include "show_skip.hpp"
 
 #include <array>
 #include <cstddef>
@@ -29,7 +30,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 29; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 30; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -81,6 +82,8 @@ constexpr uint16_t kProtocolVersion = 29; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     InputWindow Options / Save
                                          // 29: Show.sceneNotice / sceneStart (the event scene
                                          //     the host's window plays and its start)
+                                         // 30: InputKind::ShowSkip (the input owner's key
+                                         //     or click on a show, taken by the host)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -334,8 +337,13 @@ struct SlotShowMessage { SlotShow slot; };
 // window opened again with the switches in `options` (after a change in his recomp menu);
 // SaveLabels (the host's only, `key` the mask of the other editions' slots): the nine slot
 // labels of his save dialog in `texts`, which the others show in theirs.
-enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion, Options, PostedClose, SaveLabels };
-constexpr uint8_t kInputKinds = 9;
+// Protocol 30 (user decision 2026-12-09): ShowSkip, the input owner's key (`key`, `repeat`) or
+// mouse button (`button`, `key` 0) on a show (stage announcement, finish, year balance,
+// victory: show_skip.hpp), `x` the show (SkipShow) and `y` its count (ShowState's serial, 0
+// for the victory). The host's window takes it as his key or click only while that show runs.
+enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion, Options, PostedClose, SaveLabels,
+                                 ShowSkip };
+constexpr uint8_t kInputKinds = 10;
 constexpr size_t kSaveLabels = 9;          // the save dialog's slots (save_slots.hpp kSaveSlots)
 constexpr size_t kMaxSaveLabelBytes = 256; // a description is cut at 79 characters (seg8:BD58)
 // Motion: `button` is the held buttons' mask (SDL_BUTTON_LMASK .. X2MASK: bits 0-4).

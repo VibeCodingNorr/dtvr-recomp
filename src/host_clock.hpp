@@ -9,7 +9,8 @@
 // its last field, the balloon, the windows of his stop) and that human sits at another
 // machine, the step waits for that client's PresentationDone, or for the timeout
 // (network policy, user decision 2026-12-01: only the affected or acting player is waited
-// for). The year balance's show is the host's (only the host skips it, user decision).
+// for). The year balance's show is the host's window's (the host and, through it, the input
+// owner skip it: show_skip.hpp, user decision 2026-12-09).
 // Locally every step is made at once, in the order proposed: the same calls as before.
 #pragma once
 

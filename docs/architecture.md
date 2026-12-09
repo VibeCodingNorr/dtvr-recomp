@@ -239,7 +239,7 @@ with `PresentationDone{eventId}` acknowledgements; locally at once, in a network
 only from the affected or acting player, with a timeout (user decision 2026-12-01).
 The host also derives `CancelRoll.reelsDrawn` and `PressReturn.aligned` for network
 commands from its clock, takes a Risiko press at its arrival, and lets only the host
-skip the year balance or a scene. A3b changes who owns the timing, so it needs the
+skip the year balance or a scene (since protocol 30 also the input owner, through the host). A3b changes who owns the timing, so it needs the
 per-window timing evidence re-expressed in simulated time; until then the window's
 presentation remains the clock.
 
@@ -269,8 +269,10 @@ from it. The window proposes each clock step where it called it before; `advance
   slot), and a step whose state the game has left is dropped unmade (see "alternating
   turns" below).
 - Skipping: the year balance's show and the scenes run on the host's window; their steps
-  wait for no client, and no command lets a remote client end them (only the host
-  skips, user decision).
+  wait for no client. The host and the input owner skip them for all (user decision
+  2026-12-09, replacing 2026-12-01's "only the host skips"): a client owner's key or click
+  goes to the host as `InputKind::ShowSkip` (protocol 30, `src/show_skip.hpp`), and the
+  host's window takes it while that show still runs; the other clients' input does nothing.
 - Risiko: `RisikoPress` / `RisikoStop` (and `Step` for a held arrow) may carry
   `kAnyRevision`; the press counts when it arrives at the host, scored at the next tick
   as for a local key (`Game::risikoPress`, seg7:6C0D / 68C5).
@@ -663,6 +665,32 @@ scripted `--press`, the network player on driver 1 acting first) and their fixes
 flags, negative counts, slot range) and `ShowState::passed`; `tests/net_session_test.cpp`
 the delivery of the host's ShowState to a client and its skip.
 
+### Network game: the input owner skips the shows (protocol 30, 2026-12-09; recomp)
+
+User decision 2026-12-09: besides the host, the player whose input the window takes (the
+input owner, `GameWindow::sharedOwner`, seg1:00D2's DS:94E2) skips the stage announcement,
+the finish, the victory and the year balance, for every machine. In rally.exe's hotseat any
+human may: ZIEL (finish and announcement), SIEG and BILANZ clear DS:94C4 in their WM_CREATE
+(seg7:4DD7, seg7:805C, seg8:9A5E), so seg1:00D2 filters nothing while they run. Their keys:
+ZIEL Escape, Space, Return (WM_KEYDOWN seg7:4D0A) and the left button (seg7:4D35), both clear
+DS:A29C; SIEG the same while DS:9CDE is set (seg7:7DEA / 7E16, DestroyWindow); BILANZ Return /
+Space (seg8:99BA -> 99CA) and the left button (seg8:99D3) set DS:8D5C, Escape (seg8:99AC) and
+the right button (seg8:99DC) clear DS:A6F2.
+
+- A client owner's key or click on the show in front (`GameWindow::showSkipInput`) goes to
+  the host as `InputKind::ShowSkip`: the key or button, the show (`SkipShow`) and its count
+  (`ShowState`'s serial; 0 for the victory). It is a press of his stream (the host holds his
+  next input until its InputDone).
+- The host checks the owner as for any input (`NetHostSession::takeInput`) and its window
+  takes the key as his only while the same show with the same count still runs
+  (`showSkipApplies`): a key that comes after the show's end would otherwise reach the
+  window that came next. The host's ShowState then ends (or, for BILANZ's Return, advances)
+  the show at every client, the owner's included.
+- The host skips as before; a client that is not the owner sends nothing and its window
+  does nothing (`if (netClient_) return;` in the show branches of `handleEvent`).
+- `tests/show_skip_test.cpp` (codec, malformed forms, the host's rule) and
+  `tests/net_session_test.cpp` (a press of his stream).
+
 ### Network game: the network player's own turn (2026-12-02, user play test; recomp)
 
 Reproduced with two game processes on one machine (`--net-port`, the normal flow: choice →
@@ -683,9 +711,11 @@ Mehrspieler → Spiel eröffnen / Spiel beitreten, the joiner on driver 1 acting
   every frame and refused at the host). The client's slot window now opens with the
   spin, the client stops the reels and drives; the host shows the same as a spectator
   (pictures in the private smoke runs).
-- A client cannot skip the stage announcement, the finish or the year balance itself any
-  more: skipping is the host's and applies to all (ShowState); before, the client's own
-  skip let it roll while the host still showed the announcement.
+- A client cannot skip the stage announcement, the finish or the year balance by itself
+  any more: the host's window skips and its ShowState applies it to all; before, the
+  client's own skip let it roll while the host still showed the announcement. Since
+  protocol 30 (user decision 2026-12-09) a client whose player is the input owner sends
+  his key or click on the show to the host (`InputKind::ShowSkip`, below).
 - The host showed a network player's hand cards face up while the clients drew card backs;
   by the user's decision of 2026-12-02 every window now shows every hand as rally.exe's
   hotseat screen does (the redaction of hands is removed, `setHiddenHands` with it).
@@ -790,7 +820,7 @@ in the game area. The network code's deviations from hotseat, and what becomes o
 | STAT / offer of a network player closed when the game moved on (`networkPlayer`) | none | removed: closed by his replayed key, as a human's in hotseat |
 | The zoom, scroll, Umfeld and overview of the player on turn were this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | removed for what keys and buttons do (menu Zoom, Umfeld, Übersicht, the keys); the map's edge scrolling by the mouse's position is not shared (mouse movement is not sent) |
 | The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | user decision 2026-12-09 (protocol 28, round mp-net-parity12): shown on every machine with the owner's content, only his input acts; no save, setting or leaving at the others (`src/owner_windows.hpp`). Replaces protocol 25's hold of the turn menu |
-| `ShowState` skip-follow (stage announcement, finish, year balance) | user decision 2026-12-01: only the host skips, for all | kept |
+| `ShowState` skip-follow (stage announcement, finish, year balance, victory) | hotseat: these windows clear DS:94C4 (seg7:4DD7, 805C, seg8:9A5E), so seg1:00D2 lets every human's key reach them | user decision 2026-12-09 (protocol 30, `src/show_skip.hpp`): the host and the input owner skip, for all (the host's window takes the owner's `ShowSkip` while that show runs, ShowState ends it at the clients); the other clients' keys do nothing. Replaces 2026-12-01's "only the host skips" |
 | `awaitingHost` (no ONFIELD / held-arrow step on a mirror older than the own command's answer) | technical: the hotseat window acts on the state its command produced | kept |
 | HostClock's 10 s timeout | none | removed (round mp-net-turn2) |
 | A remote human's slot machine run by itself | none | removed (round mp-net-turn2: `SlotTiming::Mode::Follow`) |
@@ -1172,8 +1202,8 @@ The rest of the tester's "pixel parity 2" findings and the victory, which no run
   sends them with its window's state (`ShowState::victoryActive` / `victoryProgress`, protocol
   19, the same bounded record decoder). A client's victory (`VictoryView::start(...,
   followHost)`) makes exactly the host's passes with the host's answers (its own device only for
-  a call the record no longer holds), takes no key (skipping is the host's, as for the other
-  shows) and ends when the host's victory has ended. The host's end leads it to the title, which
+  a call the record no longer holds), takes no key of its own (the host's window skips, also for the
+  input owner's ShowSkip, as for the other shows) and ends when the host's victory has ended. The host's end leads it to the title, which
   ends its session (`openTitle` -> `endNetworkGame`) before another state is sent, so a client
   also ends a following victory when the connection is gone. Host and hotseat ask their device as
   before (`tests/victory_follow_test.cpp`).
@@ -2011,7 +2041,8 @@ a deck of the offer's size and another generator, and that messages and sounds a
 
 User decisions of 2026-12-01 for A3-A5: the host waits only for the affected or acting
 player (where rally.exe waits for a human), not for every client; skipping the year
-balance or a scene is the host's alone and applies to all; Risiko counts the press at
+balance or a scene is the host's alone and applies to all (changed 2026-12-09: the input
+owner too, protocol 30); Risiko counts the press at
 its arrival at the host (replaced 2026-12-02 by the user: the press counts on the player's
 own screen — his window's light loop decides, the host's RisikoTick waits for his window,
 `HostClock::waitsFor`); played cards and card films are public as in hotseat. Changed

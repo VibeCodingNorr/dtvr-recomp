@@ -499,6 +499,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
              && (kind != uint8_t(InputKind::PostedClose) || m.key == 0) // protocol 26
              && (kind != uint8_t(InputKind::Options) || m.key == 0)     // protocol 28
              && (kind != uint8_t(InputKind::SaveLabels) || (m.key >= 0 && m.key < (1 << kSaveLabels)))
+             && (kind != uint8_t(InputKind::ShowSkip) || showSkipValid(m.key, m.button, m.x, m.y)) // protocol 30
              && r.u16(m.options) && switchesValid(m.options) && r.flag(m.fromHost);
         if (ok && kind == uint8_t(InputKind::SaveLabels)) {
             m.texts.resize(kSaveLabels);

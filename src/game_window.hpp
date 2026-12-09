@@ -186,6 +186,11 @@ private:
     void pointOf(InputMessage& input);           // this window's presentation point
     bool pointReached(const InputMessage& input); // this window has reached the owner's
     bool takeReplay(const InputMessage& input);   // a client: now, or held until reached
+    // Protocol 30 (show_skip.hpp): the show in front of this window's input, its count, and a
+    // client owner's key or click on it as the ShowSkip input for the host.
+    struct ShownShow { SkipShow show; int32_t serial; };
+    std::optional<ShownShow> showInFront();
+    std::optional<InputMessage> showSkipInput(const SDL_Event& event);
     void updateHeldReplay();
     std::optional<InputMessage> heldReplay_;
     // Recomp (protocol 11): a computer's window operations (town plan seg1:49D4, shop
