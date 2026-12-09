@@ -186,15 +186,22 @@ void CardShopView::draw(const TableState& game) {
     }
     // Info line seg3:553C at y 420: name (12000 + type), "   ", price; cash on the right.
     strip("KO_Z", 10 * kRow);
-    if (mode_ != 0 && selected_ >= 0 && selected_ < int(list.size())) {
-        const int type = list[size_t(selected_)].type;
-        const double value = cardTypes()[size_t(type)].value * (mode_ == 2 ? 0.5 : 1.0); // DS:8646
-        TextStyle info{20, false, false, false, false, 0, kBrown};
-        text_.draw(renderer_, text(12000 + type) + "   " + formatMoney(value),
+    const InfoLine line = infoLine(game);
+    TextStyle info{20, false, false, false, false, 0, kBrown};
+    if (line.type >= 0)
+        text_.draw(renderer_, text(12000 + line.type) + "   " + formatMoney(line.price),
                    ScreenRect{b.x + 10, b.y + 0x1AC, 0x224 - 10, kRow}, info);
-        info.right = true;
-        text_.draw(renderer_, formatMoney(game.cash(game.currentPlayer())), ScreenRect{b.x, b.y + 0x1AC, 0x224, kRow}, info);
-    }
+    info.right = true; // seg3:5736: in every mode
+    text_.draw(renderer_, formatMoney(game.cash(game.currentPlayer())), ScreenRect{b.x, b.y + 0x1AC, 0x224, kRow}, info);
+}
+
+CardShopView::InfoLine CardShopView::infoLine(const TableState& game) const {
+    InfoLine line;
+    const auto list = items(game);
+    if (mode_ == 0 || selected_ < 0 || selected_ >= int(list.size())) return line;
+    line.type = list[size_t(selected_)].type;
+    line.price = cardTypes()[size_t(line.type)].value * (mode_ == 2 ? 0.5 : 1.0); // DS:8646
+    return line;
 }
 
 } // namespace dtvr

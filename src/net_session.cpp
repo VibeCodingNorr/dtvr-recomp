@@ -131,7 +131,7 @@ void NetHostSession::takeInput(int peer, int slot, InputMessage in) {
     publish(true); // the state of its point first
     relay(-1, in); // also back to him: his window handles it in this frame (protocol 12)
     const bool press = in.kind == InputKind::KeyDown || in.kind == InputKind::ButtonDown
-                       || in.kind == InputKind::ButtonUp;
+                       || in.kind == InputKind::ButtonUp || in.kind == InputKind::MainMenu;
     peerInput_[peer].outstanding.push_back(press); // his window answers each with InputDone
 }
 
@@ -303,6 +303,7 @@ void NetClientSession::catchUp() {
             inbox_.pop_front();
             if (const auto* t = std::get_if<TickMessage>(&m)) {
                 if (!t->events) frame_ = *t;
+                noteDrive(*t);
             } else {
                 handle(m);
             }
@@ -320,12 +321,24 @@ void NetClientSession::drain(Part part) {
             } else if (part == Part::Frame && frameTaken_) {
                 return; // its input part comes with drainEvents
             }
+            noteDrive(*t);
             inbox_.pop_front();
             continue;
         }
         Message m = std::move(inbox_.front());
         inbox_.pop_front();
         handle(m);
+    }
+}
+
+// A host frame's first part reaches the host's drive of that frame, which counts its passes
+// from the frame before; its input part (after the drive) the next frame's drive, from this one.
+void NetClientSession::noteDrive(const TickMessage& t) {
+    if (t.events) {
+        driveSince_ = t.presentationMs;
+    } else {
+        driveSince_ = lastFramePresentation_;
+        lastFramePresentation_ = t.presentationMs;
     }
 }
 
@@ -344,6 +357,14 @@ void NetClientSession::handle(Message& m) {
             } else {
                 mirrorRevision_ = mm->revision;
                 mirrored_ = true;
+                if (mirror_) { // round mp-net-parity9: when the host's drive saw these fields
+                    FieldMark mark;
+                    mark.since = driveSince_;
+                    for (int p = 0; p < 8; ++p)
+                        mark.fields[size_t(p)] = mirror_->players()[size_t(p)].status ? mirror_->playerField(p) : -1;
+                    fieldMarks_.push_back(mark);
+                    if (fieldMarks_.size() > kMaxFieldMarks) fieldMarks_.erase(fieldMarks_.begin());
+                }
             }
         } else if (auto* n = std::get_if<NoticesMessage>(&m)) {
             for (Notice& x : n->notices) {

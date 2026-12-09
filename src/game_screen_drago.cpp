@@ -4,6 +4,7 @@
 #include "game_screen.hpp"
 
 #include <algorithm>
+#include <iostream>
 
 namespace dtvr {
 
@@ -99,6 +100,9 @@ int GameScreen::prepareDragoPasses(int ticks) {
             dragoVehicle_ = f->vehicle;
             dragoTrailFeed_ = f->feed;
             dragoLead_ = int(first - f->firstPass);
+            if (trace_)
+                std::cerr << "TRACE drago rewind first=" << first << " since=" << since << " from=" << f->firstPass
+                          << " lead=" << dragoLead_ << "\n";
         }
     }
     if (waiting && !passed) dragoRewind_.record(first, dragoVehicle_, dragoTrailFeed_, key);

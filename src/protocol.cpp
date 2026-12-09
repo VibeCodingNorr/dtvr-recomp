@@ -482,7 +482,8 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
              && r.u16(m.base) && m.base >= 320 && m.base <= kMaxAnchorSize && r.u16(m.w) && m.w <= kMaxAnchorSize
              && r.u16(m.h) && m.h <= kMaxAnchorSize && inputPointValid(InputAnchor(anchor), InputWindow(window), m.w, m.h)
              && r.u64(m.revision)
-             && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt);
+             && r.i32(m.field, -1, kInt) && r.flag(m.moving) && r.i32(m.notice, -1, kInt)
+             && (kind != uint8_t(InputKind::MainMenu) || m.key == 0 || m.key == 1066); // protocol 25
         m.slot = slot;
         m.kind = InputKind(kind);
         m.anchor = InputAnchor(anchor);

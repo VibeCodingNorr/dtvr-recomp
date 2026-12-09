@@ -530,7 +530,9 @@ void GameWindow::handleKey(const SDL_Event& event) {
         sound_.play(0, 35 + s.pause); // MEMO01-04 (seg6:0DFD / 0DCA / 0DDB / 0DEC)
         return;
     }
-    if (key == SDLK_q && !screen_.title()) { askQuit(false); return; } // seg4:0259: Q -> seg4:0EDF
+    // Recomp: the quit question is the owner machine's own in a network game (user decision
+    // 2026-12-02, game_window_share.cpp); his replayed Q asks nothing here.
+    if (key == SDLK_q && !screen_.title()) { if (!replaying_) askQuit(false); return; } // seg4:0259: Q -> seg4:0EDF
     // WM_SYSKEYDOWN VK_F4 of the main window (seg4:0048): the quit question, also at the
     // title; the SBBUTTON windows swallow it (seg1:0F4B passes on only F10).
     if (key == SDLK_F4 && (event.key.keysym.mod & KMOD_ALT)) { askQuit(false); return; }

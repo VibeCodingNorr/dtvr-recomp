@@ -359,6 +359,8 @@ int GameWindow::run() {
             displayControl_.screenshot(numberedShotPath(options_.screenshot, ++shots_));
         if (options_.shotEveryMs && !options_.screenshot.empty()) shootEvery(); // --shot-every
         SDL_RenderPresent(renderer_);
+        if (options_.netTrace && SDL_GetTicks() - frameStart > 100) // developer aid: a frame that overran
+            std::cerr << "TRACE slow frame=" << frame << " ms=" << SDL_GetTicks() - frameStart << "\n";
         if (last) break;
         if (options_.shotEveryMs) waitWallFrame(); // the frames of every process on one grid
         else waitFrame(frameStart);
@@ -437,8 +439,10 @@ bool GameWindow::turnMenuDue() {
     // mirror still shows the state before the Würfeln it chose), every window for the
     // state of another owner's input it replayed (awaitingOwner). A network player's menu
     // opens on every machine, as on the one hotseat screen (protocol 11).
+    // An owner's MAIN1 holds it until he is back (protocol 25, main_menu_follow.hpp).
     return g.phase() == Game::Phase::Roll && g.currentPlayer() >= 0 && !g.isComputer(g.currentPlayer())
-           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner() && !awaitingMirror();
+           && !(netClient_ && netClient_->awaitingHost()) && !awaitingOwner() && !awaitingMirror()
+           && !mainFollow_.holds(g.currentPlayer(), g.turnSerial());
 }
 
 void GameWindow::openTitle() { // seg8:03AB / 0DB0: TITEL and the menu MAIN
@@ -561,12 +565,23 @@ void GameWindow::command(int id) { // WM_COMMAND of the main window (seg4:0B76)
         if (!play_.input().act(CommandKind::OpenCardWindow)) { openMenu("ONFIELD"); break; } // blocked: menu stays
         if (cards_.open(play_.game(), 2)) cardWindowState_ = turnState(); // seg3:0887(2)
         break;
-    case 1033: openMenu("MAIN1"); break;                     // Hauptmenü
+    case 1033:                                               // Hauptmenü
+        openMenu("MAIN1");
+        // Recomp (protocol 25): another machine closes the owner's MAIN1 at once
+        // (replayInput) and holds its turn menu until he is back (main_menu_follow.hpp).
+        if (replaying_) mainFollow_.ownerOpened(replaySlot_, play_.game().turnSerial());
+        else if (netHost_ || netClient_) mainChain_.opened();
+        break;
     case 1064: askQuit(true); break;                         // Rallye beenden: seg4:082B -> 0837 (0EDF), No: MAIN1 (0851)
-    case 1062: screen_.saveDialog().open(true); break;        // Spiel speichern: seg8:B157(1)
+    case 1062:                                               // Spiel speichern: seg8:B157(1)
+        if (netClient_) break; // recomp: only the host saves a network game (grayed, openMenu)
+        screen_.saveDialog().open(true);
+        break;
     case 1060: openTitle(); break;                           // Neues Spiel: seg4:075B, back to the title
     case 1065: break;                                        // Weiter spielen: seg4:0753, ONFIELD again
     case 1066: {                                             // Mitspieler: seg4:0804 -> seg2:51EA(0xFF)
+        // Recomp (protocol 25): SELPLAYER is a window of the game; the others open it too.
+        if (!replaying_ && mainChain_.players()) shareMainMenu(MainMenuFollow::kPlayers);
         const Game& g = play_.game();
         std::vector<int> all;
         std::array<uint8_t, kPlayerSlots> status{};

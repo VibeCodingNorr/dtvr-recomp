@@ -60,6 +60,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace dtvr {
 
@@ -175,6 +176,10 @@ public:
     // RECOMP (network game): every vehicle is put where the game has it at the next
     // advance (a client catching up with the host's state, game_window_share.cpp).
     void snapVehicles() { shownField_.fill(-1); for (VehicleLegs& l : legs_) l.clear(); }
+    // RECOMP, a network client (round mp-net-parity9): the fields of the states this frame
+    // took and when the host's drive started from each (NetClientSession::takeFieldMarks).
+    // Host frames taken at once still start every step on the pass the host's did.
+    void followFieldMarks(std::vector<FieldMark> marks) { fieldMarks_ = std::move(marks); }
     // seg2:3216: centre the map on the current player (Space, zoom, turn start, spin).
     void centreOnPlayer();
     // The players of a message of the player change while it is open or waiting, else
@@ -232,6 +237,7 @@ public:
         hostAnims_.reset();
         hostDrago_.reset();
         hostLabelTurn_.reset();
+        fieldMarks_.clear();
         if (!network) return;
         anim_.fill(VehicleAnimation{}); // the first animations from pass 0 (game_screen_map.cpp)
         worldSeason_ = -1; // the world and its ambient animations afresh, as at every machine
@@ -525,6 +531,8 @@ private:
     std::array<bool, kPlayerSlots> stepPending_{};  // a step began, its first tick is still due
     std::array<VehicleLegs, kPlayerSlots> legs_{};  // steps waiting for the drawn arrival (network)
     std::array<SDL_Point, kPlayerSlots> driving_{}; // the point the drive went to last frame
+    std::vector<FieldMark> fieldMarks_;              // followFieldMarks
+    void registerStep(int player, int from, int to, int ticks, Uint32 now); // game_screen_drive.cpp
     void driveVehicle(int player, int ticks, Uint32 now); // game_screen_drive.cpp
     void startStep(int player, int from, int to, Uint32 now, int pass);
     // seg2:482C / 4A7B: the route arrows of the current vehicle, set when it comes to

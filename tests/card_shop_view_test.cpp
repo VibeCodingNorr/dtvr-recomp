@@ -216,5 +216,33 @@ int main() {
         CHECK(idle(key(view, single, SDLK_RETURN)));                 // header: Verkaufen is disabled now
         CHECK(key(view, single, SDLK_ESCAPE).kind == Kind::Close);   // from the header Escape closes
     }
+    // seg3:553C: the cash in every mode (seg3:5736), name and price only on a listed entry in
+    // buy / sell mode (seg3:562C). A selection one past the list (seg3:48D7 after buying the
+    // last copy of the last listed type) shows no name, has no frame and buys nothing here.
+    {
+        const ScreenLayout layout640 = layoutForCanvas(640);
+        CardShopView view(nullptr, assets.root, 'D', layout640, texts, text);
+        view.open(game);
+        CHECK(view.infoLine(game).type == -1); // choosing: only the cash
+        CHECK(key(view, game, SDLK_RETURN).sound == 2);
+        const auto line = view.infoLine(game);
+        CHECK(line.type == offers[0].type && line.price == cardTypes()[size_t(offers[0].type)].value);
+        view.chooseCard(int(offers.size())); // one past the list
+        CHECK(view.infoLine(game).type == -1);
+        CHECK(idle(key(view, game, SDLK_RETURN)));  // the cleared entry: not rebuilt (docs/formats.md)
+        CHECK(idle(key(view, game, SDLK_RIGHT)));   // seg3:4B0C: count - 1 > selection fails
+        CHECK(idle(key(view, game, SDLK_LEFT)));    // seg3:4A96: back onto the last entry
+        CHECK(view.infoLine(game).type == offers.back().type);
+        view.chooseCard(int(offers.size()));
+        if (offers.size() >= 9) {
+            CHECK(idle(key(view, game, SDLK_UP)));  // seg3:4B4B: nine back
+            CHECK(view.infoLine(game).type == offers[offers.size() - 9].type);
+        }
+        key(view, game, SDLK_ESCAPE);
+        key(view, game, SDLK_RIGHT); // Verkaufen
+        CHECK(key(view, game, SDLK_RETURN).sound == 2);
+        const auto sell = view.infoLine(game);
+        CHECK(sell.type >= 0 && sell.price == cardTypes()[size_t(sell.type)].value * 0.5); // DS:8646
+    }
     return failures ? 1 : 0;
 }

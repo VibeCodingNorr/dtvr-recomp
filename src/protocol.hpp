@@ -29,7 +29,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 24; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 25; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -68,6 +68,8 @@ constexpr uint16_t kProtocolVersion = 24; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     the others drive the passes they missed)
                                          // 24: Show.lostSlots (a network player's lost
                                          //     connection: the game waits for the host)
+                                         // 25: InputKind::MainMenu (the owner's MAIN1 ends:
+                                         //     main_menu_follow.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -306,8 +308,10 @@ struct SlotShowMessage { SlotShow slot; };
 // `window`, `control`, the reference size `w` x `h`, the sender's original canvas width
 // `base`) and placed through the receiver's own layout, so each machine may have its own
 // canvas (resolution, widescreen).
-enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion };
-constexpr uint8_t kInputKinds = 6;
+// Protocol 25: MainMenu, the owner's MAIN1 chain ended (main_menu_follow.hpp), `key` 0 back in
+// the game or 1066 SELPLAYER opened (Mitspieler); no event of its own.
+enum class InputKind : uint8_t { KeyDown, KeyUp, ButtonDown, ButtonUp, Wheel, Motion, MainMenu };
+constexpr uint8_t kInputKinds = 7;
 // Motion: `button` is the held buttons' mask (SDL_BUTTON_LMASK .. X2MASK: bits 0-4).
 constexpr uint8_t kMotionButtons = 31;
 struct InputMessage {

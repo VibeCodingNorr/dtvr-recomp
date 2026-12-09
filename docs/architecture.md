@@ -789,7 +789,7 @@ in the game area. The network code's deviations from hotseat, and what becomes o
 | `client_view::offerShown` (a client opens only its own investment offer) | none (recomp) | removed: shown everywhere; a computer's declines by seg6:0FB4 on every machine |
 | STAT / offer of a network player closed when the game moved on (`networkPlayer`) | none | removed: closed by his replayed key, as a human's in hotseat |
 | The zoom, scroll, Umfeld and overview of the player on turn were this machine's own (seen in the run: host zoomed, client not) | none: hotseat has one view | removed for what keys and buttons do (menu Zoom, Umfeld, Übersicht, the keys); the map's edge scrolling by the mouse's position is not shared (mouse movement is not sent) |
-| The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | kept as each machine's own; to be confirmed by the user |
+| The main menu MAIN1 (Hauptmenü) and what it opens (save dialog, options, quit question) | hotseat: one screen; here a machine's own session (saving, a new game and the end leave the network game, B4b) | kept as each machine's own; to be confirmed by the user. Protocol 25 (round mp-net-parity9): the others hold their turn menu while the owner is in it and open SELPLAYER with his Mitspieler (`src/main_menu_follow.hpp`) |
 | `ShowState` skip-follow (stage announcement, finish, year balance) | user decision 2026-12-01: only the host skips, for all | kept |
 | `awaitingHost` (no ONFIELD / held-arrow step on a mirror older than the own command's answer) | technical: the hotseat window acts on the state its command produced | kept |
 | HostClock's 10 s timeout | none | removed (round mp-net-turn2) |
@@ -1553,6 +1553,90 @@ kept both network players, and the next start resumed it with Bert and Carl rejo
 and Carl's turn going on (P8_L6). The input hold was active (`--net-trace` held=1001) and each
 time released within one host frame or two. Not supported, as documented: rejoining a running
 game (only a saved one is reopened). Saving with MAIN1 was not run (the autosave was resumed).
+
+### Network game: host frames taken at once, the card shop's cleared entry (round mp-net-parity9)
+
+The open points of round mp-net-parity8.
+
+- *"lag:drago"* (T6_F1dj; repeated nine times as P9_F1dj1-9 with dj.sav, seed 6: Dr. Drago 20
+  px or more ahead at the client in 7 of 9 runs). Traced with `--net-trace` ("TRACE drago"
+  per frame he moves, "TRACE step" with the step's absolute drive pass, "TRACE slow" for a
+  frame over 100 ms): the client's frames took up to 250 ms (Debug build, screenshots every
+  100 ms, a loaded machine), so it fell behind and took several host frames at once
+  (`NetClientSession::catchUp`, protocol 12). Their states then reached the window together:
+  a computer's step that the host's drive had started on the first pass of a later host
+  frame started at the client on the first pass of the merged frame, so the vehicle did not
+  stand on the field between as the host's did (P9_F1dj9: step 256->239 at pass 5241 instead
+  of 5251, the vehicle 32 px and Dr. Drago 16 px ahead until the arrival); two steps in one
+  merge put the vehicle on the field at once (not linked), and Dr. Drago drove up to 250
+  passes towards it (P9_F1dj5). The hypothesis of round mp-net-parity8 is confirmed.
+  Now the client records, for every mirror it takes, the players' fields and the host frame
+  time the host's drive started from (`FieldMark`, src/vehicle_legs.hpp: a mirror of a host
+  frame's first part from the frame before's time, one of its input part from the frame's
+  own; `NetClientSession::takeFieldMarks`), and the window holds each step of a merge as a
+  leg until that pass (`VehicleLeg::notBefore`, `GameScreen::registerStep`): every field is
+  driven and every step starts on the host's pass. A frame taken alone holds nothing (its
+  marks' passes are the frame's first), the host's own window and hotseat have no marks.
+  The game's host sends every part's changes with that part (`setPublishInterval(0)`), which
+  the marks rely on. Unit-tested (tests/vehicle_legs_test.cpp,
+  tests/net_field_marks_test.cpp over loopback). Runs P9_G1dj1-9 (the same nine scenarios with
+  this change): no "lag:drago" pair left (before: in 7 of 9), the remaining pairs are the
+  known "lag:slot" (sampling of the slot machine's records) and single "lag:message" /
+  "lag:menu" pairs; the protocol is unchanged (the marks come from the messages it had).
+- *Dr. Drago's replay at a view point (`DragoRewind`, round mp-net-parity8) in a run.* The
+  crafted save dr0.sav (the host's player in London, field 193, holding Dr. Drago, `drago 0 1
+  9`; Bert a network player; [Setup] Views on, Animationen on): the host rolls and takes one
+  step left (193 -> 163); the link passes the view point cell 84,96 (europe.pit bit 0x10,
+  seg2:1DE2), his vehicle stops there, and he drives on with Left after 3.4 s. Bert's window
+  waits there for the host's drive-on (ViewPass, protocol 23) and goes back one pass when it
+  comes ("TRACE drago rewind first=1590 since=1590 from=1589 lead=1" in each of P9d_D6-D9).
+  P9d_D7-D9 (the client's shots 48 ms later, `--shot-delay 48`, as the parity runs): 248 / 243
+  / 249 identical pairs, no "lag:drago" or vehicle pair; P9d_D8 has seven REAL pairs of 8 pixels
+  at the start of the resumed game (a cow's tail of the map's ambient animations, 0.7 s, before
+  the drive; not part of this point, open).
+- *The card shop's cleared entry (seg3:5813 sets byte +1 of the 50 entries to 0xFF; the
+  selection seg3:48D0 / 48D7 / 49EE).* Traced (docs/formats.md "Card shop"): rally.exe draws no
+  frame there and its Return buys from that entry (a card for almost nothing, a traced original
+  bug, not rebuilt: Return does nothing; open for the user's decision); the cash of the info
+  line is drawn in every mode (seg3:562C / 5736), which the rebuild did only with an entry
+  chosen (corrected, hotseat as well). A client shows the same: its card shop is the same
+  `CardShopView` with the owner's keys in the same order on the state his last key left
+  (protocol 24's input hold), and a purchase keeps the selection (seg3:48D7) on every machine.
+  Not reached in a network run (buying the last copy of the last listed type needs a long
+  scripted stop); unit-tested (tests/card_shop_view_test.cpp).
+- *MAIN1's "Spiel speichern" in a network game (user decision 2026-12-02: only the host
+  saves).* Run P9d_S1 / S2 (host, Vera Cruise a computer, Bert): the host's Hauptmenü ->
+  Spiel speichern -> Ok wrote slot0.sav ("Januar (1) - Helmut Pohl - Vera Cruise - Bert", with
+  Bert's network seat); at Bert's turn his MAIN1 shows "Spiel speichern" and "Neues Spiel"
+  grayed, its Return only sounds (seg5:550D), and his save directory stays empty. A
+  `GameWindow::command(1062)` of a client also opens nothing now (beside the grayed item).
+  The run showed what the others did meanwhile: MAIN1 and its windows are the owner machine's
+  own (user decision 2026-12-02), so another machine closed the replayed MAIN1 at once
+  (`replayInput`) — and opened ONFIELD again in the next frame (`turnMenuDue`), where the owner
+  still had MAIN1 open; with Mitspieler (1066, seg4:0804 -> seg2:51EA(0xFF)) the owner's
+  SELPLAYER keys then went into that ONFIELD (P9d_M7: Down, Return opened Bert's card window
+  "GESPERRT!" at Bert only). rally.exe's one screen shows ONFIELD only after MAIN1
+  (seg4:0753 "Weiter spielen" or after the save dialog), and SELPLAYER is a window of the game.
+  Now (protocol 25, `src/main_menu_follow.hpp`) the owner's machine sends, as an input of its
+  stream, `InputKind::MainMenu` when its MAIN1 chain ends — 1066 when it opened SELPLAYER, 0
+  when it is back in the game (MAIN1, the save dialog, the options and the quit question all
+  closed) — and the other machines hold their turn menu from the replayed Hauptmenü until that
+  input (or the turn's end, or the loss of the owner's machine) and open SELPLAYER with 1066.
+  Runs P9d_M8 (host's Mitspieler: SELPLAYER on both, then ONFIELD on both; no menu at Bert
+  while the host is in MAIN1), P9d_S1 (host's save: no menu at Bert until the save dialog
+  closed, then ONFIELD on both) and P9d_S2 (Bert's MAIN1: no menu at the host until Bert's
+  "Weiter spielen", then ONFIELD on both). The owner's replayed Q (the quit question, seg4:0259)
+  no longer asks the other machines (it is the owner machine's own, like MAIN1's). Hotseat is
+  unchanged. Unit-tested (tests/main_menu_follow_test.cpp).
+- *The second joiner's Return in the join dialog.* Run P9d_J2 (host, Bert, Carl joining 4.5 s
+  later; the LAN game listed): Carl's Return in Adresse and Port goes on to the next field and
+  Down to the footer, as Bert's (screenshots after every key), and both join with Return on the
+  listed game; the host asks for each joiner ("... möchte beitreten") — that is the host's
+  second Return of round mp-net-parity8, not the joiner's. No change (tests/join_form_test.cpp
+  covers the keys).
+
+Protocol 25 adds the input kind MainMenu (value 6, `key` 0 or 1066 only); an Input of another
+kind or value is refused (tests/main_menu_follow_test.cpp).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

@@ -17,7 +17,8 @@
 // stage announcement, finish and year balance (only the host skips them, for all: user
 // decision 2026-12-01, ShowState) and the main menu MAIN1 with what it opens (save dialog,
 // options, the quit question): a session's own (saving, a new game or the end leave the
-// network game, B4b; to be confirmed by the user) — another machine closes it at once.
+// network game, B4b; to be confirmed by the user) — another machine closes it at once and,
+// protocol 25 (main_menu_follow.hpp), holds its turn menu until the owner is back from it.
 #include "game_window.hpp"
 // The owner's mouse movement is shared (user decision 2026-12-02); the cursor stays local.
 
@@ -42,9 +43,40 @@ void GameWindow::dispatchEvent(const SDL_Event& event) {
 
 // Protocol 12: this client's own input as the host sent it back, in the host frame it took it.
 void GameWindow::ownInput(const InputMessage& m) {
-    const SDL_Event e = eventOf(placed(m), ownMouse_);
-    if (!handleStatementEvent(e)) handleEvent(e);
+    if (m.kind != InputKind::MainMenu) { // protocol 25: done here before it was sent
+        const SDL_Event e = eventOf(placed(m), ownMouse_);
+        if (!handleStatementEvent(e)) handleEvent(e);
+    }
     if (netClient_) netClient_->sendInputDone();
+}
+
+// RECOMP (protocol 25, main_menu_follow.hpp): this machine's owner left his MAIN1 chain, back
+// in the game (0) or into SELPLAYER (1066); the others learn it at this point of his stream.
+void GameWindow::shareMainMenu(int value) {
+    InputMessage m;
+    m.kind = InputKind::MainMenu;
+    m.key = value;
+    m.slot = sharedOwner();
+    if (m.slot < 0 || m.slot >= kPlayerSlots) return;
+    pointOf(m);
+    if (netClient_) {
+        netClient_->sendInput(m); // back from the host as ownInput: nothing more to do then
+    } else if (netHost_) {
+        netHost_->shareInput(m);
+        netHost_->shareInputDone(m.slot);
+    }
+}
+
+// Per frame: MAIN1 and its own windows (the save dialog, the options, the quit question) closed.
+void GameWindow::updateMainChain() {
+    if (!netHost_ && !netClient_) {
+        mainChain_.reset();
+        mainFollow_.reset();
+        return;
+    }
+    const bool open = (menu_.isOpen() && menu_.name() == "MAIN1") || screen_.saveDialog().isOpen()
+                      || screen_.options().isOpen() || quitAsked_;
+    if (mainChain_.ended(open)) shareMainMenu(MainMenuFollow::kBack);
 }
 
 SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
@@ -82,6 +114,7 @@ SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
         e.motion.yrel = m.y - mouse.y;
         mouse = SDL_Point{m.x, m.y};
         break;
+    case InputKind::MainMenu: break; // no event (replayInput)
     }
     return e;
 }
@@ -303,6 +336,18 @@ void GameWindow::updateHeldReplay() {
 
 void GameWindow::replayInput(const InputMessage& m) {
     if (netHost_ && m.slot != sharedOwner()) return; // not the owner's now: dropped (seg1:00D2)
+    if (m.kind == InputKind::MainMenu) { // protocol 25: the owner left his MAIN1
+        mainFollow_.ownerLeft();
+        ownerBusy_ = true; // its InputDone comes as for any input
+        if (m.key == MainMenuFollow::kPlayers) {
+            replaySlot_ = m.slot;
+            replaying_ = true;
+            command(1066); // SELPLAYER, as at the owner (seg4:0804)
+            replaying_ = false;
+            replaySlot_ = -1;
+        }
+        return;
+    }
     const SDL_Event e = eventOf(placed(m), replayMouse_);
     const bool menuWasOpen = recompMenu_.isOpen();
     replaySlot_ = m.slot;

@@ -309,8 +309,16 @@ void GameScreen::advanceVehicles(Uint32 now) {
         if (game_.players()[size_t(p)].status && !balloon_.active()) driveVehicle(p, ticks, now);
     // The balloon's passes (seg3:2A41 / 2BB3) call seg2:4F7D, so Dr. Drago's frames go on
     // (seg2:AF38), but nothing drives him (seg2:1C37 does not run).
+    const SDL_Point dragoBefore{dragoVehicle_.x(), dragoVehicle_.y()};
     if (!balloon_.active()) advanceDrago(dragoLead + ticks);
     else animateDrago();
+    if (trace_ && dragoVehicle_.placed() && (dragoVehicle_.x() != dragoBefore.x || dragoVehicle_.y() != dragoBefore.y)) {
+        const int h = game_.drago().holder;
+        std::cerr << "TRACE drago pres=" << now << " first=" << passesSince_ / kVehicleTickMs << " ticks=" << ticks
+                  << " lead=" << dragoLead << " at=" << dragoVehicle_.x() << "," << dragoVehicle_.y();
+        if (h >= 0 && h < kPlayerSlots) std::cerr << " holder=" << shown_[size_t(h)].x << "," << shown_[size_t(h)].y;
+        std::cerr << "\n";
+    }
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
     if (!wiping && !balloon_.active() && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_
                     || (turnPlayer() != centredTurn_ && !focus_.active))) {
