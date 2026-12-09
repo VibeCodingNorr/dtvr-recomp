@@ -79,7 +79,9 @@ bool HostClock::applies(const Game& game, const ClockStep& step) {
     case ClockKind::FinishSpin: return game.spinPending();
     case ClockKind::SettleLastField: return game.lastFieldPending();
     case ClockKind::FlightReturn: return game.flightReturnPending();
-    case ClockKind::AutoEndTurn: return game.phase() == Game::Phase::Arrived;
+    // seg2:1618: nextPlayer only after the forced sale's window (seg1:4E39 / 5748), which
+    // ends it with its own EndTurn: no AutoEndTurn while it stands.
+    case ClockKind::AutoEndTurn: return game.phase() == Game::Phase::Arrived && !game.forcedSale();
     default: return true;
     }
 }

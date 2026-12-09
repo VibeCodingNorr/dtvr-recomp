@@ -217,6 +217,8 @@ private:
     MainMenuChain mainChain_;
     MainMenuFollow mainFollow_;
     void shareMainMenu(int value); // the owner's MAIN1 chain ended: tell the others
+    void postForcedClose();        // seg1:58A7 / 58BB: the two VK_BACK to the forced sale dialog
+    void sharePostedClose();       // the owner's posted close in his stream (protocol 26)
     void updateMainChain();        // per frame
     uint64_t ownerAwait_ = 0;  // the revision its commands produced
     uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)

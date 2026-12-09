@@ -684,11 +684,15 @@ void GameScreen::tickAmbient(bool views) {
     // pass than this window noticed it (its zoom came here a host frame later): the list is
     // started again from the host's pass and brought to this frame's first pass, without the
     // sounds of those passes (their time is gone). Bounded: older origins are left alone.
+    // The objects' cells get back their tiles of this window's own start first (round
+    // mp-net-parity10, P9d_D8: seg8:7FAB's last frames of this window's list stood on the
+    // map, at the host only the tiles before it, until the object's first run).
     constexpr Uint32 kMaxAmbientCatchUp = 250; // passes, 5 s
     if (frameClock_ && hostAmbient_.x == view[0] && hostAmbient_.y == view[1] && hostAmbient_.sinceMs != ambientSince_
         && hostAmbient_.sinceMs <= first && (first - hostAmbient_.sinceMs) / kVehicleTickMs <= kMaxAmbientCatchUp) {
         ambientSince_ = hostAmbient_.sinceMs;
-        startAmbientView(view, changed);
+        ambientRng_.srand(ambientSeed(view));
+        ambient_.restartView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
         std::vector<int> gone;
         for (Uint32 t = ambientSince_; t < first; t += kVehicleTickMs) ambient_.tick(*ambientMap_, ambientRng_, changed, gone);
     }
@@ -709,7 +713,7 @@ void GameScreen::startAmbientView(const std::array<int, 4>& view, std::vector<Am
     // that depends on waiting (ambient.hpp), the rebuild from a generator of its own; so that
     // every machine's window shows the same animations, it starts the objects of a new view
     // from a value of that view, at the host's pass (followAmbientOrigin).
-    if (frameClock_) ambientRng_.srand(uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]));
+    if (frameClock_) ambientRng_.srand(ambientSeed(view));
     ambient_.setView(view[0], view[1], view[2], view[3], *ambientMap_, ambientRng_, changed);
 }
 

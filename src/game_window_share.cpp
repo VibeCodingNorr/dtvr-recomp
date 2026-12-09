@@ -43,7 +43,9 @@ void GameWindow::dispatchEvent(const SDL_Event& event) {
 
 // Protocol 12: this client's own input as the host sent it back, in the host frame it took it.
 void GameWindow::ownInput(const InputMessage& m) {
-    if (m.kind != InputKind::MainMenu) { // protocol 25: done here before it was sent
+    if (m.kind == InputKind::PostedClose) { // protocol 26: its EndTurn goes out here, before InputDone
+        postForcedClose();
+    } else if (m.kind != InputKind::MainMenu) { // protocol 25: done here before it was sent
         const SDL_Event e = eventOf(placed(m), ownMouse_);
         if (!handleStatementEvent(e)) handleEvent(e);
     }
@@ -63,6 +65,36 @@ void GameWindow::shareMainMenu(int value) {
         netClient_->sendInput(m); // back from the host as ownInput: nothing more to do then
     } else if (netHost_) {
         netHost_->shareInput(m);
+        netHost_->shareInputDone(m.slot);
+    }
+}
+
+// seg1:58A7 / 58BB: the settled forced sale posts VK_BACK twice to the dialog itself
+// (PostMessage to its hWnd): a key that reaches the destroyed dialog is lost, and seg1:00D2
+// drops both on a computer's turn.
+void GameWindow::postForcedClose() {
+    EstatesView& estates = screen_.estates();
+    if (!estates.isOpen() || !estates.forced()) return;
+    for (int i = 0; i < 2 && estates.isOpen() && !computerInputFiltered(false); ++i)
+        handleEstates(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE));
+}
+
+// RECOMP (protocol 26, round mp-net-parity10): in a network game the posted keys belong to the
+// owner's window like his own input (protocol 11): his machine sends them into his stream, the
+// others post them at that point of it (replayInput), and his InputDone follows the EndTurn
+// they produced. A window that closed on them learns from that InputDone whether the host
+// refused the EndTurn (predicted_close.hpp) and opens the forced sale again with the owner's.
+void GameWindow::sharePostedClose() {
+    InputMessage m;
+    m.kind = InputKind::PostedClose;
+    m.slot = sharedOwner();
+    if (m.slot < 0 || m.slot >= kPlayerSlots) return;
+    pointOf(m);
+    if (netClient_) {
+        netClient_->sendInput(m); // posted when the host sends it back (ownInput)
+    } else if (netHost_) {
+        netHost_->shareInput(m);
+        postForcedClose();
         netHost_->shareInputDone(m.slot);
     }
 }
@@ -115,6 +147,7 @@ SDL_Event GameWindow::eventOf(const InputMessage& m, SDL_Point& mouse) {
         mouse = SDL_Point{m.x, m.y};
         break;
     case InputKind::MainMenu: break; // no event (replayInput)
+    case InputKind::PostedClose: break; // no event (postForcedClose)
     }
     return e;
 }
@@ -346,6 +379,15 @@ void GameWindow::replayInput(const InputMessage& m) {
             replaying_ = false;
             replaySlot_ = -1;
         }
+        return;
+    }
+    if (m.kind == InputKind::PostedClose) { // protocol 26: the owner's settled forced sale
+        replaySlot_ = m.slot;
+        replaying_ = true;
+        ownerBusy_ = true; // its InputDone comes as for any input
+        postForcedClose();
+        replaying_ = false;
+        replaySlot_ = -1;
         return;
     }
     const SDL_Event e = eventOf(placed(m), replayMouse_);

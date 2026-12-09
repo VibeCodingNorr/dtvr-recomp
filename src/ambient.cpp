@@ -100,6 +100,22 @@ void AmbientAnimations::setView(int originX, int originY, int viewWidth, int vie
         writeFrame(o, map, changed);
     }
     listed_.clear(); // seg8:8359
+    listView(originX, originY, viewWidth, viewHeight, map, rng);
+}
+
+void AmbientAnimations::restartView(int originX, int originY, int viewWidth, int viewHeight, WorldMap& map,
+                                    MsRandom& rng, std::vector<AmbientCell>& changed) {
+    for (const SavedCell& c : listedTiles_) {
+        map.setTile(c.layer, c.x, c.y, c.tile);
+        changed.push_back({c.layer, c.x, c.y});
+    }
+    listed_.clear();
+    listView(originX, originY, viewWidth, viewHeight, map, rng);
+}
+
+void AmbientAnimations::listView(int originX, int originY, int viewWidth, int viewHeight, const WorldMap& map,
+                                 MsRandom& rng) {
+    listedTiles_.clear();
     // seg8:81E2 / 81EB: the tile origin DS:956A / 9568 shifted left by 4 (pixels), plus
     // the view's size DS:94DE - 94DA / 94E0 - 94DC (seg8:81F4 / 8202).
     const int left = originX * WorldMap::kTile, top = originY * WorldMap::kTile;
@@ -115,6 +131,9 @@ void AmbientAnimations::setView(int originX, int originY, int viewWidth, int vie
         o.frame = 0xFF;                          // seg8:8332
         o.restart = true;                        // seg8:8344
         listed_.push_back(i);
+        for (int y = o.y; y < o.y + o.def->height; ++y)
+            for (int x = o.x; x < o.x + o.def->width; ++x)
+                listedTiles_.push_back({o.def->layer, x, y, uint16_t(map.cell(o.def->layer, x, y) & WorldMap::kTileMask)});
     }
 }
 
