@@ -158,7 +158,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/estates.{hpp,cpp}` (no SDL) and `src/estates_view.{hpp,cpp}`: the town dialog;
   `src/save_slots.{hpp,cpp}` (no SDL) and `src/save_view.{hpp,cpp}`: the save dialog, slots and
   per-edition save directories; `src/scripted_input.{hpp,cpp}`: `--press` key scripts (smoke tests,
-  with `Hold:`, `Release:` and `Wait`);
+  with `Hold:`, `Release:` and `Wait`); `src/shot_digest.{hpp,cpp}` (no SDL): the picture digests of
+  `--shot-every` stamps and the `--shot-bmp` / `--shot-only` choice;
   `src/stat_sheet.{hpp,cpp}` (no SDL) and `src/stat_view.{hpp,cpp}`: the monthly statement STAT,
   `src/game_statement.cpp` its pause in the game and `src/game_window_statement.cpp` in the window;
   `src/setup_view.{hpp,cpp}`: the player setup (geometry in layout.cpp);

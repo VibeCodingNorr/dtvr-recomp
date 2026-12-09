@@ -5,6 +5,7 @@
 #pragma once
 
 #include "layout.hpp"
+#include "sdl_assets.hpp"
 #include "settings.hpp"
 
 #include <SDL.h>
@@ -29,6 +30,9 @@ public:
     void layoutChanged();
     // Saves the scaled output, borders included, as BMP; throws on failure.
     void screenshot(const std::string& path);
+    // The scaled output as a 32-bit ARGB8888 surface (what screenshot saves); throws on failure.
+    Surface capture();
+    static void saveBmp(SDL_Surface* shot, const std::string& path); // throws on failure
     // One frame of the canvas. At a fractional output scale every piece scaled on its
     // own lands on truncated pixels and adjoining pieces (window borders) show 1-pixel
     // gaps; the frame is then drawn into a canvas texture at the next whole multiple

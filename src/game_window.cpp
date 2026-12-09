@@ -293,18 +293,28 @@ void GameWindow::waitWallFrame() {
 }
 
 // --shot-every MS: the first frame of every wall-clock period of MS is saved as
-// name-<wall time / MS>.bmp, with name-<...>.txt: the frame's start on the wall clock and the
-// presentation stamp (GameScreen::presentationStamp, GameWindow::windowStamp).
+// name-<wall time / MS>.bmp, with name-<...>.txt: the frame's start on the wall clock, the
+// presentation stamp (GameScreen::presentationStamp, GameWindow::windowStamp) and the digest
+// of the picture's pixels (src/shot_digest.hpp). --shot-bmp never / --shot-only FILE save
+// no BMP or only the listed numbers; the stamp and its digest are written for every one.
 void GameWindow::shootEvery() {
     const long long tick = (frameWall_ - options_.shotDelayMs) / options_.shotEveryMs;
     if (tick == lastShotTick_) return;
     const bool first = lastShotTick_ < 0;
     lastShotTick_ = tick;
     if (first) return;
-    const std::string path = numberedShotPath(options_.screenshot, int(tick % 1000000));
-    displayControl_.screenshot(path);
+    const int number = int(tick % 1000000);
+    const std::string path = numberedShotPath(options_.screenshot, number);
+    Surface shot = displayControl_.capture();
+    ScreenRect map, panel;
+    digestRegions(layout_, shot->w, shot->h, map, panel);
+    const ShotDigest digest =
+        digestPixels(static_cast<const uint32_t*>(shot->pixels), shot->w, shot->h, shot->pitch, map, panel);
+    const bool bmp = options_.shotBmp == ShotBmp::Always ||
+                     (options_.shotBmp == ShotBmp::Listed && options_.shotOnly.count(number));
+    if (bmp) DisplayControl::saveBmp(shot.get(), path);
     std::ofstream stamp(path.substr(0, path.find_last_of('.')) + ".txt");
-    stamp << "wall=" << frameWall_ << "\n" << windowStamp() << screen_.presentationStamp();
+    stamp << "wall=" << frameWall_ << "\n" << windowStamp() << screen_.presentationStamp() << formatDigest(digest);
 }
 
 // The window's part of the stamp: the state shown and the windows open.

@@ -176,6 +176,8 @@ static int run(int argc, char** argv) {
     bool netTrace = false;       // --net-trace: a line per change of the network game's state
     uint32_t shotEveryMs = 0;    // --shot-every MS: wall-clock numbered screenshots
     uint32_t shotDelayMs = 0;    // --shot-delay MS: their wall-clock periods this much later
+    dtvr::ShotBmp shotBmp = dtvr::ShotBmp::Always; // --shot-bmp always|never, --shot-only FILE
+    std::set<long long> shotOnly;
     bool openStages = false;     // --game: open the stage count window (screenshots)
     bool openOverview = false;   // --game: open Übersicht (screenshots)
     bool openSurroundings = false; // --game: start Umfeld (tests)
@@ -256,6 +258,15 @@ static int run(int argc, char** argv) {
         else if (arg == "--net-trace") netTrace = true;
         else if (arg == "--shot-every" && i + 1 < argc) shotEveryMs = uint32_t(std::max(100, std::atoi(argv[++i])));
         else if (arg == "--shot-delay" && i + 1 < argc) shotDelayMs = uint32_t(std::max(0, std::atoi(argv[++i])));
+        else if (arg == "--shot-bmp" && i + 1 < argc) {
+            if (!dtvr::parseShotBmp(argv[++i], shotBmp)) throw std::invalid_argument("--shot-bmp always|never");
+        } else if (arg == "--shot-only" && i + 1 < argc) {
+            std::ifstream list(argv[++i]);
+            std::string error = "nicht lesbar";
+            if (!list || !dtvr::readShotList(list, shotOnly, error))
+                throw std::invalid_argument(std::string("--shot-only ") + argv[i] + ": " + error);
+            shotBmp = dtvr::ShotBmp::Listed;
+        }
         else if (arg == "--net-port" && i + 1 < argc) {
             netPort = std::stoi(argv[++i]);
             if (netPort < 1 || netPort > 65535) throw std::invalid_argument("--net-port: 1-65535");
@@ -366,6 +377,8 @@ static int run(int argc, char** argv) {
         options.netTrace = netTrace;
         options.shotEveryMs = shotEveryMs;
         options.shotDelayMs = shotDelayMs;
+        options.shotBmp = shotBmp;
+        options.shotOnly = shotOnly;
         options.openStages = openStages;
         options.openOverview = openOverview;
         options.openSurroundings = openSurroundings;

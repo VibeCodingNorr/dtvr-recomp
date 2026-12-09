@@ -974,6 +974,22 @@ Tests: `tests/protocol_test.cpp` (Input / InputDone round trip, bad kind and slo
 `tests/net_session_test.cpp` (a client's input reaches the host in order, a forged slot is
 refused, InputDone carries the host's revision, the host's input reaches the client).
 
+### Measuring a network game (developer aid, round test-speed-1; recomp)
+
+`--shot-every MS` (with `--shot-delay` at a client) saves the first frame of every wall-clock
+period as `name-N.bmp` with a stamp `name-N.txt` (`GameWindow::shootEvery`,
+`GameScreen::presentationStamp`). The stamp also holds 64-bit digests of the picture
+(`src/shot_digest.hpp`, no SDL): FNV-1a over each pixel's RGB value of the very surface the BMP
+is saved from, for the whole picture (`shot`), the map window (`shotmap`), the column right of
+it (`shotpanel`) and the rest (`shotother`). Equal pictures give equal digests on every
+platform, so host and client pictures pair up by their stamps alone; `--shot-bmp never` then
+saves no BMP (a 65 s two-process run: 1.9 GB of BMPs become 8.6 MB of stamps). The digests see
+every pixel difference; the private analysis scripts' BMP comparison ignores differences of up
+to 16 levels. `--shot-only FILE` saves only the listed numbers as BMP, but a second run does not
+reproduce a first run's pictures: the numbers are wall-clock periods and the two processes'
+timing (connection, frame overruns, the network) differs from run to run, so the same number
+shows another moment. A difference is caught as a picture only in the run that shows it.
+
 ### Network game: pixel parity (round mp-net-parity, 2026-12-04; protocol 15)
 
 The tester's paired screenshots of host and client (base f99a155) found four content
