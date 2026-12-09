@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "manual_view.hpp"
+#include "texture_upload.hpp"
 
 #include "data_paths.hpp"
 
@@ -89,7 +90,7 @@ SDL_Texture* ManualView::card(int type) {
     if (!path.empty()) {
         try {
             auto surface = loadBmp(path);
-            texture.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            texture.reset(createTexture(renderer_, surface.get()));
         } catch (const std::exception&) {
         }
     }

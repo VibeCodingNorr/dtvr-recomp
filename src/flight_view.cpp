@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "flight_view.hpp"
+#include "texture_upload.hpp"
 
 #include <algorithm>
 
@@ -29,7 +30,7 @@ void FlightView::open(bool eastOpen, bool lastStage) {
     if (!paper_) {
         if (const fs::path p = findCaseInsensitive(root_, fs::path("butt") / "f.bmp"); !p.empty()) { // DS:3252
             auto surface = loadBmp(p);
-            paper_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            paper_.reset(createTexture(renderer_, surface.get()));
         }
     }
     eastOpen_ = eastOpen;

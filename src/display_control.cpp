@@ -70,7 +70,7 @@ void DisplayControl::endFrame() {
     SDL_RenderCopy(renderer_, canvas_, nullptr, &all);
 }
 
-void DisplayControl::screenshot(const std::string& path) {
+Surface DisplayControl::capture() {
     int outW = layout_.width, outH = layout_.height;
     SDL_GetRendererOutputSize(renderer_, &outW, &outH);
     Surface shot(SDL_CreateRGBSurfaceWithFormat(0, outW, outH, 32, SDL_PIXELFORMAT_ARGB8888), SDL_FreeSurface);
@@ -79,7 +79,17 @@ void DisplayControl::screenshot(const std::string& path) {
     SDL_RenderSetViewport(renderer_, nullptr);
     const bool read = shot && SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0;
     resetLogicalSize();
-    if (!read || SDL_SaveBMP(shot.get(), path.c_str()) != 0) throw std::runtime_error(SDL_GetError());
+    if (!read) throw std::runtime_error(SDL_GetError());
+    return shot;
+}
+
+void DisplayControl::saveBmp(SDL_Surface* shot, const std::string& path) {
+    if (SDL_SaveBMP(shot, path.c_str()) != 0) throw std::runtime_error(SDL_GetError());
+}
+
+void DisplayControl::screenshot(const std::string& path) {
+    Surface shot = capture();
+    saveBmp(shot.get(), path);
 }
 
 bool DisplayControl::handle(const SDL_Event& event, Settings& settings, bool& changed) {

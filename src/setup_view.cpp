@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "setup_view.hpp"
+#include "texture_upload.hpp"
 
 #include "osk.hpp"
 
@@ -116,7 +117,7 @@ SDL_Texture* SetupView::bitmap(const std::string& file) {
             findCaseInsensitive(root_, fs::path("butt") / std::to_string(layout_.artDir) / "pl_menu" / file);
         if (!path.empty()) {
             auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = cache_.emplace(file, std::move(t)).first;
     }

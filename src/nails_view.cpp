@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "nails_view.hpp"
+#include "texture_upload.hpp"
 
 #include <algorithm>
 
@@ -34,7 +35,7 @@ void NailsView::open(const std::array<bool, 4>& available) {
     if (!paper_) {
         if (const fs::path p = findCaseInsensitive(root_, fs::path("butt") / "n.bmp"); !p.empty()) { // DS:3204
             auto surface = loadBmp(p);
-            paper_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            paper_.reset(createTexture(renderer_, surface.get()));
         }
     }
     available_ = available;

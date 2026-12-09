@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The Blue Byte logo of the start (see logo_view.hpp).
 #include "logo_view.hpp"
+#include "texture_upload.hpp"
 
 #include <iostream>
 
@@ -36,7 +37,7 @@ Texture loadArt(SDL_Renderer* renderer, const fs::path& root, const fs::path& re
         // The 8-bit bitmap with its own colour table; BB.bmp has no pixel of colour 0,
         // the key of the blit seg6:0938 -> seg5:4FC6, so the copy is opaque.
         const Surface surface = loadBmp(path);
-        texture.reset(SDL_CreateTextureFromSurface(renderer, surface.get()));
+        texture.reset(createTexture(renderer, surface.get()));
     } catch (const std::exception& e) {
         std::cerr << relative.generic_string() << ": " << e.what() << "\n";
     }

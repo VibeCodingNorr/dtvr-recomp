@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "message_view.hpp"
+#include "texture_upload.hpp"
 
 #include "panel.hpp"
 
@@ -21,7 +22,7 @@ SDL_Texture* MessageView::bitmap(const fs::path& relative, int& w, int& h) {
         const fs::path path = findCaseInsensitive(root_, relative);
         if (!path.empty()) {
             auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = cache_.emplace(key, std::move(t)).first;
     }

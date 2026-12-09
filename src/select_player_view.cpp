@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "select_player_view.hpp"
+#include "texture_upload.hpp"
 
 #include <algorithm>
 
@@ -49,7 +50,7 @@ SDL_Texture* SelectPlayerView::bitmap(const std::string& file) {
         Texture t(nullptr, SDL_DestroyTexture);
         if (const fs::path path = findCaseInsensitive(root_, file); !path.empty()) {
             auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = cache_.emplace(file, std::move(t)).first;
     }

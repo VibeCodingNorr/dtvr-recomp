@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "sight_view.hpp"
+#include "texture_upload.hpp"
 
 #include "ne_strings.hpp"
 
@@ -17,7 +18,7 @@ Texture loadTexture(SDL_Renderer* renderer, const fs::path& file) {
     Texture t(nullptr, SDL_DestroyTexture);
     if (file.empty()) return t;
     auto surface = loadBmp(file);
-    t.reset(SDL_CreateTextureFromSurface(renderer, surface.get()));
+    t.reset(createTexture(renderer, surface.get()));
     return t;
 }
 

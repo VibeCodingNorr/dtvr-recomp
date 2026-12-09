@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "recomp_menu_view.hpp"
+#include "texture_upload.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -230,7 +231,7 @@ void RecompMenuView::draw() {
         const fs::path p = findCaseInsensitive(root_, fs::path("butt") / std::to_string(layout_.artDir) / "bk.bmp");
         if (!p.empty()) {
             auto surface = loadBmp(p);
-            wood_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            wood_.reset(createTexture(renderer_, surface.get()));
         }
     }
     SDL_BlendMode blend;

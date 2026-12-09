@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "stage_view.hpp"
+#include "texture_upload.hpp"
 
 #include "scene.hpp"
 
@@ -36,7 +37,7 @@ bool StageView::start(int mode, int variant, int destination, const LightRule& r
     const fs::path butt("butt");
     Surface scene = loadBmp(findCaseInsensitive(root_, butt / "club_map.bmp")); // DS:4D19
     if (!scene || !scene->format->palette) return false;
-    background_.reset(SDL_CreateTextureFromSurface(renderer_, scene.get()));
+    background_.reset(createTexture(renderer_, scene.get()));
     frames_.clear();
     // DS:4C90: hebel, smstep, red_foot, redet, sm_rlyy, licht (smstep has no record here).
     for (const char* file : {"ziel/hebel.sbs", "intro/red_foot.sbs", "intro/redet.sbs", "intro/sm_rlyy.sbs", "ziel/licht.sbs"})

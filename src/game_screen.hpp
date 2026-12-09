@@ -24,6 +24,7 @@
 #include "sdl_assets.hpp"
 #include "season_wipe.hpp"
 #include "season_palette.hpp"
+#include "shot_digest.hpp"
 #include "route_arrows.hpp"
 #include "map_foreground.hpp"
 #include "card_view.hpp"
@@ -661,6 +662,10 @@ struct GameWindowOptions {
     // of MS, numbered by that multiple, so two processes' pictures of one moment pair up.
     uint32_t shotEveryMs = 0;
     uint32_t shotDelayMs = 0; // --shot-delay: a client's shots of the host frames it shows
+    // --shot-bmp always|never, --shot-only FILE: which of them are saved as BMP; the stamp with
+    // the picture's digest is always written (src/shot_digest.hpp).
+    ShotBmp shotBmp = ShotBmp::Always;
+    std::set<long long> shotOnly; // ShotBmp::Listed: the picture numbers saved
     bool openStages = false;      // tests: open the stage count window at the start
     bool openOverview = false;    // tests: open Übersicht at the start
     bool openSurroundings = false; // tests: start Umfeld

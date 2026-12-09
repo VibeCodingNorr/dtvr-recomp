@@ -143,7 +143,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/layout.{hpp,cpp}`: original window geometry; `src/panel.{hpp,cpp}`: player info panel
   contents (both no SDL).
 - `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
-  `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with; `src/text.{hpp,cpp}`:
+  `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with, `src/texture_upload.{hpp,cpp}` the streaming textures of all pictures (SDL 3.4's software renderer loses a static blended texture after a clipped scaled copy); `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
   with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`
   (Dr. Drago's vehicle), `src/game_screen_obstacles.cpp` (obstacle tiles on the map), `src/game_screen_drive.cpp` (the vehicles' drive, with `src/vehicle_legs.{hpp,cpp}` (no SDL) the remote steps waiting for the drawn arrival in a network game), `src/game_screen_carry.cpp` (the Tschüss / Flugzeug balloon) with `src/carry_flight.{hpp,cpp}` (no SDL) its flight, `src/game_screen_map.cpp` (the map DIB's sprites and the Nägel compass) and
@@ -158,7 +158,8 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   `src/estates.{hpp,cpp}` (no SDL) and `src/estates_view.{hpp,cpp}`: the town dialog;
   `src/save_slots.{hpp,cpp}` (no SDL) and `src/save_view.{hpp,cpp}`: the save dialog, slots and
   per-edition save directories; `src/scripted_input.{hpp,cpp}`: `--press` key scripts (smoke tests,
-  with `Hold:`, `Release:` and `Wait`);
+  with `Hold:`, `Release:` and `Wait`); `src/shot_digest.{hpp,cpp}` (no SDL): the picture digests of
+  `--shot-every` stamps and the `--shot-bmp` / `--shot-only` choice;
   `src/stat_sheet.{hpp,cpp}` (no SDL) and `src/stat_view.{hpp,cpp}`: the monthly statement STAT,
   `src/game_statement.cpp` its pause in the game and `src/game_window_statement.cpp` in the window;
   `src/setup_view.{hpp,cpp}`: the player setup (geometry in layout.cpp);

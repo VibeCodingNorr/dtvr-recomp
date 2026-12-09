@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "intro_view.hpp"
+#include "texture_upload.hpp"
 
 #include "palette_fade.hpp"
 #include "sbs.hpp"
@@ -193,7 +194,7 @@ void IntroView::compose() {
 
 void IntroView::showPalette(const SDL_Palette* palette) {
     SDL_SetSurfacePalette(scene_.get(), const_cast<SDL_Palette*>(palette));
-    texture_.reset(SDL_CreateTextureFromSurface(renderer_, scene_.get()));
+    texture_.reset(createTexture(renderer_, scene_.get()));
     SDL_SetSurfacePalette(scene_.get(), palette_);
 }
 

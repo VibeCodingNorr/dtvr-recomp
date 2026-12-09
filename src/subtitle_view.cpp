@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "subtitle_view.hpp"
+#include "texture_upload.hpp"
 
 
 namespace fs = std::filesystem;
@@ -35,7 +36,7 @@ void SubtitleView::draw() {
     if (!paper_) {
         if (const fs::path p = findCaseInsensitive(root_, fs::path("butt") / "unipaper.bmp"); !p.empty()) {
             auto surface = loadBmp(p);
-            paper_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            paper_.reset(createTexture(renderer_, surface.get()));
         }
     }
     // The 8-pixel border of seg6:1A68 (seg6:6991); seg6:678B: unipaper.bmp stretched

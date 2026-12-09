@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "record_canvas.hpp"
+#include "texture_upload.hpp"
 
 #include "sbs.hpp"
 
@@ -98,7 +99,7 @@ SDL_Texture* RecordCanvas::texture(SDL_Renderer* renderer, const DacColours* dac
     SDL_SetPaletteColors(s->format->palette, colours.data(), 0, int(std::min<size_t>(colours.size(), 256)));
     for (int y = 0; y < height_; ++y)
         std::copy_n(&screen_.pixels[size_t(y) * size_t(width_)], width_, static_cast<uint8_t*>(s->pixels) + y * s->pitch);
-    texture_.reset(SDL_CreateTextureFromSurface(renderer, s.get()));
+    texture_.reset(createTexture(renderer, s.get()));
     dirty_ = false;
     return texture_.get();
 }
