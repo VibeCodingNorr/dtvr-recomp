@@ -303,13 +303,13 @@ void GameScreen::advanceVehicles(Uint32 now) {
     passesSince_ = advanced_ ? lastAdvance_ : now;
     lastAdvance_ = now;
     advanced_ = true;
-    dragoPasses_.assign(size_t(ticks), DragoPass{SDL_Point{-1, -1}, origin_});
+    const int dragoLead = prepareDragoPasses(ticks); // game_screen_drago.cpp
     advanceBalloon(); // seg3:28ED runs its own frames: no drive, no Dr. Drago (seg2:1C37)
     for (int p = 0; p < kPlayerSlots; ++p)
         if (game_.players()[size_t(p)].status && !balloon_.active()) driveVehicle(p, ticks, now);
     // The balloon's passes (seg3:2A41 / 2BB3) call seg2:4F7D, so Dr. Drago's frames go on
     // (seg2:AF38), but nothing drives him (seg2:1C37 does not run).
-    if (!balloon_.active()) advanceDrago(ticks);
+    if (!balloon_.active()) advanceDrago(dragoLead + ticks);
     else animateDrago();
     // seg2:044E at a player change and seg2:64E5 at a spin centre on the player.
     if (!wiping && !balloon_.active() && (game_.turnSerial() != seenTurn_ || game_.spinSerial() != seenCentreSpin_ || !originSet_

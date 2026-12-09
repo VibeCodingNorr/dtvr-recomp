@@ -393,6 +393,36 @@ void pendingOrder(bool windowFirst) {
     client.sendInputDone();
     CHECK(pump([&] { return !doneAtHost.empty(); }));
     CHECK(atHost.size() == 1 && atHost[0] == key && doneAtHost[0] == au.revision());
+    // Round mp-net-parity8: his next input waits at the host until the InputDone of his last
+    // press (after its commands); a motion is taken without one, but in order.
+    atHost.clear();
+    InputMessage second = key;
+    second.key = 40;
+    InputMessage motion = key;
+    motion.kind = InputKind::Motion;
+    motion.x = 7;
+    client.sendInput(key);
+    client.sendInput(second);
+    client.sendInput(motion);
+    CHECK(pump([&] { return atHost.size() == 1 && host.heldInputs(peer) == 2; }));
+    for (int i = 0; i < 20; ++i) { host.update(); client.update(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    CHECK(atHost.size() == 1 && atHost[0] == key);
+    client.sendInputDone(); // the first press is done: the second is taken, the motion waits for it
+    CHECK(pump([&] { return atHost.size() == 2 && host.heldInputs(peer) == 1; }));
+    CHECK(atHost[1] == second);
+    client.sendInputDone();
+    CHECK(pump([&] { return atHost.size() == 3 && host.heldInputs(peer) == 0; }));
+    CHECK(atHost[2] == motion);
+    client.sendInputDone(); // the motion's
+    owner = 1; // not his any more: dropped, and nothing waits for it
+    client.sendInput(key);
+    client.sendInput(second);
+    client.sendInputDone();
+    CHECK(pump([&] { return doneAtHost.size() >= 5 && host.heldInputs(peer) == 0; }));
+    CHECK(atHost.size() == 3);
+    owner = me;
+    doneAtHost.clear();
+    atHost.clear();
     InputMessage hostKey;
     hostKey.slot = 1;
     hostKey.kind = InputKind::ButtonDown;

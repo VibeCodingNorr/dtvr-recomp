@@ -3,6 +3,7 @@
 // host's session and pause question, the client's mirror window.
 #include "game_window.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <sstream>
@@ -73,6 +74,7 @@ void GameWindow::startClientSession(LobbyClient& client) {
     netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
     netClient_->setComputerStepHook([this](const ComputerStepMessage& m) { return takeComputerStep(m); });
     heldComputerStep_.reset();
+    if (lobby_.screen().mode() == LobbyScreen::Mode::Paused) lobby_.screen().close(); // its pause is over
     ownerBusy_ = false;
     ownerAwait_ = 0;
     remoteSlot_ = slot;
@@ -124,6 +126,7 @@ ShowState GameWindow::hostShow() {
     s.cyclePhase = s.cycleHeld ? screen_.cyclePhase() : 0;
     s.dragoAnim = screen_.dragoAnimation(); // protocol 22: changes with a record only
     s.labelTurn = screen_.labelTurn();
+    for (int slot : netHost_->lostSlots()) s.lostSlots |= uint8_t(1u << (slot & 7)); // protocol 24
     const GameScreen::AmbientOrigin ambient = screen_.ambientOrigin(); // protocol 15
     s.ambientX = ambient.x;
     s.ambientY = ambient.y;
@@ -211,6 +214,7 @@ void GameWindow::traceNet() {
     o << " shop=" << screen_.cardShop().isOpen() << " cops=" << computerOps_; // the computer's window steps
     if (netClient_) o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
     if (netHost_) {
+        o << " held=" << netHost_->heldInputs(); // held + 1000 per peer whose press waits for InputDone
         o << " pending=";
         for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
     }
@@ -313,11 +317,22 @@ void GameWindow::followHost(bool eventsPart) {
         if (!screen_.title()) screen_.followView(GameScreen::MapView{show->viewX, show->viewY, show->viewZoom});
         hostComputerOps_ = show->computerOps;
         hostComputerClosed_ = show->computerClosed;
+        // Round mp-net-parity8 (P7_F1c / P7_F1f): the host's window closed a computer's
+        // message in its frame logic, and the list comes with the frame's input part, after
+        // this window's frame logic: closed here at once, in the same host frame (it closed a
+        // frame later). The next message's scene starts after the input (followFrontMessage).
+        if (const Notice* shown = screen_.messages().front();
+            shown && screen_.messages().open() && !screen_.title()
+            && std::find(hostComputerClosed_.begin(), hostComputerClosed_.end(), shown->seq) != hostComputerClosed_.end()) {
+            screen_.messages().dismiss();
+            messageShown_ = 0;
+        }
         screen_.followAmbientOrigin({show->ambientX, show->ambientY, show->ambientSince});
         screen_.followVehicleAnimations(show->vehicleAnims); // protocol 19
         screen_.followDragoAnimation(show->dragoAnim);       // protocol 22
         screen_.followLabelTurn(show->labelTurn);
         followHostSettings(*show);
+        followHostPause(show->lostSlots);
     }
 }
 
@@ -384,6 +399,23 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
     }
     lobby_.screen().note(lobbyEnglish() ? "Not now: a computer takes over at the start of a turn."
                                         : "Jetzt nicht: ein Computer übernimmt am Anfang eines Zuges.");
+}
+
+// RECOMP (protocol 24, round mp-net-parity8): while a network player's connection is gone the
+// host's window asks whether a computer or the host drives on (answerPause), and the game waits
+// for that answer; a client showed nothing and stood still. It now shows the same window
+// without the choices, except while its own player's input is taken (his turn goes on).
+void GameWindow::followHostPause(uint8_t lostSlots) {
+    LobbyScreen& pause = lobby_.screen();
+    const bool shown = pause.mode() == LobbyScreen::Mode::Paused && !pause.pauseAnswers();
+    const bool waits = lostSlots != 0 && sharedOwner() != remoteSlot_ && !screen_.title();
+    if (waits && !lobby_.isOpen()) {
+        int slot = 0;
+        while (!(lostSlots & (1u << slot))) ++slot;
+        pause.openPause(slot, play_.game().playerName(slot), false);
+    } else if (!waits && shown) {
+        pause.close();
+    }
 }
 
 } // namespace dtvr

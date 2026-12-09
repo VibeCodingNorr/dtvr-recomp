@@ -322,6 +322,14 @@ void GameWindow::ownerInputDone(uint64_t revision) {
     ownerBusy_ = false;
     ownerAwait_ = std::max(ownerAwait_, revision);
     forcedClosed_.ownerDone(revision); // a refused EndTurn of the owner's forced sale shows then
+    investClosed_.ownerDone(revision); // likewise his refused Invest / decline
+}
+
+void GameWindow::followPredictedClose(PredictedClose& guard, bool stands) {
+    const Game& g = play_.game();
+    const uint64_t revision = netClient_ ? netClient_->mirrorRevision() : play_.input().authority().revision();
+    const auto own = netClient_ && guard.command() ? netClient_->result(guard.command()) : std::optional<CommandResult>{};
+    guard.update(stands, g.turnSerial(), revision, own.has_value(), own && own->accepted && own->ruleResult);
 }
 
 bool GameWindow::awaitingOwner() const {

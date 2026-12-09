@@ -242,6 +242,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u32(o, d.pass);
         if (s.labelTurn < -1) throw std::length_error("protocol: label turn out of range");
         wire::i32(o, s.labelTurn);
+        wire::u8(o, s.lostSlots); // protocol 24: any of the eight bits
     } else if (const auto* m = std::get_if<SeatRequestMessage>(&message)) {
         if (m->slot < 0 || m->slot >= kPlayerSlots) throw std::length_error("protocol: seat out of range");
         wire::u8(o, uint8_t(m->slot));
@@ -466,7 +467,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         ok = ok && r.i32(d.mainRecord, -1, DragoAnimState::kRecords - 1) && r.i32(d.mainFrame, 0, 7)
              && r.i32(d.mainCountdown, -8, 8) && r.i32(d.secondRecord, -1, DragoAnimState::kRecords - 1)
              && r.i32(d.secondFrame, 0, 7) && r.i32(d.secondCountdown, -8, 8) && r.u32(d.pass)
-             && r.i32(s.labelTurn, -1, kInt);
+             && r.i32(s.labelTurn, -1, kInt) && r.u8(s.lostSlots); // protocol 24
         put(std::move(m));
         break;
     }

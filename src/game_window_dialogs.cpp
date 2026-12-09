@@ -16,9 +16,12 @@ void GameWindow::finishInvest(const InvestView::Result& r) {
     if (r.sound >= 0) sound_.play(2, r.sound); // seg8:7152 / 7285 / 72A9: seg1:2C9B(2, n, 0)
     if (!r.done) return;
     screen_.invest().close();
-    investAnswered_ = play_.game().turnSerial(); // a network game's state may follow later
+    const Game& g = play_.game();
+    const int turn = g.turnSerial(); // a network game's state may follow later
+    const bool own = netClient_ && !replaying_ && g.currentPlayer() == remoteSlot_;
     if (r.amount > 0 && play_.input().act(CommandKind::Invest, r.amount)) report();
     else { play_.input().act(CommandKind::DeclineInvestment); report(); }
+    investClosed_.close(turn, own ? netClient_->lastSent() : 0); // its own last command
 }
 
 void GameWindow::updateInvest() {
@@ -30,10 +33,11 @@ void GameWindow::updateInvest() {
     // the text's random(2) variant is not saved, so the first text of the pair is shown.
     // Recomp, a network game: the offer this window answered stays in its game until the
     // owner's command has reached the host (and its state this window): no second window
-    // then (round mp-net-parity5; rally.exe answers it inside seg8:714C at once).
-    if (g.investmentOffer() == EventKind::None) investAnswered_ = -1;
+    // then (round mp-net-parity5; rally.exe answers it inside seg8:714C at once), unless the
+    // host refused that command (round mp-net-parity8, predicted_close.hpp).
+    followPredictedClose(investClosed_, g.investmentOffer() != EventKind::None);
     if (!screen_.title() && !invest.isOpen() && g.investmentOffer() != EventKind::None && !g.hasNotices()
-        && investAnswered_ != g.turnSerial() && !moving_ && !screen_.carrying() && !screen_.messages().open()
+        && !investClosed_.holds(g.turnSerial()) && !moving_ && !screen_.carrying() && !screen_.messages().open()
         && p >= 0) {
         const bool professor = g.investmentOffer() == EventKind::Professor;
         Notice n;

@@ -1462,6 +1462,98 @@ copies in a loop (before: about 1 failure in 25 parallel runs, and the hang). Al
 hotseat logs (3 computers, seeds 21 and 77, ComputerTempo 4, 9000 frames) are the same with
 main (ca4a2c1) and the branch.
 
+### Network game: refused predictions, a player's input in order, the host's pause (round mp-net-parity8, protocol 24)
+
+The open points of round mp-net-parity7 and a session of three machines.
+
+- *A refused prediction.* The windows that act on a command's predicted outcome
+  (`LocalInput::predicted`) were checked. The town rows, the card shop and the forced sale's
+  rows only play their sound and move the selection; the window's rows follow the state, so a
+  refused command leaves no window wrong for longer than its state takes. The card shop's
+  posted VK_BACK after a predicted sale that empties the hand closes only the sale list (the
+  owner can open it again). Two guards keep a window closed until the owner's command is in
+  the state: the forced sale (round mp-net-parity7) and the investment offer
+  (`investAnswered_`, round mp-net-parity5), which stayed closed for the whole turn: had the
+  host refused the owner's Invest or decline, the offer stood in the game and no window opened
+  it again, and the game waited for ever. Both now use one guard (`PredictedClose`,
+  src/predicted_close.hpp): the owner's machine opens the window again when its last command's
+  answer is a refusal (or the rule's false), every other window when its state has reached the
+  owner's InputDone and the cause still stands. Unit-tested (tests/predicted_close_test.cpp);
+  no two-process run could make the host refuse (the cause below is gone, and `--press`
+  cannot press twice within a round trip).
+- *A network player's next input before his last one's commands.* A client sends a command
+  at the revision it has seen. Its input reached the host and came back at once, so a second
+  key within one round trip (about 40 ms presentation delay plus the network and a host frame)
+  was handled on every machine before the first one's command had reached the host: the host
+  refused the second command as StaleRevision while every window had played its predicted
+  Plopp02 and moved on (a held Return in the town dialog: a purchase lost). rally.exe has one
+  keyboard and handles a key on the state the last one left. The host now takes a network
+  player's input only when every key press and button press or release of his before it has
+  its InputDone (`NetHostSession::takeInput`, at most 512 waiting); a mouse motion needs none
+  but keeps its order. Every window then handles his next input on the state his last one
+  left, and his command leaves from it. Hotseat and the host's own input are unchanged.
+- *A computer's message closed a host frame later at a client* (P7_F1c / P7_F1f). The host
+  closes it in its frame logic (seg6:0FB4's timeout); the list of closed notices
+  (`ShowState::computerClosed`) comes with the frame's input part, after the client's frame
+  logic, so the client closed it in the next frame. A client now closes the message shown when
+  the list names it as it takes the Show (`GameWindow::followHost`); the next message's scene
+  starts after the input as before (`followFrontMessage`).
+- *Dr. Drago with a drive-on from a view point.* rally.exe runs per pass the drive and then Dr.
+  Drago (seg2:1C37: seg2:1C6C / 1C71). A window that learns of the owner's drive-on late drives
+  the passes it missed at once (round mp-net-parity7), but Dr. Drago had run those passes with
+  his holder standing, and the trail fields of the missed passes reached him frames later. A
+  network window waiting at a view point for a followed driver now keeps Dr. Drago's state at
+  each frame start (`DragoRewind`, src/drago_rewind.hpp, at most 400 frames, only while his
+  holder, placement, form changes and Hau ab are unchanged); when the owner's pass comes it goes
+  back to the frame start not after it and runs every pass since again with the holder's
+  position of each pass (standing before the owner's pass, driving after it), and his frames
+  stay those of the animation clock (`adoptAnimation`). Without such a state (the window stopped
+  after the owner's pass) the frame's own passes take the positions of the drive's last passes
+  and the missed trail fields come at the frame's first pass. Unit-tested
+  (tests/drago_rewind_test.cpp); the two-process runs with Dr. Drago at the driver (P8_D_H /
+  P8_D_B) did not move him (the drive is too short), so the replay itself is not seen in a run.
+- *The host's pause at a client* (a session of three machines, below). When a network player's
+  connection is gone the host's window asks whether a computer or the host drives on, and the
+  game waits; the other clients showed nothing and stood still. The host's Show now carries the
+  lost slots (`ShowState::lostSlots`, protocol 24), and a client shows the same window without
+  the answers ("Das Spiel wartet, bis der Gastgeber den Fahrer einem Computer gibt oder für ihn
+  weiterfährt.") until the host has answered, except while its own player's input is taken.
+- *Parity6 tester's points.* The sporadic "lag:drago" (T6_F1dj, 6 px for 8 pairs): the computer's
+  steps start on the same presentation time on both machines ("TRACE step"), the vehicles agree
+  from the next pair on, Dr. Drago stays one pass ahead at the client; the likely cause (not
+  verified) is a client frame that took two host frames at once, so a step's first frame drove
+  more passes and the trail field reached him a pass earlier. Not changed. The card shop's
+  selection after a purchase: docs/formats.md "Card shop" (the rebuild agrees with seg3:48D7).
+- tests/player_lobby_test.cpp read a joiner's lobby state before it had arrived (about 4 of
+  160 parallel runs); it now waits for it (at most 3 s).
+
+Protocol 24 adds one byte (any value) at the end of Show; a Show of protocol 23 and one with a
+byte too many are refused (tests/protocol_pause_test.cpp).
+
+Two-process runs (German test data, dummy drivers, 1024, 100 ms shots, the parity5-7
+scenarios, isolated XDG; private analysis directory runs P8_*; REAL as stampcmp.py classifies
+it): events P8_F1c and P8_F1f 0 REAL and no message lag (P7: one pair each; P8_F1f's earlier
+run had 7 lag:slot pairs, as P7_F1f), rockfall P8_F1e 104 identical, Dr. Drago's gift P8_F1b
+104 identical, investment client-owned P8_F4B 224 identical and 7 lag:slot pairs (as T6_F4B),
+town dialog client-owned P8_F2B 664 identical, all 0 REAL; the drive to the last field
+client-owned P8_V_B 902 identical, 0 vehicle pairs (P7: one), and with Dr. Drago at the driver
+P8_D_H / P8_D_B 923 / 924 identical (the parity7 build: 905 / 904 and one vehicle pair).
+player-lobby-test passed 160 of 160 runs at once; two ctest -j16 runs beside 80 more runs of
+the lobby and session tests passed. All-computer hotseat logs (3 computers, seeds 21 and 77,
+ComputerTempo 4, 9000 frames) are the same with main (a5b10c3) and the branch.
+
+A session of three machines (host, Bert and Carl as network players, a computer; the
+crafted save `lan3.sav` resumed, generic turns by `--press`, Computerzüge 4, about 170 s; private
+analysis directory runs P8_L*): both joined (the second joiner needs the host's second Return,
+"möchte beitreten"), the computer's, Bert's and Carl's turns ran on all three; Carl's process
+ended inside his move: the host's window asked, "Ein Computer fährt weiter" was refused there
+(a computer takes over only at a turn's start, as documented), "Ich fahre für ihn weiter" went
+on and Bert's window followed (and showed the notice meanwhile, P8_L5); the host's autosave
+kept both network players, and the next start resumed it with Bert and Carl rejoining by name
+and Carl's turn going on (P8_L6). The input hold was active (`--net-trace` held=1001) and each
+time released within one host frame or two. Not supported, as documented: rejoining a running
+game (only a saved one is reopened). Saving with MAIN1 was not run (the autosave was resumed).
+
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 
 Audit of what could change a network game's outcome beyond the session rules agreed at its

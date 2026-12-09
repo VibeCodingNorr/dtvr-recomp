@@ -41,6 +41,7 @@ void NetHostSession::update() {
         if (slot < 0) continue; // not a player of this game
         if (e.kind == NetEvent::Kind::Disconnected || e.kind == NetEvent::Kind::Error) {
             const SlotControl& c = authority_.control(slot);
+            peerInput_.erase(e.peer); // nothing of his waits any more
             if (c.controller == Controller::RemoteHuman && c.client == e.peer && !lost_.count(slot)) {
                 lost_.insert(slot);
                 const std::string who = game_.playerName(slot);
@@ -67,17 +68,13 @@ void NetHostSession::update() {
             published_ = ~0ull; // sent again below
             sentShow_.reset();
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
-            // Only his own seat's input, and only while his player is the one whose input the
-            // host's window takes (seg1:00D2: everyone else's is dropped). The presentation
-            // point never lies ahead of the host's state (a later revision would hold every
-            // other client's stream for good).
-            const SlotControl& c = authority_.control(slot);
-            const bool owner = !inputOwner_ || inputOwner_() == slot;
-            in->revision = std::min(in->revision, authority_.revision());
-            if (in->slot == slot && owner && c.controller == Controller::RemoteHuman && c.client == e.peer) {
-                if (inputHook_) inputHook_(*in);
-                publish(true); // the state of its point first
-                relay(-1, *in); // also back to him: his window handles it in this frame (protocol 12)
+            // Round mp-net-parity8: after a press of his whose InputDone has not come, it
+            // waits (kMaxHeldInputs); taken, it is checked (takeInput).
+            PeerInput& pi = peerInput_[e.peer];
+            if (pi.holding() || !pi.held.empty()) {
+                if (pi.held.size() < kMaxHeldInputs) pi.held.push_back(*in);
+            } else {
+                takeInput(e.peer, slot, *in);
             }
         } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
             const SlotControl& c = authority_.control(slot);
@@ -90,6 +87,9 @@ void NetHostSession::update() {
             if (d->slot == slot && c.controller == Controller::RemoteHuman && c.client == e.peer) {
                 if (doneHook_) doneHook_(slot, authority_.revision());
                 relay(e.peer, InputDoneMessage{slot, authority_.revision()});
+                PeerInput& pi = peerInput_[e.peer];
+                if (!pi.outstanding.empty()) pi.outstanding.pop_front();
+                takeHeldInputs(e.peer, slot);
             }
         } else if (auto* sl = std::get_if<SlotShowMessage>(&m)) {
             // Only the player of the spin: the acting slot is this peer's network seat.
@@ -101,6 +101,47 @@ void NetHostSession::update() {
     }
     announcePending();
     publish();
+}
+
+bool NetHostSession::PeerInput::holding() const {
+    return std::find(outstanding.begin(), outstanding.end(), true) != outstanding.end();
+}
+
+size_t NetHostSession::heldInputs() const {
+    size_t n = 0;
+    for (const auto& [peer, pi] : peerInput_) n += pi.held.size() + 1000 * size_t(pi.holding());
+    return n;
+}
+
+size_t NetHostSession::heldInputs(int peer) const {
+    const auto it = peerInput_.find(peer);
+    return it == peerInput_.end() ? 0 : it->second.held.size();
+}
+
+// Only his own seat's input, and only while his player is the one whose input the host's
+// window takes (seg1:00D2: everyone else's is dropped), checked when it is taken.
+void NetHostSession::takeInput(int peer, int slot, InputMessage in) {
+    const SlotControl& c = authority_.control(slot);
+    const bool owner = !inputOwner_ || inputOwner_() == slot;
+    // The presentation point never lies ahead of the host's state (a later revision would
+    // hold every other client's stream for good).
+    in.revision = std::min(in.revision, authority_.revision());
+    if (in.slot != slot || !owner || c.controller != Controller::RemoteHuman || c.client != peer) return;
+    if (inputHook_) inputHook_(in);
+    publish(true); // the state of its point first
+    relay(-1, in); // also back to him: his window handles it in this frame (protocol 12)
+    const bool press = in.kind == InputKind::KeyDown || in.kind == InputKind::ButtonDown
+                       || in.kind == InputKind::ButtonUp;
+    peerInput_[peer].outstanding.push_back(press); // his window answers each with InputDone
+}
+
+void NetHostSession::takeHeldInputs(int peer, int slot) {
+    PeerInput& pi = peerInput_[peer];
+    while (!pi.held.empty() && !pi.holding()) {
+        const InputMessage in = pi.held.front();
+        pi.held.pop_front();
+        takeInput(peer, slot, in);
+    }
 }
 
 void NetHostSession::relay(int except, const Message& m) {

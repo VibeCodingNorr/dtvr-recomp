@@ -176,7 +176,8 @@ int main() {
     CHECK(cv.active && cv.connected && cv.ownSlot == 3 && cv.names[3] == "Bert (du)");
     CHECK(cv.network[3] && cv.network[4] && cv.pictures[2] == 2 && cv.pictures[0] == 0 && cv.names[0].empty());
     CHECK(cv.names[1] == "Helmut" && cv.info.find("Beigetreten") == 0);
-    CHECK(player_lobby::clientView(c.get(), true).names[4] == "Carla (you)");
+    // Carla's lobby state arrives on its own connection (it flaked when read before it came).
+    CHECK(pump(*host, {b.get(), c.get()}, [&] { return player_lobby::clientView(c.get(), true).names[4] == "Carla (you)"; }));
 
     // Carla leaves: her driver is a computer again (as before her); the start waits for nothing of hers.
     host->takeEvents();

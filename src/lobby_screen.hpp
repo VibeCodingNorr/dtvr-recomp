@@ -44,14 +44,17 @@ public:
     void showClient() { mode_ = Mode::Client; focus_ = 0; } // after Connect
     void close() { mode_ = Mode::Closed; }
     // The host's question when a network player's connection is gone (stage B4b): a
-    // computer takes his driver over, or the host's user plays it on.
-    void openPause(int slot, const std::string& name) {
+    // computer takes his driver over, or the host's user plays it on. `answers` false: a
+    // client's notice that the game waits for that answer (protocol 24), without the choices.
+    void openPause(int slot, const std::string& name, bool answers = true) {
         mode_ = Mode::Paused;
         pausedSlot_ = slot;
         pausedName_ = name;
+        pauseAnswers_ = answers;
         notes_.clear();
-        focus_ = 1;
+        focus_ = answers ? 1 : 0;
     }
+    bool pauseAnswers() const { return pauseAnswers_; }
     Mode mode() const { return mode_; }
     bool isOpen() const { return mode_ != Mode::Closed; }
 
@@ -93,6 +96,7 @@ private:
     std::vector<std::string> notes_;
     int pausedSlot_ = -1;
     std::string pausedName_;
+    bool pauseAnswers_ = true; // the host's question (false: a client's notice)
     std::string name_;
     Mode before_ = Mode::Closed;     // the mode a confirmation returns to
     Confirm confirm_ = Confirm::CloseLobby;
