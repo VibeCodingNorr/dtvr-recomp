@@ -59,6 +59,9 @@ ScriptedInput::ScriptedInput(const std::string& keys) {
         } else if (name == "Drive" || name == "DriveStop") { // the game window holds a usable arrow / lets go
             e.phase = Entry::Phase::None;
             e.drive = name == "Drive" ? 1 : 2;
+        } else if (name == "Close") { // a desktop close (SDL_QUIT)
+            e.phase = Entry::Phase::None;
+            e.close = true;
         } else if (name == "Shot") { // a numbered screenshot of this frame (--screenshot name-N)
             e.phase = Entry::Phase::None;
             e.shot = true;
@@ -127,6 +130,11 @@ void ScriptedInput::pump(int frame, int interval) {
         SDL_PushEvent(&event);
         event.type = SDL_MOUSEBUTTONUP;
         event.button.state = SDL_RELEASED;
+        SDL_PushEvent(&event);
+        return;
+    }
+    if (entry.close) {
+        event.type = SDL_QUIT;
         SDL_PushEvent(&event);
         return;
     }

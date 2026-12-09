@@ -54,6 +54,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
                        std::map<int, std::string> texts, char language)
     : renderer_(renderer), root_(root), language_(language), layout_(layout), board_(board), towns_(towns), game_(game),
       texts_(std::move(texts)), slot_(renderer, root), messages_(renderer, root, language, layout, texts_, text_),
+      ownQuestion_(renderer, root, language, layout, texts_, text_),
       menu_(renderer, layout, text_, [this](const std::string& name) { return sprite(name); }),
       mouseControl_(renderer, [this](const std::string& name) { return sprite(name); }), film_(renderer, root), sight_(renderer, root, language, text_, layout.width, layout.height),
       cards_(renderer, root, language, layout), cardShop_(renderer, root, language, layout, texts_, text_), selectPlayer_(renderer, root, layout), flight_(renderer, root, layout, texts_, text_), nails_(renderer, root, layout, texts_, text_), invest_(renderer, root, layout, texts_, text_), risiko_(renderer, root, layout),
@@ -76,6 +77,7 @@ GameScreen::GameScreen(SDL_Renderer* renderer, const fs::path& root, const Scree
       intro_(renderer, root, language, layout.width, layout.height) {
     stage_.setSubtitles(&subtitles_);
     messages_.setSprites([this](const std::string& name) { return sprite(name); });
+    ownQuestion_.setSprites([this](const std::string& name) { return sprite(name); });
     stage_.setSprites([this](const std::string& name) { return sprite(name); });
     balance_.setSprites([this](const std::string& name) { return sprite(name); });
     victory_.setSprites([this](const std::string& name) { return sprite(name); });
@@ -186,14 +188,14 @@ const Notice* GameScreen::nextNotice() const {
 
 int GameScreen::turnPlayer() const {
     if (balloon_.active()) return balloonTurn_; // seg3:2CFC: nextPlayer after the flight
-    if (wipeTurn_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeTurn_; // seg2:0407 comes after the wipe
+    if (wipeTurn_ >= 0 && seasonWipe_.active(wipeNow())) return wipeTurn_; // seg2:0407 comes after the wipe
     const Notice* n = nextNotice();
     return n && n->started >= 0 ? n->started : game_.currentPlayer();
 }
 
 int GameScreen::shownPlayer() const {
     if (balloon_.active()) return balloonTurn_;
-    if (wipeShown_ >= 0 && seasonWipe_.active(SDL_GetTicks())) return wipeShown_;
+    if (wipeShown_ >= 0 && seasonWipe_.active(wipeNow())) return wipeShown_;
     const Notice* n = nextNotice();
     return n && n->candidate >= 0 ? n->candidate : game_.currentPlayer();
 }
@@ -279,8 +281,8 @@ void GameScreen::updateSeasonWipe(Uint32 realNow) {
 
 void GameScreen::advanceVehicles(Uint32 now) {
     // seg8:1624 wipes the season in before the turn start seg2:0407 centres the view.
-    updateSeasonWipe(SDL_GetTicks());
-    const bool wiping = seasonWipe_.active(SDL_GetTicks());
+    updateSeasonWipe(wipeNow());
+    const bool wiping = seasonWipe_.active(wipeNow());
     if (eventSceneActive(sceneNow())) { // Nessie: seg6:3064 on Loch Ness, then on the place
         const size_t pass = std::min(size_t((sceneNow() - sceneStart_) / kSceneStepMs), sceneSteps_.size() - 1);
         for (; sceneCamera_ <= pass; ++sceneCamera_) {
@@ -366,7 +368,7 @@ void GameScreen::updateTurnLabel(bool wiping, bool standingOnly) {
 // The wipe is asked on the same clock as in advanceVehicles (updateSeasonWipe).
 void GameScreen::followLabelTurn(int hostTurn) {
     hostLabelTurn_ = hostTurn;
-    updateTurnLabel(seasonWipe_.active(SDL_GetTicks()), true);
+    updateTurnLabel(seasonWipe_.active(wipeNow()), true);
 }
 
 SDL_Point GameScreen::vehicleTarget(int player) const {
@@ -751,8 +753,8 @@ void GameScreen::drawMap() {
     // tile directory DS:2CA to 1 (seg5:1929) and stops the water's palette cycle (seg5:3C22).
     const bool colorcycle = game_.colorcycle();
     const int season = game_.loadedSeason();
-    updateSeasonWipe(SDL_GetTicks()); // the old tiles stay while the old map is blacked out
-    if (season != worldSeason_ && seasonWipe_.stage(SDL_GetTicks()) != SeasonWipe::Stage::Out) {
+    updateSeasonWipe(wipeNow()); // the old tiles stay while the old map is blacked out
+    if (season != worldSeason_ && seasonWipe_.stage(wipeNow()) != SeasonWipe::Stage::Out) {
         // seg5:186A -> seg6:027F (0297), seg5:3CB6 (3E1C), seg8:7CFB (7D14): the wait cursor.
         const WaitCursorScope wait;
         world_ = loadSeasonWorld(root_, season, settings_.value[Settings::Views] != 0, &tiles_); // Views
@@ -869,7 +871,7 @@ void GameScreen::draw() {
     { // seg8:0E20 mode 0 over the map window's client area (season change)
         const SDL_Rect map = toSdl(layout_.mapClient());
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
-        for (const BlindRun& run : seasonWipe_.blackRows(map.h, SDL_GetTicks())) {
+        for (const BlindRun& run : seasonWipe_.blackRows(map.h, wipeNow())) {
             const SDL_Rect band{map.x, map.y + run.top, map.w, run.height};
             SDL_RenderFillRect(renderer_, &band);
         }

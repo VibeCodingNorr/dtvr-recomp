@@ -95,6 +95,10 @@ public:
         seasonChangesSeen_ = game_.seasonChanges();
     }
     MessageView& messages() { return messages_; }
+    // RECOMP (round mp-net-parity13, owner_windows.hpp ownQuestionApart): this machine's own quit
+    // question in a network game, apart from the shared message queue and drawn over everything.
+    MessageView& ownQuestion() { return ownQuestion_; }
+    void drawOwnQuestion() { ownQuestion_.draw(game_); }
     MenuView& menu() { return menu_; }
     MouseControlView& mouseControl() { return mouseControl_; }
     FilmView& film() { return film_; }
@@ -279,7 +283,7 @@ public:
     // drawn last, one `key=value` per line, written beside each numbered screenshot so that a
     // difference between two machines' pictures can be told from sampling (docs/architecture.md
     // "Measuring a network game against hotseat").
-    std::string presentationStamp(Uint32 realNow) const;
+    std::string presentationStamp() const;
     // Notices from `limit` on wait for the finish or the announcement (stop_order.hpp
     // noticeLimit): rally.exe calls nextPlayer only after them (seg2:1486 / 146D before
     // seg2:161D), so a queued change message must not show its player earlier.
@@ -290,6 +294,12 @@ public:
     // Plays an event animation at a map cell (seg8:6E0F); the message waits for it.
     void startEventScene(const EventScene& scene, int cellX, int cellY, int corner, Uint32 now);
     bool eventSceneActive(Uint32 now) const;
+    Uint32 eventSceneStart() const { return sceneStart_; } // the scene clock at its start
+    // RECOMP (protocol 29): a network client's scene counts its passes from the host's start;
+    // never later than this window's scene clock (an unsigned wrap would end it).
+    void alignEventScene(Uint32 start) {
+        if (scene_ && start <= animClock_.now()) sceneStart_ = start;
+    }
     // The blind wipe of a season change (seg8:1624 -> seg8:0E20 mode 0) runs; it keeps
     // the game waiting like the synchronous original (src/season_wipe.hpp). Starts it
     // when the game has changed the season since the last call.
@@ -470,6 +480,11 @@ private:
     bool trace_ = false;       // setTrace
     uint32_t frameHostMs_ = 0; // the host window's clock of the frame shown (frameClock_)
     uint32_t cycleNow() const { return frameClock_ ? frameHostMs_ : SDL_GetTicks() + cycleOffset_; }
+    // The season wipe's clock (seg8:0E20 mode 0, recomp pass timing: season_wipe.hpp): a network
+    // game's windows run it on the host frame's clock like the water cycle and the ambient
+    // animations (round mp-net-parity13, tester audit 5: on its own clock a third machine drew
+    // it one strip apart), a hotseat window on its own.
+    uint32_t wipeNow() const { return frameClock_ ? frameHostMs_ : SDL_GetTicks(); }
     Surface viewRgb_{nullptr, SDL_FreeSurface};    // the visible world area, converted
     Texture viewTexture_{nullptr, SDL_DestroyTexture};
     void cyclePalette(bool on);
@@ -480,6 +495,7 @@ private:
     void applySeasonGround(SDL_Point origin);
     SlotView slot_;
     MessageView messages_;
+    MessageView ownQuestion_;
     MenuView menu_;
     MouseControlView mouseControl_;
     FilmView film_;

@@ -28,12 +28,12 @@ bool decodeFrame(const std::vector<uint8_t>& frame, Message& out) {
 
 int main() {
     CHECK(kProtocolVersion >= 24); // 28: the owner's MAIN1 chain shared (owner_windows_test.cpp)
-    { // every bit pattern goes through and is the Show's last byte
+    { // every bit pattern goes through; protocol 29's scene notice and start (8 bytes) follow it
         for (int bits : {0, 1, 0x0C, 0x80, 0xFF}) {
             ShowState s;
             s.lostSlots = uint8_t(bits);
             const std::vector<uint8_t> frame = ProtocolCodec::encode(ShowMessage{s});
-            CHECK(frame.back() == uint8_t(bits));
+            CHECK(frame.size() > 9 && frame[frame.size() - 9] == uint8_t(bits));
             Message out;
             CHECK(decodeFrame(frame, out) && std::get<ShowMessage>(out).show == s);
         }

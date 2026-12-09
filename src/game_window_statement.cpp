@@ -49,6 +49,7 @@ bool GameWindow::handleStatementEvent(const SDL_Event& event) {
     // a save dialog, so the check stays as a guard should one already be open when STAT
     // opens. SaveSlots refuses the save in Phase::Statement (it could not be loaded).
     if (!stat.isOpen() || recompMenu_.isOpen() || screen_.saveDialog().isOpen()) return false;
+    if (ownQuestionTakes(screen_.ownQuestion().open(), replaying_)) return false; // this machine's own question first
     switch (event.type) {
     case SDL_KEYDOWN: case SDL_KEYUP: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEMOTION:
     case SDL_MOUSEWHEEL: break;

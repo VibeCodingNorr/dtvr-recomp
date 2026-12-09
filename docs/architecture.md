@@ -1771,6 +1771,65 @@ and the approach on both machines, all pairs identical or misaligned). Bert's Q 
 phase reached no window (the host took no input of his then); the same at b501bdc, open.
 Hotseat all-computer logs (seeds 21 and 77) byte-identical to b501bdc. Unit tests:
 tests/owner_windows_test.cpp, tests/net_session_test.cpp, tests/public_state_test.cpp.
+(Round mp-net-parity13, below: Bert's Q of P12c_Q3 fell into his slot machine, not his drive.)
+
+### Network game: Q in the drive, the keys 1-4, this machine's own quit question, wipe and scene clocks (round mp-net-parity13, protocol 29)
+
+- *Q of the owner.* P12c_Q3 / P12c_Q3base pressed Bert's Q while his slot machine ran (client
+  and host `slot=1`; the host's `modal=1` is the slot's). rally.exe's SLOT takes the focus and
+  the mouse at its creation (seg2:68CE SetCapture, seg2:68D6 SetFocus); its WM_KEYDOWN
+  (seg2:6984, switch seg2:6B4A) knows only VK_BACK / VK_ESCAPE (seg2:69AD) and VK_RETURN /
+  VK_SPACE (seg2:6A03) and returns 0 for every other key (seg2:6BFB, no DefWindowProc), so Q
+  does nothing during the slot machine on the one screen too; the rebuild's slot block swallows
+  it on every machine alike. In the drive (phase Move, standing or with a held arrow) Bert's Q
+  reaches the main window's switch (seg4:0259: 0x51 -> seg4:01A6 -> seg4:0EDF) on both
+  machines: P13_Q1 / P13_Q2 (o2B.sav, Bert owner: question 700 on host and client, Bert's
+  Right + Return (No) closes it on both, the drive goes on to the obstacle question; all pairs
+  after the join identical). No change was needed.
+- *Keys 1-4* (seg4:0259 switch: 0x31-0x34 -> seg4:018B -> seg6:0DA0(key - '1', 1)): seg6:0DB7
+  stores DS:1642 (the pause factor's index, DS:858E[DS:1642] = 1.0 / 1.5 / 2.0 / 3.0 at
+  seg6:0E3A; saved as [Setup] Pause at seg6:0EBF) and seg6:0E11 plays MEMO01-04 (0x23 + n, on
+  channel 0); nothing is drawn. The owner's key replayed on another machine changed that
+  machine's pause (and with the host's, the computer waits and message timeouts the host runs
+  for all). Now it plays the memo there (the one screen's sound) and sets nothing
+  (`pauseKey`, `src/owner_windows.hpp`; settings are each machine's own, user decision
+  2026-12-02). P13_P1: Bert's 3 in his drive: Bert's settings file `Pause=2`, the host's has
+  no Pause (before, P13_P1base on 778e47e: the host's `Pause=2` too).
+- *This machine's own quit question* (desktop close, Alt+F4, the recomp menu's Beenden) was
+  pushed into the shared message queue. Beside the owner's question 700 shown there two
+  questions stood in one queue, and the owner's replayed Return / Escape answered whichever
+  was in front: this machine's own (its Yes the default: the machine left the game), and the
+  host's timeout of a computer's message (seg6:0FB4) could close it. In a network game it now
+  stands apart (`ownQuestionApart`, `GameScreen::ownQuestion`): drawn over everything after
+  the lobby, it takes this machine's input first (before STAT too) and never a replayed one,
+  shares nothing (`windowInput`), and the shared queue goes on beneath it; a second desktop
+  close while it is open ends at once as before. The owner's Q / 1064 stay the shared question
+  of protocol 28; one machine keeps the message window's question. P13_Q3: the host closes
+  its window (own question), Bert asks Q and answers No: Bert's question opens and closes on
+  both while the host's own stays (`own=1` in the trace), then the host's No closes it; the
+  host goes on. P13_Q4, the other order: Bert's question open, the host's own over it, the
+  host's No closes only his own, Bert's No then closes Bert's on both. `--press` gained `Close`
+  (SDL_QUIT) for this.
+- *Season wipe* (seg8:0E20 mode 0, `src/season_wipe.hpp`): rally.exe runs its 40 passes
+  without a wait (only modes 1-5 wait seg6:0CDF(20)), so the pass time is the recomp's 10 ms.
+  It ran on SDL_GetTicks on every machine; with three processes one machine drew it one strip
+  apart (tester audit 5, Z8_p7). A network game's windows now run it on the host frame's clock
+  (`GameScreen::wipeNow`, like the water cycle and the ambient animations); hotseat keeps its
+  own clock. Not yet measured in a run of this round (no save before a season change at hand).
+- *Event scenes* (seg8:6E0F before the place's message): a client started the scene when its
+  message came to its front, sometimes one host frame after the host (Z8_ne33 rain, Z8_ne57
+  snow: the client one 20 ms pass behind). `ShowState::sceneNotice` / `sceneStart` (protocol
+  29) carry the notice of the host window's last scene and its scene clock at the start; a
+  client's scene of that notice counts its passes from there (`GameScreen::alignEventScene`,
+  never later than its own clock). P13_ne33base (778e47e, seed 33, Regen at the resumed
+  start: 91 `lag:scene`) -> P13_ne33b: 0 lag:scene, all pairs after the join identical; P13_ne57
+  (seed 57, Schnee): likewise.
+- Not changed (open): the first slot picture of a client owner's spin (Z8_st1 / Z8_l1: the
+  host still shows the last pass of the previous spin for one frame) and Risiko 41003 of a host
+  owner (Z8_rk5, one `lag:message` on closing): the cause is not established.
+
+Unit tests: tests/owner_windows_test.cpp (pauseKey, ownQuestionApart / Takes, Show's scene on
+the wire), tests/protocol_test.cpp and tests/protocol_pause_test.cpp (the Show's new tail).
 
 ### Network game: no cheats (2026-12-02, user decision; recomp)
 

@@ -10,6 +10,7 @@
 #include "settings.hpp"
 
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -133,6 +134,37 @@ int main() {
         std::vector<uint8_t> frame = ProtocolCodec::encode(InputMessage{});
         frame[4 + 1 + 1] = kInputKinds; // no such kind
         CHECK(!decodeFrame(frame, out));
+    }
+    { // round mp-net-parity13: the keys 1-4 (seg6:0DA0): pause n and MEMO 35 + n; replayed, the memo only
+        for (int key = '1'; key <= '4'; ++key) {
+            const PauseKey own = pauseKey(key, false);
+            CHECK(own.pause == key - '1' && own.memo == 35 + own.pause && own.setsPause);
+            const PauseKey shown = pauseKey(key, true);
+            CHECK(shown.pause == own.pause && shown.memo == own.memo && !shown.setsPause);
+        }
+    }
+    { // this machine's own quit question stands apart in a network game and takes only its input
+        CHECK(ownQuestionApart(true, false));   // desktop close, Alt+F4, the recomp menu
+        CHECK(!ownQuestionApart(true, true));   // the owner's Q / 1064: shared
+        CHECK(!ownQuestionApart(false, false)); // one machine: the message window's question
+        CHECK(ownQuestionTakes(true, false));
+        CHECK(!ownQuestionTakes(true, true)); // an owner's replayed key goes to the shared windows
+        CHECK(!ownQuestionTakes(false, false));
+    }
+    { // protocol 29: the host window's event scene (notice, start) on the wire
+        CHECK(kProtocolVersion >= 29);
+        ShowState s;
+        s.sceneNotice = 57;
+        s.sceneStart = 123456;
+        Message out;
+        CHECK(decodeFrame(ProtocolCodec::encode(ShowMessage{s}), out) && std::get<ShowMessage>(out).show == s);
+        ShowState none;
+        CHECK(none.sceneNotice == -1 && !(none == s));
+        CHECK(decodeFrame(ProtocolCodec::encode(ShowMessage{none}), out) && std::get<ShowMessage>(out).show == none);
+        s.sceneNotice = -2;
+        bool thrown = false;
+        try { ProtocolCodec::encode(ShowMessage{s}); } catch (const std::length_error&) { thrown = true; }
+        CHECK(thrown);
     }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;

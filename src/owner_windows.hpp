@@ -64,4 +64,32 @@ private:
     bool question_ = false, reopensMain_ = false;
 };
 
+// The main window's keys 1-4 (seg4:018B -> seg6:0DA0(key - '1', 1)): seg6:0DB7 stores DS:1642 =
+// n (the pause factor's index, saved as [Setup] Pause at seg6:0EBF) and seg6:0E11 plays the memo
+// 0x23 + n (MEMO01-04, sound ids 35-38: seg6:0DFD for 0, 0DCA / 0DDB / 0DEC for 1-3) on channel
+// 0; nothing is drawn. Round mp-net-parity13: the owner's key replayed on another machine plays
+// his memo there as on the one screen, but sets no pause of that machine (settings are each
+// machine's own, user decision 2026-12-02). `key` is the character code '1'-'4'.
+struct PauseKey {
+    int pause = 0;
+    int memo = 35;
+    bool setsPause = true;
+};
+inline PauseKey pauseKey(int key, bool replayed) {
+    PauseKey k;
+    k.pause = key >= '1' && key <= '4' ? key - '1' : 0;
+    k.memo = 35 + k.pause;
+    k.setsPause = !replayed;
+    return k;
+}
+
+// RECOMP (round mp-net-parity13): this machine's own quit question in a network game (a desktop
+// close, Alt+F4, the recomp menu's Beenden; not the owner's Q / 1064, which are shared) stands
+// apart from the shared windows (GameScreen::ownQuestion): it is drawn over them, takes this
+// machine's input first and never an owner's replayed input, and the shared message queue (the
+// owner's question 700, the game's messages, their closing by the host) goes on beneath it.
+// In a single-machine game it stays the message window's question as before.
+inline bool ownQuestionApart(bool networkGame, bool shared) { return networkGame && !shared; }
+inline bool ownQuestionTakes(bool ownQuestionOpen, bool replayed) { return ownQuestionOpen && !replayed; }
+
 } // namespace dtvr

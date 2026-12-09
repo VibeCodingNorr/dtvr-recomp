@@ -92,7 +92,12 @@ void GameWindow::handleEvent(const SDL_Event& event) {
         }
     }
     // Recomp: the quit question of a desktop close is drawn over every window
-    // (GameScreen::draw) and takes the input before the modal ones (film, sight, MCTRL).
+    // (GameScreen::draw) and takes the input before the modal ones (film, sight, MCTRL). In a
+    // network game this machine's own stands apart and takes only its input (ownQuestionApart).
+    if (ownQuestionTakes(screen_.ownQuestion().open(), replaying_)) {
+        handleOwnQuestion(event);
+        return;
+    }
     if (!replaying_ && quitAsked_ && screen_.messages().question() && screen_.messages().frontText() == 700) {
         handleQuestion(event);
         return;
@@ -431,13 +436,30 @@ void GameWindow::handleQuestion(const SDL_Event& event) {
     }
 }
 
+// RECOMP (round mp-net-parity13): this machine's own quit question of a network game
+// (ownQuestionApart): answered by this machine's input only, as seg4:0F20 answers text 700;
+// the shared windows beneath it are left as they are.
+void GameWindow::handleOwnQuestion(const SDL_Event& event) {
+    MessageView& q = screen_.ownQuestion();
+    const int answer = q.handle(event);
+    if (!answer) return;
+    q.dismiss();
+    sound_.play(0, 2); // seg6:5627: Plopp02 when the window closes
+    if (answer == 6) {
+        running_ = false;
+    } else if (recompReturn_) { // asked from the recomp menu
+        recompMenu_.menu().resume(menuSettings());
+        recompReturn_ = false;
+    }
+}
+
 // Recomp: closing the desktop window (or SIGINT / SIGTERM, which SDL turns into SDL_QUIT). rally.exe's
 // main window (WS_POPUP | WS_CLIPCHILDREN, seg5:1BEA) has no system menu, and its WM_CLOSE
 // posts WM_QUIT only after a Yes to the quit question (DS:88, seg4:02F8 / 0F26); without it
 // the close is ignored. Here a close asks the same question (text 700, seg4:0EDF); a second
 // close while it is pending, or a close during the intro (no game window yet), ends at once.
 void GameWindow::desktopClose() {
-    if (screen_.intro().active() || (quitAsked_ && screen_.messages().open())) {
+    if (screen_.intro().active() || (quitAsked_ && screen_.messages().open()) || screen_.ownQuestion().open()) {
         running_ = false;
         return;
     }
@@ -533,10 +555,15 @@ void GameWindow::handleKey(const SDL_Event& event) {
     if (key == SDLK_INSERT || key == SDLK_DELETE) { screen_.toggleZoom(); return; } // seg4:0212
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER) { mainWindowReturn(); return; } // seg4:01EA
     if (key >= SDLK_1 && key <= SDLK_4) { // seg4:018B -> seg6:0DA0(key - 1, 1): pause and memo
-        Settings s = screen_.settings();
-        s.pause = int(key - SDLK_1);
-        screen_.applySettings(s);
-        sound_.play(0, 35 + s.pause); // MEMO01-04 (seg6:0DFD / 0DCA / 0DDB / 0DEC)
+        // Round mp-net-parity13: the owner's key replayed on another machine plays his memo there
+        // but leaves that machine's pause alone (owner_windows.hpp pauseKey).
+        const PauseKey k = pauseKey(int(key), replaying_);
+        if (k.setsPause) {
+            Settings s = screen_.settings();
+            s.pause = k.pause;
+            screen_.applySettings(s);
+        }
+        sound_.play(0, k.memo); // MEMO01-04 (seg6:0DFD / 0DCA / 0DDB / 0DEC)
         return;
     }
     // Recomp, protocol 28 (user decision 2026-12-09): the owner's question is shown on every

@@ -11,7 +11,7 @@ namespace dtvr {
 PadContext GameWindow::padContext() {
     const Game& g = play_.game();
     const bool recomp = recompMenu_.isOpen();
-    const bool message = screen_.messages().open();
+    const bool message = screen_.messages().open() || screen_.ownQuestion().open(); // A as Return there
     const bool risiko = g.phase() == Game::Phase::Risiko;
     // seg1:00D2: on a computer's turn the pad's recomp actions on rally.exe's windows (Y in
     // ONFIELD and the town dialog, the right stick in Umfeld) are dropped like the keys and
@@ -81,7 +81,8 @@ void GameWindow::updatePad() {
         controller_.setMap(screen_.settings().pad);
     }
     if (a.pauseMenu) { // Start: the recomp menu as Escape opens it on the map (toggle like F8)
-        const bool blocked = (quitAsked_ && screen_.messages().question()) || screen_.film().active()
+        const bool blocked = (quitAsked_ && screen_.messages().question()) || screen_.ownQuestion().open()
+                             || screen_.film().active()
                              || screen_.intro().active() || screen_.sight().isOpen()
                              || screen_.mouseControl().isOpen();
         if (recompMenu_.isOpen()) recompMenu_.menu().close();
