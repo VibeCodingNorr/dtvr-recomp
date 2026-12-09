@@ -401,6 +401,9 @@ private:
     Uint32 ambientSince_ = 0;    // network: the host clock of the pass the list started from
     AmbientOrigin hostAmbient_;  // a client: the host window's (followAmbientOrigin)
     void startAmbientView(const std::array<int, 4>& view, std::vector<AmbientCell>& changed);
+    static uint16_t ambientSeed(const std::array<int, 4>& view) {
+        return uint16_t(view[0] * 251 + view[1] * 31 + view[2] * 7 + view[3]);
+    }
     using SpriteSet = std::map<std::string, DacTexture>; // they follow the DAC writes (dac_colours.hpp)
     // `transparent`: the colour key (0 for SBS frames; seg2:9497 callers pass their own).
     void loadSprites(const std::filesystem::path& relative, SpriteSet& into, int transparent = 0);

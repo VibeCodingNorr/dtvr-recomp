@@ -46,6 +46,12 @@ public:
     // repeats, frame 0xFF, restart 1.
     void setView(int originX, int originY, int viewWidth, int viewHeight, WorldMap& map, MsRandom& rng,
                  std::vector<AmbientCell>& changed);
+    // RECOMP (network client): the list of this view started again from an earlier pass (the
+    // host window's). The cells of the listed objects get back the tiles they had when
+    // setView listed them, and the list is built anew from `rng` without seg8:7FAB's last
+    // frames (the host's window did not show them: its list was started once).
+    void restartView(int originX, int originY, int viewWidth, int viewHeight, WorldMap& map, MsRandom& rng,
+                     std::vector<AmbientCell>& changed);
     // seg8:83A0, one pass over the listed objects: changes `map`, appends the changed
     // cells and the sounds.
     void tick(WorldMap& map, MsRandom& rng, std::vector<AmbientCell>& changed, std::vector<int>& sounds);
@@ -60,9 +66,12 @@ private:
         int frame = 0;            // +0x10 (byte, 0xFF before a run)
         bool restart = false;     // +0x11
     };
+    struct SavedCell { int layer, x, y; uint16_t tile; };
     void writeFrame(const Object& o, WorldMap& map, std::vector<AmbientCell>& changed) const;
+    void listView(int originX, int originY, int viewWidth, int viewHeight, const WorldMap& map, MsRandom& rng);
     std::vector<Object> objects_;
     std::vector<size_t> listed_; // DS:A05E: indices into objects_
+    std::vector<SavedCell> listedTiles_; // the listed objects' cells when listed (restartView)
 };
 
 } // namespace dtvr

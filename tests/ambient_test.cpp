@@ -91,5 +91,33 @@ int main() {
     }
     check(runs >= 2, "the run repeats");
     check(sounds.empty(), "no sound for this definition");
+
+    // RECOMP (network client, round mp-net-parity10): a list started again from an earlier
+    // pass gets the tiles of its first start back, without seg8:7FAB's last frames: from there
+    // it runs as a list started once.
+    {
+        WorldMap once = mapWith(0, 100, 100, 0xAD5), again = once;
+        AmbientAnimations x, y;
+        x.build(once);
+        y.build(again);
+        std::vector<AmbientCell> cx, cy;
+        std::vector<int> sx, sy;
+        MsRandom rx(5), ry(9);
+        x.setView(95, 95, 688, 688, once, rx, cx);
+        y.setView(95, 95, 688, 688, again, ry, cy); // its own start, from another number
+        for (int i = 0; i < 2000 && again.cell(0, 100, 100) == 0xAD5; ++i) y.tick(again, ry, cy, sy);
+        check(again.cell(0, 100, 100) != 0xAD5, "its own list ran");
+        ry.srand(5);
+        cy.clear();
+        y.restartView(95, 95, 688, 688, again, ry, cy);
+        check(again.cell(0, 100, 100) == 0xAD5 && !cy.empty(), "the tile of the first start is back");
+        bool same = true;
+        for (int i = 0; i < 400; ++i) {
+            x.tick(once, rx, cx, sx);
+            y.tick(again, ry, cy, sy);
+            same = same && once.cell(0, 100, 100) == again.cell(0, 100, 100);
+        }
+        check(same, "the restarted list runs as the list started once");
+    }
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

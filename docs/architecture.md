@@ -1443,6 +1443,14 @@ the branch.
   lets every window reopen the forced sale with his (P10_S2: host and client close and reopen
   in the same host frames, 0 REAL pairs). A computer's posted keys are dropped as before
   (seg1:00D2).
+- *An ambient object out of phase at the client after a resumed game* (P9d_D8, 7 pairs of 8
+  pixels before the drive). The client started its view's ambient list a pass after the
+  host's and started it again from the host's pass (`followAmbientOrigin`); that second start
+  ran seg8:7FAB, which shows the listed objects' last frame, so one object stood in its last
+  frame at the client only until its first run (P10_A1: the client's list at 13560 ms, the
+  host's at 13540 ms, 6 REAL pairs). Now `AmbientAnimations::restartView` gives the listed
+  objects' cells the tiles of the first start back and lists them anew without the last frames:
+  the list runs as the host's, started once (P10_A2: 0 REAL pairs).
 - *The rockfall's rock before its scene* (P5_F1e / P6_F1e: at (360, 360) at the client only).
   The client learnt of the close of the message before it (4201) with the host frame's input
   part, after its frame logic, so the event's message (5082) stood at the front for one drawn
