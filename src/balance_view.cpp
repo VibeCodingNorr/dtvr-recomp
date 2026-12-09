@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "balance_view.hpp"
+#include "texture_upload.hpp"
 
 #include "scene.hpp"
 
@@ -31,7 +32,7 @@ bool BalanceView::start(int intro, const std::vector<Game::BalanceEntry>& entrie
     const fs::path butt("butt");
     Surface scene = loadBmp(findCaseInsensitive(root_, butt / "bil_leer.bmp")); // DS:7CDA
     if (!scene || !scene->format->palette) return false;                    // seg8:89C0: no window
-    background_.reset(SDL_CreateTextureFromSurface(renderer_, scene.get()));
+    background_.reset(createTexture(renderer_, scene.get()));
     frames_.clear();
     for (const char* file : {"ziel/hebel.sbs", "intro/red_foot.sbs", "intro/redet.sbs"}) // DS:7C4A ff.
         loadSbsTextures(renderer_, findCaseInsensitive(root_, butt / "sbs" / file), scene->format->palette, frames_, 0xFF);

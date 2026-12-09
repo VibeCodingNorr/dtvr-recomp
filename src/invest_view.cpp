@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "invest_view.hpp"
+#include "texture_upload.hpp"
 
 #include "panel.hpp"
 
@@ -32,7 +33,7 @@ SDL_Texture* InvestView::bitmap(const std::string& file) {
         Texture t(nullptr, SDL_DestroyTexture);
         if (const fs::path p = findCaseInsensitive(root_, fs::path("butt") / file); !p.empty()) {
             auto surface = loadBmp(p);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = cache_.emplace(file, std::move(t)).first;
     }

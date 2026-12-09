@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "board.hpp"
+#include "texture_upload.hpp"
 #include "data_paths.hpp"
 #include "edition.hpp"
 #include "game_screen.hpp"
@@ -465,7 +466,7 @@ static int run(int argc, char** argv) {
         else if (view == View::World) surface = loadWorld(root, month, views, path);
         else surface = loadBmp(path);
         width = surface->w; height = surface->h;
-        texture.reset(SDL_CreateTextureFromSurface(renderer.get(), surface.get()));
+        texture.reset(dtvr::createTexture(renderer.get(), surface.get()));
         if (!texture) throw std::runtime_error(SDL_GetError());
         const auto title = "DTVR Recomp | " + fs::relative(path, root).string()
             + " | M: Ansicht | Pfeile: Datei | Rad: Zoom | Ziehen | R: Einpassen";

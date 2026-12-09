@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "sdl_assets.hpp"
+#include "texture_upload.hpp"
 
 #include "busy_cursor.hpp"
 
@@ -110,7 +111,7 @@ void loadSbsTextures(SDL_Renderer* renderer, const fs::path& file, const SDL_Pal
                         static_cast<uint8_t*>(surface->pixels) + y * surface->pitch);
         if (transparent >= 0) SDL_SetColorKey(surface.get(), SDL_TRUE, Uint32(transparent));
         into.emplace(upperAscii(frame.name),
-                     Texture(SDL_CreateTextureFromSurface(renderer, surface.get()), SDL_DestroyTexture));
+                     Texture(createTexture(renderer, surface.get()), SDL_DestroyTexture));
     }
 }
 

@@ -990,6 +990,25 @@ reproduce a first run's pictures: the numbers are wall-clock periods and the two
 timing (connection, frame overruns, the network) differs from run to run, so the same number
 shows another moment. A difference is caught as a picture only in the run that shows it.
 
+### A vanishing standing vehicle (round mp-net-vehicle-sprite, 2026-12-09; recomp)
+
+Tester report pixel-parity-7 F1: in long network runs one machine's map lost a standing
+vehicle in one of its four frames for good (full3: slot 0 on field 239, frame `DL2`), the other
+machine drew it. rally.exe enters every vehicle in play into the sprite list on every pass
+(seg2:16C1 -> seg2:3D9C at 1904, from seg2:4F7D), so the missing vehicle is a rebuild fault. The
+stamps of both machines held the same animation, position and sprite name, and a read-back
+around the copy showed that `SDL_RenderCopy` of that texture changed no pixel any more. Cause:
+SDL 3.4's software renderer (under sdl2-compat 2.32; the dummy video driver's renderer and the
+fallback without a GPU) marks static textures for RLE; once such a blended texture has been
+copied scaled while the clip rectangle cuts the scaled picture (the zoomed map at its edge),
+every later copy of it draws nothing. Which machine hit it depended on which frames its zoom
+and scrolling drew, not on the game. All pictures now become streaming textures
+(`src/texture_upload.hpp`, `createTexture`), which never take that path;
+`tests/texture_upload_test.cpp` reproduces the SDL behaviour and checks the pixels against
+`SDL_CreateTextureFromSurface`. Text textures live for one copy and keep
+`SDL_CreateTextureFromSurface`. Hotseat was affected the same way; no rule, timing or protocol
+changed.
+
 ### Network game: pixel parity (round mp-net-parity, 2026-12-04; protocol 15)
 
 The tester's paired screenshots of host and client (base f99a155) found four content

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "dac_texture.hpp"
+#include "texture_upload.hpp"
 
 namespace dtvr {
 
@@ -14,7 +15,7 @@ DacTexture::DacTexture(SDL_Renderer* renderer, Surface surface) {
         SDL_UnlockSurface(surface.get());
     }
     if (!affected) {
-        texture_.reset(SDL_CreateTextureFromSurface(renderer, surface.get()));
+        texture_.reset(createTexture(renderer, surface.get()));
         return;
     }
     texture_.reset(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, surface->w,

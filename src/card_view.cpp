@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "card_view.hpp"
+#include "texture_upload.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -50,7 +51,7 @@ SDL_Texture* CardView::picture(int type) {
         const fs::path path = findCaseInsensitive(root_, fs::path("bmp") / std::to_string(layout_.artDir) / languageDir(language_) / name);
         if (!path.empty()) {
             auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = pictures_.emplace(type, std::move(t)).first;
     }

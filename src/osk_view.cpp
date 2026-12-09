@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "osk_view.hpp"
+#include "texture_upload.hpp"
 
 #include "recomp_menu.hpp" // keyboardTexts: the recomp-only labels
 
@@ -162,7 +163,7 @@ SDL_Texture* ScreenKeyboardView::paper() {
         paper_.reset();
         if (const fs::path p = findCaseInsensitive(root_, fs::path("butt") / std::to_string(layout_.artDir) / "p1.bmp");
             !p.empty())
-            if (auto surface = loadBmp(p)) paper_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            if (auto surface = loadBmp(p)) paper_.reset(createTexture(renderer_, surface.get()));
     }
     return paper_.get();
 }

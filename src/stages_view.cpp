@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "stages_view.hpp"
+#include "texture_upload.hpp"
 
 #include "osk.hpp" // eraseNameChar: the SBINPUT VK_BACK
 
@@ -41,7 +42,7 @@ SDL_Texture* StagesView::bitmap(const fs::path& file) {
         Texture t(nullptr, SDL_DestroyTexture);
         if (const fs::path path = findCaseInsensitive(root_, file); !path.empty()) {
             auto surface = loadBmp(path);
-            t.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            t.reset(createTexture(renderer_, surface.get()));
         }
         it = cache_.emplace(file.string(), std::move(t)).first;
     }

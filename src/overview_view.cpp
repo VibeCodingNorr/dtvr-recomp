@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "overview_view.hpp"
+#include "texture_upload.hpp"
 
 #include "rules.hpp"
 
@@ -126,7 +127,7 @@ void OverviewView::draw(const TableState& game, SDL_Point drago) {
         if (!path.empty()) {
             auto surface = loadBmp(path);
             mapSize_ = surface->w;
-            map_.reset(SDL_CreateTextureFromSurface(renderer_, surface.get()));
+            map_.reset(createTexture(renderer_, surface.get()));
         }
         if (!map_) return;
     }
