@@ -1762,9 +1762,27 @@ Open: Steuerlos (computer players), Risiko (mini-game), card fields, Nebel.
   type the selection stays one past the list, on a cleared entry. The sale's clamp
   (seg3:49EE, `ja`) moves it whenever the count is not above it. The rebuild keeps
   the selection after a purchase too (`CardShopView`), so it stands past the list
-  as well: it draws no frame there and Return does nothing (card_shop_view.cpp).
-  What rally.exe draws there and does on Return with the entry's type 0xFF
-  (seg3:553C's text, a purchase through seg3:4121(0xFF)) is not traced (unverified).
+  as well. Traced in round mp-net-parity9: the paint seg3:4D0E stops at the first entry of
+  type 0xFF (seg3:4E83 `je 4FC1`), so no frame is drawn there (as in the rebuild). Left
+  (seg3:4A96), Up (seg3:4B4B) and Down / Right (seg3:4B79 / 4B0C, against count − 10 /
+  count − 1) work from it as from any entry (as in the rebuild). The info line seg3:553C
+  loads text 12000 + 0xFF = 12255 (LoadString at seg3:566B; rally_d.dat has no such
+  string, what Windows 3.1 leaves in the buffer DS:82 then is unverified) and formats
+  the "value" of type 0xFF, the eight bytes at DS:2EB4 + 0xFF · 14 = DS:3CA6 (in the data
+  segment's file image the words 2A04 3CAC 2C12 3CC0 of a table of near pointers, as a
+  double about 4.5e-16; whether it holds the same at run time is unverified). Return
+  (seg3:47F1) prices the entry with seg3:4121(0xFF), the same eight bytes: with fewer
+  than 8 hand cards and cash not below that tiny value it buys — seg3:59AA swaps the
+  entry's position byte, which seg3:5813 does not clear (only the type byte, seg3:5846),
+  with the draw position, and seg2:4327 draws what then stands there into the hand for
+  almost nothing (seg3:032D(1): an empty position 0xFF is "drawn" as an empty slot without
+  advancing DS:94FA); each further Return draws again. A traced original bug (a card for nothing), not rebuilt
+  like the other traced bugs of user decision 2026-12-01 (Return there does nothing; open
+  for the user's decision); the info line's left part stays empty there (unverified).
+  The cash, though, is drawn by seg3:553C in every mode, also while choosing in the
+  header (seg3:5736-57A6 after the mode test seg3:562C, called at the opening seg3:4595):
+  the rebuild drew it only with a listed entry chosen; now always
+  (`CardShopView::infoLine`, tests/card_shop_view_test.cpp).
 - **Selling** seg3:4912: value × 0.5 (DS:8646) is paid (seg2:59E6); the card
   returns to the deck through seg3:03B5 and the hand slot is cleared.
 - **Deck return** seg3:03B5(slot): the card is written at the return position

@@ -27,7 +27,7 @@ bool decodeFrame(const std::vector<uint8_t>& frame, Message& out) {
 } // namespace
 
 int main() {
-    CHECK(kProtocolVersion == 24);
+    CHECK(kProtocolVersion >= 24); // 25: InputKind::MainMenu (main_menu_follow_test.cpp)
     { // every bit pattern goes through and is the Show's last byte
         for (int bits : {0, 1, 0x0C, 0x80, 0xFF}) {
             ShowState s;

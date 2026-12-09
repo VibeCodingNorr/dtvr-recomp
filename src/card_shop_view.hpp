@@ -47,6 +47,17 @@ public:
         return handEmpty;                                // seg3:4A1B
     }
     void draw(const TableState& game);
+    // The info line seg3:553C: the cash (+0x42) right-aligned in every mode (seg3:5736-57A6),
+    // the chosen entry's name and price only in buy / sell mode (seg3:562C) on a listed entry.
+    // A selection one past the list (after buying the last copy of the last listed type,
+    // seg3:48D7) stands on an entry whose type seg3:5813 cleared to 0xFF; rally.exe then
+    // loads text 12255, which rally_d.dat lacks, and the value of DS:3CA6 (docs/formats.md
+    // "Card shop"): not rebuilt (unverified), the left part stays empty.
+    struct InfoLine {
+        int type = -1;      // the entry's card type, -1 for no name and price
+        double price = 0.0; // value, halved by DS:8646 when selling
+    };
+    InfoLine infoLine(const TableState& game) const;
     // seg3:4266 (the computer's plan) reads and sets these without arrow keys:
     bool modeOpen() const { return mode_ != 0; }                        // DS:9C82
     int activeChoice() const { return mode_ == 1 ? 0 : mode_ == 2 ? 1 : 0xFF; } // DS:3FBC

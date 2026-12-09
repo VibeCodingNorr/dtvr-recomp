@@ -40,6 +40,24 @@ int main() {
     legs.wait(240, 239, p240);
     legs.clear();
     CHECK(legs.empty() && !legs.arrived(p240));
+    // Round mp-net-parity9: a step held until the host's drive started it.
+    legs.wait(240, 239, p240, 5251);
+    CHECK(legs.mustWait(true, true, p240, p240, true)); // standing, but the step comes later
+    CHECK(legs.arrived(p240) && !legs.due(p240, 5250) && legs.due(p240, 5251) && legs.due(p240, 5300));
+    CHECK(!legs.due(between, 5300));
+    CHECK(legs.take().notBefore == 5251);
+    // The marks of the states taken at once: each step from the first mark that shows it.
+    auto mark = [](uint32_t since, int f1) { FieldMark m; m.since = since; m.fields.fill(-1); m.fields[1] = f1; return m; };
+    const std::vector<FieldMark> marks{mark(100, 253), mark(120, 254), mark(140, 254), mark(160, 255)};
+    auto steps = fieldSteps(marks, 1, 253, 255);
+    CHECK(steps.size() == 2 && steps[0].from == 253 && steps[0].to == 254 && steps[0].since == 120
+          && steps[1].from == 254 && steps[1].to == 255 && steps[1].since == 160);
+    CHECK(fieldSteps(marks, 1, 253, 256).empty()); // they do not lead there: no steps
+    CHECK(fieldSteps(marks, 1, 255, 255).empty());
+    CHECK(fieldSteps({}, 1, 253, 254).empty());
+    CHECK(fieldSteps(marks, 8, 253, 255).empty() && fieldSteps(marks, -1, 253, 255).empty());
+    steps = fieldSteps(marks, 1, 254, 255); // a window that had seen 254 already
+    CHECK(steps.size() == 1 && steps[0].from == 254 && steps[0].to == 255 && steps[0].since == 160);
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

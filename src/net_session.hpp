@@ -12,6 +12,7 @@
 #include "net_transport.hpp"
 #include "protocol.hpp"
 #include "snapshot.hpp"
+#include "vehicle_legs.hpp"
 
 #include <chrono>
 #include <map>
@@ -21,6 +22,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dtvr {
@@ -211,6 +213,9 @@ public:
     // The host frame the window shows now (none before the first).
     const TickMessage* frame() const { return frame_ ? &*frame_ : nullptr; }
     bool frameTaken() const { return frameTaken_; } // a host frame was taken by the last update()
+    // RECOMP (round mp-net-parity9): the players' fields of every mirror taken since the last
+    // call, each with the host frame time its drive started from (vehicle_legs.hpp FieldMark).
+    std::vector<FieldMark> takeFieldMarks() { return std::exchange(fieldMarks_, {}); }
 
 private:
     NetTransport& net_;
@@ -239,6 +244,10 @@ private:
     void noteTick(const TickMessage& t);
     std::optional<TickMessage> frame_;
     bool frameTaken_ = false;
+    void noteDrive(const TickMessage& t); // the host's drive time of the messages after `t`
+    uint32_t lastFramePresentation_ = 0, driveSince_ = 0;
+    std::vector<FieldMark> fieldMarks_; // at most kMaxFieldMarks, the latest
+    static constexpr size_t kMaxFieldMarks = 256;
     std::deque<int32_t> offsets_; // host clock minus this clock at the ticks' arrival (the latest)
     void handle(Message& m);
     std::deque<Message> inbox_; // decoded, not yet taken (held behind a waiting input)

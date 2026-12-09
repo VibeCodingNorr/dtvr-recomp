@@ -21,11 +21,69 @@ SDL_Point sdlPoint(LegPoint p) { return SDL_Point{p.x, p.y}; }
 
 // A step along a link starts: the drive leaves `from` for `to`.
 void GameScreen::startStep(int p, int from, int to, Uint32 now, int pass) {
-    if (trace_) std::cerr << "TRACE step p=" << p << " " << from << "->" << to << " pres=" << now << "\n";
+    if (trace_)
+        std::cerr << "TRACE step p=" << p << " " << from << "->" << to << " pres=" << now
+                  << " pass=" << int64_t(passesSince_ / kVehicleTickMs) + pass - dragoLead_ << "\n";
     stepPending_[size_t(p)] = true; // consumed by the next movement tick
     labelField_ = -1;               // seg2:1F36: leaving a field clears DS:B632
     queueDragoTrail(p, from, pass); // seg2:1FF5: the field the holder leaves
     if (p == game_.currentPlayer()) viewPassed_ = SDL_Point{-1, -1};
+}
+
+// The game's field of `p` changed from `from` to `field` since the last frame.
+void GameScreen::registerStep(int p, int from, int field, int ticks, Uint32 now) {
+    const Field& f = board_.fields[size_t(field)];
+    const SDL_Point gameTarget = vehicleTarget(p);
+    SDL_Point& at = shown_[size_t(p)];
+    VehicleLegs& legs = legs_[size_t(p)];
+    auto linkedStep = [this](int a, int b) {
+        if (a < 0) return false;
+        for (int16_t n : board_.fields[size_t(a)].next)
+            if (n == b) return true;
+        return false;
+    };
+    // RECOMP, a network client (round mp-net-parity9): host frames taken at once
+    // (NetClientSession::catchUp) bring their states together; every step of them starts on the
+    // pass the host's drive started it (FieldMark), not on this frame's first: the vehicle
+    // stands on the field between as the host's did, and drives every field. Clamped to this
+    // frame's passes; without marks (the host's own window, a step of this machine's own) a
+    // step starts as before.
+    const uint32_t first = passesSince_ / kVehicleTickMs;
+    const uint32_t lastPass = first + uint32_t(std::max(ticks, 0));
+    auto notBefore = [&](uint32_t since) { return std::min(since / kVehicleTickMs, lastPass); };
+    const std::vector<FieldStep> chain = frameClock_ && from >= 0 ? fieldSteps(fieldMarks_, p, from, field)
+                                                                  : std::vector<FieldStep>{};
+    bool chainLinked = chain.size() > 1;
+    for (const FieldStep& c : chain) chainLinked = chainLinked && linkedStep(c.from, c.to);
+    if (chainLinked) { // each a leg behind the one before, from the field it leaves
+        for (size_t i = 0; i < chain.size(); ++i) {
+            const Field& a = board_.fields[size_t(chain[i].from)];
+            const LegPoint end = i == 0 ? legPoint(driving_[size_t(p)]) // the point drawn for `from`
+                                        : LegPoint{a.x * WorldMap::kTile, a.y * WorldMap::kTile};
+            legs.wait(chain[i].from, chain[i].to, end, notBefore(chain[i].since));
+        }
+        return;
+    }
+    const uint32_t held = chain.size() == 1 ? notBefore(chain[0].since) : 0;
+    // Only a step along a link is driven; any other change (start, flight,
+    // Konferenz, a computer turn done at once) puts the vehicle there directly.
+    const bool linked = linkedStep(from, field);
+    // RECOMP, a network game: a remote step that came before this window's vehicle
+    // arrived waits until it has (vehicle_legs.hpp); the vehicle drives every field.
+    if (from >= 0 && legs.mustWait(frameClock_, linked, legPoint(at), legPoint(driving_[size_t(p)]), held > first)) {
+        legs.wait(from, field, legPoint(driving_[size_t(p)]), held);
+    } else if (!linked || (at.x != gameTarget.x && at.y != gameTarget.y)) {
+        legs.clear();
+        at = gameTarget;
+        // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361): held after
+        // Flugzeug's balloon (advanceBalloon, PanelDistance::landed).
+        panelDistance_.placed(p, field);
+        air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
+        airSet_[size_t(p)] = true;
+        if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
+    } else {
+        startStep(p, from, field, now, dragoLead_);
+    }
 }
 
 void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
@@ -40,27 +98,7 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
         from = -1;
     }
     if (from != field) {
-        // Only a step along a link is driven; any other change (start, flight,
-        // Konferenz, a computer turn done at once) puts the vehicle there directly.
-        bool linked = false;
-        if (from >= 0)
-            for (int16_t n : board_.fields[size_t(from)].next) linked |= n == field;
-        // RECOMP, a network game: a remote step that came before this window's vehicle
-        // arrived waits until it has (vehicle_legs.hpp); the vehicle drives every field.
-        if (from >= 0 && legs.mustWait(frameClock_, linked, legPoint(at), legPoint(driving_[size_t(p)]))) {
-            legs.wait(from, field, legPoint(driving_[size_t(p)]));
-        } else if (!linked || (at.x != gameTarget.x && at.y != gameTarget.y)) {
-            legs.clear();
-            at = gameTarget;
-            // seg3:3302 places the flier without repainting PLINFO (seg3:3277-3361): held after
-            // Flugzeug's balloon (advanceBalloon, PanelDistance::landed).
-            panelDistance_.placed(p, field);
-            air_[size_t(p)] = restingAir(game_.cellProperties(f.x, f.y));
-            airSet_[size_t(p)] = true;
-            if (p == game_.currentPlayer()) centreOnPlayer(); // Tschüss / Flugzeug: seg3:29E7 / 3314
-        } else {
-            startStep(p, from, field, now, dragoLead_);
-        }
+        registerStep(p, from, field, ticks, now);
         from = field;
     }
     driving_[size_t(p)] = gameTarget;
@@ -94,8 +132,16 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
             base -= missed;
         }
     }
+    // The absolute drive pass of the loop's pass t (missed passes of a drive-on come first).
+    const int64_t firstPass = int64_t(passesSince_ / kVehicleTickMs) + (base - dragoLead_);
     for (int t = 0; t < ticks; ++t) {
         if (viewStop_ && p == game_.currentPlayer()) break; // waiting at the view point
+        // RECOMP (round mp-net-parity9): a step held at the drawn arrival until the pass on
+        // which the host's drive started it (FieldMark) starts with this pass.
+        if (legs.due(legPoint(at), uint32_t(std::max<int64_t>(0, firstPass + t)))) {
+            const VehicleLeg leg = legs.take();
+            startStep(p, leg.from, leg.to, now, base + t);
+        }
         const SDL_Point target = sdlPoint(legs.target(legPoint(gameTarget)));
         const SDL_Point before = at;
         const int dx = sign(target.x - at.x), dy = sign(target.y - at.y);
@@ -132,7 +178,7 @@ void GameScreen::driveVehicle(int p, int ticks, Uint32 now) {
         }
         noteDragoPass(p, base + t, at); // seg2:1C6C, then seg2:9F61 sees this position
         // The leg ended: its waiting step starts with the next pass.
-        if (legs.arrived(legPoint(at))) {
+        if (legs.due(legPoint(at), uint32_t(std::max<int64_t>(0, firstPass + t + 1)))) {
             const VehicleLeg leg = legs.take();
             startStep(p, leg.from, leg.to, now, base + t + 1);
             continue;

@@ -245,6 +245,7 @@ void GameWindow::shareViewPasses() {
 
 void GameWindow::updateNet() {
     traceNet();
+    updateMainChain(); // protocol 25 (game_window_share.cpp)
     shareViewPasses();
     if (netHost_) {
         // Protocol 12: this frame's clocks first; every client's window shows this frame
@@ -255,6 +256,7 @@ void GameWindow::updateNet() {
         netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
+        if (netHost_->paused()) mainFollow_.reset(); // the owner's machine is gone: his MAIN1 with it
         if (netHost_->paused() && !lobby_.isOpen()) {
             const int slot = *netHost_->lostSlots().begin();
             lobby_.screen().openPause(slot, play_.game().playerName(slot));
@@ -264,6 +266,7 @@ void GameWindow::updateNet() {
         updateHeldReplay(); // a held input whose point this window has reached now
         updateHeldComputerStep(); // a computer's window step held until the drive is there
         netClient_->update();
+        screen_.followFieldMarks(netClient_->takeFieldMarks()); // the states' drive times (round mp-net-parity9)
         if (!mirrorAnimsRestarted_ && netClient_->mirrored()) { // the host's game is here
             mirrorAnimsRestarted_ = true;
             screen_.restartVehicleAnimations();
@@ -368,6 +371,8 @@ void GameWindow::endNetworkGame() {
     hostComputerClosed_.clear();
     ownerBusy_ = false;
     ownerAwait_ = 0;
+    mainChain_.reset();
+    mainFollow_.reset();
     screen_.setFollowSlots({});
     screen_.setCycleClock(0);
     screen_.setFrameClock(false);
@@ -409,6 +414,7 @@ void GameWindow::followHostPause(uint8_t lostSlots) {
     LobbyScreen& pause = lobby_.screen();
     const bool shown = pause.mode() == LobbyScreen::Mode::Paused && !pause.pauseAnswers();
     const bool waits = lostSlots != 0 && sharedOwner() != remoteSlot_ && !screen_.title();
+    if (lostSlots != 0) mainFollow_.reset(); // a lost owner's MAIN1 holds nothing (protocol 25)
     if (waits && !lobby_.isOpen()) {
         int slot = 0;
         while (!(lostSlots & (1u << slot))) ++slot;

@@ -18,6 +18,7 @@
 #include "game_screen.hpp"
 #include "held_input.hpp"
 #include "logo_view.hpp"
+#include "main_menu_follow.hpp"
 #include "music_player.hpp"
 #include "lobby_view.hpp"
 #include "net_session.hpp"
@@ -212,6 +213,11 @@ private:
     int replaySlot_ = -1;      // the owner whose input is being replayed: not elsewhere then
     bool replaying_ = false;
     bool ownerBusy_ = false;   // a replayed input's InputDone has not come yet
+    // RECOMP (protocol 25): this machine's own MAIN1 chain and another owner's (main_menu_follow.hpp).
+    MainMenuChain mainChain_;
+    MainMenuFollow mainFollow_;
+    void shareMainMenu(int value); // the owner's MAIN1 chain ended: tell the others
+    void updateMainChain();        // per frame
     uint64_t ownerAwait_ = 0;  // the revision its commands produced
     uint32_t showSeen_ = 0;    // the host's ShowMessages taken (its clock)
     void followHostSettings(const ShowState& host);
