@@ -304,8 +304,8 @@ public:
     // the game waiting like the synchronous original (src/season_wipe.hpp). Starts it
     // when the game has changed the season since the last call.
     bool seasonWipeActive() {
-        updateSeasonWipe(SDL_GetTicks());
-        return seasonWipe_.active(SDL_GetTicks());
+        updateSeasonWipe(wipeNow()); // the clock it runs on (network: the host frame's)
+        return seasonWipe_.active(wipeNow());
     }
     // The slot machine is on the map (sliding in, turning, or sliding out; modal in rally.exe).
     bool slotActive(Uint32 now) const { return slot_.active(now); }

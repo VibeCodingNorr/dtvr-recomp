@@ -1815,7 +1815,11 @@ tests/owner_windows_test.cpp, tests/net_session_test.cpp, tests/public_state_tes
   It ran on SDL_GetTicks on every machine; with three processes one machine drew it one strip
   apart (tester audit 5, Z8_p7). A network game's windows now run it on the host frame's clock
   (`GameScreen::wipeNow`, like the water cycle and the ambient animations); hotseat keeps its
-  own clock. Not yet measured in a run of this round (no save before a season change at hand).
+  own clock. `GameScreen::seasonWipeActive` (the window lock of seg8:1682 / 169F,
+  game_window_frame.cpp) asks the same clock (tester: on its own clock a client opened ONFIELD
+  during the whole wipe, the host after it). P13_W1 / P13_W2 (2 processes, months 1 and 4, the
+  tester's saves): wipe flag, menu and the map's pixels identical in every aligned wipe frame;
+  P13_W3 (3 processes): wipe flag and menu identical (stamps).
 - *Event scenes* (seg8:6E0F before the place's message): a client started the scene when its
   message came to its front, sometimes one host frame after the host (Z8_ne33 rain, Z8_ne57
   snow: the client one 20 ms pass behind). `ShowState::sceneNotice` / `sceneStart` (protocol
