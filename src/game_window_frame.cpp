@@ -300,7 +300,7 @@ void GameWindow::updateFrame(int frame) {
     // computer's opens once its list is pending (Game::computerSale, seg1:50D1).
     // Recomp, a network game: a forced sale this window closed stays in its game until the
     // owner's EndTurn has reached the host (and its state this window): not opened again,
-    // unless the host refused that EndTurn (forced_close.hpp).
+    // unless the host refused that EndTurn (predicted_close.hpp).
     followPredictedClose(forcedClosed_, play_.game().forcedSale());
     if (play_.game().forcedSale() && !estates.isOpen() && !moving_ && !screen_.messages().open()
         && !forcedClosed_.holds(play_.game().turnSerial())
@@ -380,13 +380,16 @@ void GameWindow::updateFrame(int frame) {
     // that reaches the destroyed dialog is lost (the second one, when the first closed it
     // because seg1:5816 had left the sale mode already), and seg1:00D2 drops both on a
     // computer's turn (round mp-net-parity5: they went to the main window, which opened
-    // RIGHTBTN). In a network game every machine posts them to its own dialog: the owner's
-    // window sends the EndTurn, the others take its predicted outcome (LocalInput).
+    // RIGHTBTN). Recomp, a network game (protocol 26): a human's are his window's input, posted
+    // on his machine and replayed in the others' windows at that point of his stream
+    // (sharePostedClose); a computer's are dropped everywhere as before.
     if (forcedCloseAt_ != 0 && SDL_GetTicks() >= forcedCloseAt_) {
         forcedCloseAt_ = 0;
-        if (screen_.estates().isOpen() && screen_.estates().forced())
-            for (int i = 0; i < 2 && screen_.estates().isOpen() && !computerInputFiltered(false); ++i)
-                handleEstates(keyDownEvent(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE));
+        const int p = play_.game().currentPlayer();
+        const bool human = p >= 0 && !play_.game().isComputer(p);
+        if (!(netHost_ || netClient_) || !human) postForcedClose();
+        else if (!elsewhere(p) && sharedOwner() == p && screen_.estates().isOpen() && screen_.estates().forced())
+            sharePostedClose(); // the others' windows wait for it in his stream
     }
     // seg8:88C6 returns when the show ends: the player change goes on.
     if (balanceShown_ && !screen_.balance().active()) {
@@ -454,8 +457,14 @@ void GameWindow::updateFrame(int frame) {
         // announcement and Dr. Drago's placement are shown before the next call.
         // Recomp (round mp-net-turn2): every window, also for a network player's stop; the
         // host's step waits for his window's answer (HostClock).
+        // A forced sale ends only through its window: seg2:1618 -> seg1:4E39 runs a human's
+        // statistics in the modal loop seg6:0FB4 (seg1:50B0-50B4) until seg1:5748 destroys it
+        // (DS:3FB8 != 3); nextPlayer (seg2:161D) comes after. Recomp, a network game: a window
+        // closed on its predicted EndTurn proposes no AutoEndTurn while its game still has the
+        // forced sale, so a refused EndTurn reopens the window (predicted_close.hpp) instead
+        // of the turn ending past it (round mp-net-parity10).
         if (!modal_ && !moving_ && !screen_.title() && p >= 0 && !g.isComputer(p) && !awaitingOwner()
-            && g.phase() == Game::Phase::Arrived
+            && g.phase() == Game::Phase::Arrived && !g.forcedSale()
             && !estates.isOpen() && !townDialogDue && !g.hasNotices() && stopSequencesDone(stopSequences())
             && !g.yellowCardPending() && options_.openEstates < 0 && !options_.cardShop && play_.hostClock().propose(ClockKind::AutoEndTurn).event.result)
             report();

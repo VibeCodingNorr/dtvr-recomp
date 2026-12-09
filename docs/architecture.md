@@ -1418,10 +1418,31 @@ the branch.
   forced sale on the predicted EndTurn (round mp-net-parity5) and keeps it closed until the
   game's state ends it. Had the host refused that EndTurn (a stale revision, a state the
   prediction did not see), the forced sale stood in the game, but no window opened it again for
-  that turn. Now (`ForcedClose`, src/forced_close.hpp) the owner's machine reopens it when its
+  that turn. Now (`PredictedClose`, src/predicted_close.hpp) the owner's machine reopens it when its
   EndTurn's answer is a refusal (or the rule's false), every other window when its state has
   reached the revision of the owner's InputDone (after his commands, protocol 11) and the
   forced sale still stands in the same turn.
+- *The turn ended past a refused forced-sale EndTurn* (round mp-net-parity10, tester finding
+  F1 of parity8, reproduced with an injected StaleRevision). The closed window let the stop's
+  AutoEndTurn be proposed while the forced sale still stood, and `Game::endTurn` then ended
+  the forced sale and the turn without the window: the reopened window stayed open at the
+  owner during the next player's turn. rally.exe reaches nextPlayer (seg2:161D) only after
+  seg1:4E39 has returned, which runs a human's statistics in the modal loop seg6:0FB4
+  (seg1:50B0-50B4) until seg1:5748 destroys the window (DS:3FB8 != 3). Now no window proposes
+  AutoEndTurn while its game has the forced sale, and the host drops a queued AutoEndTurn
+  then (`HostClock::applies`): only the window's own EndTurn ends it, on every machine the
+  reopened window waits for it. The investment offer has no such step: nothing but the
+  window's Invest / decline (or a Würfeln, seg8:714C before the turn menu) ends it.
+  The same fault injection showed a second gap: a settled forced sale closes by the two
+  VK_BACK it posts to its dialog (seg1:5857 unlock, seg6:0F60(0x2EE), seg1:58A7 / 58BB), and
+  every machine posted its own. Those keys are no owner input, so no InputDone followed them:
+  the host's and the other clients' windows stayed closed after the refusal while the owner's
+  reopened, and his next key went to their main windows (RIGHTBTN). Now (protocol 26,
+  `InputKind::PostedClose`) the owner's machine posts them into its stream like a key of its
+  own; the others post them at that point (replayInput), and his InputDone after the EndTurn
+  lets every window reopen the forced sale with his (P10_S2: host and client close and reopen
+  in the same host frames, 0 REAL pairs). A computer's posted keys are dropped as before
+  (seg1:00D2).
 - *The rockfall's rock before its scene* (P5_F1e / P6_F1e: at (360, 360) at the client only).
   The client learnt of the close of the message before it (4201) with the host frame's input
   part, after its frame logic, so the event's message (5082) stood at the front for one drawn

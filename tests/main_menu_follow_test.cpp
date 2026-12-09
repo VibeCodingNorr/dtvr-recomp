@@ -2,6 +2,8 @@
 // Protocol 25 (round mp-net-parity9): the input owner's MAIN1 in a network game. The owner's
 // machine tells the others when his MAIN1 chain ends (InputKind::MainMenu: 0 back in the game,
 // 1066 SELPLAYER); the others hold their turn menu ONFIELD until then (src/main_menu_follow.hpp).
+// Protocol 26 (round mp-net-parity10): InputKind::PostedClose, the owner's posted VK_BACK of his
+// settled forced sale, decoded with key 0 only.
 #include "board.hpp"
 #include "main_menu_follow.hpp"
 #include "protocol.hpp"
@@ -27,7 +29,7 @@ bool decodeFrame(const std::vector<uint8_t>& frame, Message& out) {
 } // namespace
 
 int main() {
-    CHECK(kProtocolVersion == 25);
+    CHECK(kProtocolVersion >= 25);
     { // the owner's side: Hauptmenü, then back (Weiter spielen, the save dialog closed ...)
         MainMenuChain chain;
         CHECK(!chain.ended(false)); // no chain: nothing to tell
@@ -72,6 +74,16 @@ int main() {
         bad.key = 1062; // Spiel speichern is no window of the game
         Message out;
         CHECK(!decodeFrame(ProtocolCodec::encode(bad), out));
+        { // protocol 26: the owner's posted close of his settled forced sale, key 0 only
+            CHECK(kProtocolVersion >= 26);
+            InputMessage posted;
+            posted.slot = 2;
+            posted.kind = InputKind::PostedClose;
+            posted.revision = 12;
+            CHECK(decodeFrame(ProtocolCodec::encode(posted), out) && std::get<InputMessage>(out) == posted);
+            posted.key = 8;
+            CHECK(!decodeFrame(ProtocolCodec::encode(posted), out));
+        }
         std::vector<uint8_t> frame = ProtocolCodec::encode(InputMessage{});
         frame[4 + 1 + 1] = kInputKinds; // no such kind
         CHECK(!decodeFrame(frame, out));

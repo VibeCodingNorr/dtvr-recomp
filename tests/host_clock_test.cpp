@@ -57,6 +57,34 @@ Command make(const Authority& au, CommandKind kind, int client, int a = 0) {
 
 const std::array<uint8_t, kPlayerSlots> kTwoHumans{1, 1, 0, 0, 0, 0, 0, 0};
 
+// Plays the two humans (both of client 2) through the Authority until the current one is in a
+// forced sale (seg1:4E39): every stop buys what it can, the stop ends by AutoEndTurn.
+bool reachForcedSale(Authority& au) {
+    const Game& g = au.game();
+    for (int i = 0; i < 20000 && g.phase() != Game::Phase::GameOver; ++i) {
+        if (g.forcedSale()) return true;
+        if (g.phase() == Game::Phase::Statement) au.submit(make(au, CommandKind::CloseStatement, 2));
+        else if (g.phase() == Game::Phase::Risiko) au.submit(make(au, CommandKind::RisikoStop, 2));
+        else if (g.spinPending()) au.clock(ClockKind::FinishSpin);
+        else if (g.lastFieldPending()) au.clock(ClockKind::SettleLastField);
+        else if (g.obstacleQuestion().card >= 0) au.submit(make(au, CommandKind::AnswerObstacle, 2, 0));
+        else if (g.investmentOffer() != EventKind::None) au.submit(make(au, CommandKind::DeclineInvestment, 2));
+        else if (g.yellowCardPending()) au.submit(make(au, CommandKind::DiscardForCard, 2, 0));
+        else if (g.phase() == Game::Phase::Roll) au.submit(make(au, CommandKind::Roll, 2));
+        else if (g.phase() == Game::Phase::Move) {
+            if (!au.submit(make(au, CommandKind::Step, 2, int(Direction::Right))).accepted)
+                au.submit(make(au, CommandKind::PressReturn, 2, 1));
+        } else if (g.phase() == Game::Phase::Arrived) {
+            bool bought = false;
+            for (int e = 0; e < 4 && !bought; ++e) bought = au.submit(make(au, CommandKind::BuyProperty, 2, e)).ruleResult;
+            if (!bought) au.clock(ClockKind::AutoEndTurn);
+        } else {
+            au.clock(ClockKind::ComputerAdvance);
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 int main() {
@@ -218,6 +246,38 @@ int main() {
         CHECK(r.accepted);
         d.pressReturn(true);
         CHECK(SaveCodec::encode(g) == SaveCodec::encode(d));
+    }
+
+    // Round mp-net-parity10: a human's forced sale ends only through its window's EndTurn
+    // (seg2:1618 -> seg1:4E39, modal seg6:0FB4 until seg1:5748; nextPlayer seg2:161D after
+    // it). A queued AutoEndTurn is dropped while it stands; the refused EndTurn leaves the
+    // turn to the reopened window.
+    {
+        bool found = false;
+        for (uint16_t seed = 1; seed <= 60 && !found; ++seed) {
+            Game g(board, towns, kTwoHumans, 20, seed);
+            Authority au(g, kSession);
+            CHECK(au.assignRemote(0, 2) && au.assignRemote(1, 2));
+            if (!reachForcedSale(au)) continue;
+            found = true;
+            const int turn = g.turnSerial();
+            const ClockStep end{ClockKind::AutoEndTurn, CommandKind::Roll, 0, -1};
+            CHECK(g.phase() == Game::Phase::Arrived && !HostClock::applies(g, end));
+            HostClock clock(au, AckPolicy::Network);
+            const HostClock::Proposal p = clock.propose(end);
+            CHECK(!p.made && p.pending != 0);
+            std::vector<ClockEvent> made;
+            CHECK(clock.presentationDone(PresentationDone{p.pending, 2}, &made));
+            CHECK(made.empty() && clock.pending().empty() && g.forcedSale() && g.turnSerial() == turn);
+            Command stale = make(au, CommandKind::EndTurn, 2);
+            stale.expectedRevision = au.revision() + 1;
+            CHECK(au.submit(stale).reason == Rejection::StaleRevision && g.forcedSale() && g.turnSerial() == turn);
+            if (!g.forcedSaleLocked()) {
+                CHECK(au.submit(make(au, CommandKind::EndTurn, 2)).ruleResult);
+                CHECK(!g.forcedSale() && g.turnSerial() != turn);
+            }
+        }
+        CHECK(found);
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

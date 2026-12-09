@@ -414,12 +414,26 @@ void pendingOrder(bool windowFirst) {
     CHECK(pump([&] { return atHost.size() == 3 && host.heldInputs(peer) == 0; }));
     CHECK(atHost[2] == motion);
     client.sendInputDone(); // the motion's
+    // Protocol 26: the posted close of his forced sale is a press: his next input waits for
+    // its InputDone (after the EndTurn it produced).
+    atHost.clear();
+    InputMessage posted = key;
+    posted.kind = InputKind::PostedClose;
+    posted.key = 0;
+    client.sendInput(posted);
+    client.sendInput(second);
+    CHECK(pump([&] { return atHost.size() == 1 && host.heldInputs(peer) == 1; }));
+    CHECK(atHost[0] == posted);
+    client.sendInputDone();
+    CHECK(pump([&] { return atHost.size() == 2 && host.heldInputs(peer) == 0; }));
+    client.sendInputDone();
+    atHost.clear();
     owner = 1; // not his any more: dropped, and nothing waits for it
     client.sendInput(key);
     client.sendInput(second);
     client.sendInputDone();
-    CHECK(pump([&] { return doneAtHost.size() >= 5 && host.heldInputs(peer) == 0; }));
-    CHECK(atHost.size() == 3);
+    CHECK(pump([&] { return doneAtHost.size() >= 7 && host.heldInputs(peer) == 0; }));
+    CHECK(atHost.empty());
     owner = me;
     doneAtHost.clear();
     atHost.clear();
