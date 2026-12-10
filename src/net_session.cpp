@@ -64,9 +64,13 @@ void NetHostSession::update() {
             send(e.peer, AckMessage{e.peer, command.id, r});
         } else if (auto* d = std::get_if<PresentationDoneMessage>(&m)) {
             clock_.presentationDone(PresentationDone{d->done.pending, e.peer});
-        } else if (std::get_if<SnapshotRequestMessage>(&m)) {
-            published_ = ~0ull; // sent again below
-            sentShow_.reset();
+        } else if (auto* rq = std::get_if<SnapshotRequestMessage>(&m)) {
+            if (rq->resync) { // protocol 31: his mirror differed; only his state and mirror again
+                resync_.insert(e.peer);
+            } else {
+                published_ = ~0ull; // sent again below
+                sentShow_.reset();
+            }
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
             // Round mp-net-parity8: after a press of his whose InputDone has not come, it
             // waits (kMaxHeldInputs); taken, it is checked (takeInput).
@@ -156,6 +160,8 @@ void NetHostSession::relay(int except, const Message& m) {
 void NetHostSession::beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs) {
     tick_ = TickMessage{hostMs, presentationMs, sceneMs, false};
     relay(-1, tick_);
+    for (const auto& [peer, digest] : digests_) send(peer, digest);
+    digests_.clear();
 }
 
 void NetHostSession::beginEvents() {
@@ -176,7 +182,7 @@ void NetHostSession::announcePending() {
 void NetHostSession::publish(bool force) {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
     const bool showChanged = !sentShow_ || *sentShow_ != show_;
-    if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged) return;
+    if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged && resync_.empty()) return;
     const auto clock = std::chrono::steady_clock::now();
     if (!force && clock - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
     lastPublish_ = clock;
@@ -185,12 +191,19 @@ void NetHostSession::publish(bool force) {
     const int acting = Authority::actingSlot(game_);
     for (const auto& [peer, slot] : seats_) {
         if (lost_.count(slot)) continue;
-        PublicSnapshotMessage s;
-        s.revision = authority_.revision();
-        s.state.emplace(game_, slot);
-        if (changed) send(peer, s);
-        if (changed) // state and mirror only when the game changed (messages alone change none)
-            send(peer, MirrorMessage{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)});
+        // State and mirror only when the game changed (messages alone change none) or the
+        // peer's mirror differed (protocol 31).
+        const bool resync = resync_.count(peer) > 0;
+        if (changed || resync) {
+            PublicSnapshotMessage s;
+            s.revision = authority_.revision();
+            s.state.emplace(game_, slot);
+            send(peer, s);
+            MirrorMessage mirror{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)};
+            digests_[peer] = DigestMessage{mirror.revision, mirrorDigest(mirror.text)};
+            send(peer, mirror);
+            resyncsSent_ += resync;
+        }
         std::vector<Notice> mine = noticesFor(collected_, slot, acting);
         while (!mine.empty()) { // in frames of at most kMaxNotices
             const size_t n = std::min(mine.size(), kMaxNotices);
@@ -211,6 +224,7 @@ void NetHostSession::publish(bool force) {
         if (showChanged) send(peer, ShowMessage{show_}); // after the state it refers to
     }
     sentShow_ = show_;
+    resync_.clear();
     collected_.clear();
     cues_ = CuesMessage{};
 }
@@ -360,6 +374,7 @@ void NetClientSession::handle(Message& m) {
             } else {
                 mirrorRevision_ = mm->revision;
                 mirrored_ = true;
+                check_.mirrorTaken();
                 if (mirror_) { // round mp-net-parity9: when the host's drive saw these fields
                     FieldMark mark;
                     mark.since = driveSince_;
@@ -380,6 +395,11 @@ void NetClientSession::handle(Message& m) {
                 for (const FilmCue& f : c->films) SnapshotCodec::injectFilm(*mirror_, f);
                 for (const std::string& x : c->music) SnapshotCodec::injectMusic(*mirror_, x);
             }
+        } else if (const auto* d = std::get_if<DigestMessage>(&m)) {
+            if (mirror_ && mirrored_ // protocol 31: the host's digest of the mirror it sent
+                && check_.check(d->revision, d->digest, mirrorRevision_, [this] { return SnapshotCodec::hash(*mirror_); })
+                       == MirrorCheck::Verdict::Resync)
+                net_.send(0, ProtocolCodec::encode(SnapshotRequestMessage{revision_, true}));
         } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
             show_ = sh->show;
             ++showCount_;

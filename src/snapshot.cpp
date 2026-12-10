@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "snapshot.hpp"
 
+#include "mirror_check.hpp"
+
 #include "save.hpp"
 
 #include <algorithm>
@@ -370,13 +372,6 @@ bool SnapshotCodec::fill(Game& g, const std::string& text, std::string& error) {
     return true;
 }
 
-uint64_t SnapshotCodec::hash(const Game& game) {
-    uint64_t h = 1469598103934665603ull;
-    for (unsigned char c : encode(game)) {
-        h ^= c;
-        h *= 1099511628211ull;
-    }
-    return h;
-}
+uint64_t SnapshotCodec::hash(const Game& game) { return mirrorDigest(encode(game)); }
 
 } // namespace dtvr

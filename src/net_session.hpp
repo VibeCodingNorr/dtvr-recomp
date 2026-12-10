@@ -9,6 +9,7 @@
 #pragma once
 
 #include "host_clock.hpp"
+#include "mirror_check.hpp"
 #include "net_transport.hpp"
 #include "protocol.hpp"
 #include "snapshot.hpp"
@@ -95,8 +96,11 @@ public:
     // RECOMP (protocol 12): the start of the host window's frame with its clocks (sent before
     // anything else of the frame), and the start of its input part, which begins with the
     // state the frame logic made. See TickMessage.
+    // Protocol 31: after the frame's tick, each client gets the digest of the last mirror
+    // sent to it (DigestMessage), so its window has had a frame with that mirror.
     void beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs);
     void beginEvents();
+    uint64_t resyncsSent() const { return resyncsSent_; } // mirrors sent again on a client's request
 
 private:
     void relay(int except, const Message& m); // to every playing peer but `except`
@@ -108,6 +112,9 @@ private:
         bool holding() const;
     };
     std::map<int, PeerInput> peerInput_;
+    std::map<int, DigestMessage> digests_; // per peer: its last mirror's, sent with the next frame
+    std::set<int> resync_;                  // peers whose mirror goes out again (protocol 31)
+    uint64_t resyncsSent_ = 0;
     TickMessage tick_;
     void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();
@@ -174,6 +181,10 @@ public:
     void proposed(ClockKind kind);
     // Asks the host for its current state again (after the lobby, which took the stream).
     void requestSnapshot();
+    // RECOMP (protocol 31): the host's digests compared with the mirror (mirror_check.hpp);
+    // takeCheckLog: its lines for the log (never shown to the player).
+    const MirrorCheck& mirrorCheck() const { return check_; }
+    std::vector<std::string> takeCheckLog() { return check_.takeLog(); }
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
     uint32_t showCount() const { return showCount_; } // ShowMessages taken so far
@@ -257,6 +268,7 @@ private:
     std::function<void(int, uint64_t)> doneHook_;
     std::function<void(const InputMessage&)> ownHook_;
     std::function<bool(const ComputerStepMessage&)> stepHook_;
+    MirrorCheck check_;
     bool lost_ = false;
     std::string reason_;
 };

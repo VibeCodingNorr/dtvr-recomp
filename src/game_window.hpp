@@ -240,6 +240,7 @@ private:
     std::optional<Settings> localSettings_; // a client's own [Setup] while it shows the host's
     std::string lastTrace_;
     uint64_t tracedRevision_ = 0;
+    uint64_t tracedChecks_ = 0; // --net-trace: the digests compared, in hundreds (protocol 31)
     void traceRevision(const char* part); // --net-trace: the revision shown, with the frame's clock
     int shots_ = 0;        // --press Shot screenshots taken
     long long lastShotTick_ = -1; // --shot-every
