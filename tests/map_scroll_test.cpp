@@ -18,6 +18,15 @@ int main() {
         CHECK(viewZoomFactor(zoom, 8, 0, true) == 2);  // event place: seg6:2E54(2)
         CHECK(viewZoomFactor(zoom, 8, -1, false) == 1 && viewZoomFactor(zoom, 8, 8, false) == 1);
     }
+    {   // Zoom and origin change together (seg2:0431 then 044E): a turn player that changed
+        // after the frame's centring keeps the zoom of the centred player until the view is
+        // centred for the new one (round mp-net-zoom-frame).
+        const bool zoom[8] = {false, true, false, false, false, false, false, false};
+        CHECK(viewZoomPlayer(0, 1) == 0 && viewZoomFactor(zoom, 8, viewZoomPlayer(0, 1), false) == 1);
+        CHECK(viewZoomPlayer(1, 1) == 1 && viewZoomFactor(zoom, 8, viewZoomPlayer(1, 1), false) == 2);
+        CHECK(viewZoomPlayer(-1, 1) == 1); // not centred yet: the turn player
+        CHECK(viewZoomPlayer(-1, -1) == -1);
+    }
     const MapViewSize view{416, 416, false}; // 26 x 26 tiles
     // Centre: (p + 16 - size / 2) >> 4.
     TilePoint o = centredOrigin(2000, 1000, view);
