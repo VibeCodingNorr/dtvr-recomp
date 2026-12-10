@@ -42,6 +42,9 @@ void GameWindow::openLobby(bool hostGame) {
 
 void GameWindow::handleLobbyEvent(const SDL_Event& event) {
     const LobbyScreen::Result r = lobby_.handle(event, SDL_GetTicks());
+    if (options_.netTrace && event.type == SDL_KEYDOWN && lobby_.screen().mode() == LobbyScreen::Mode::Paused)
+        std::cerr << "TRACE pause key=" << SDL_GetKeyName(event.key.keysym.sym) << " focus=" << lobby_.screen().focus()
+                  << " result=" << int(r.kind) << "\n"; // developer aid: what the pause window took
     if (const int fx = r.kind == LobbyScreen::Result::Kind::None ? -1 : 2; fx >= 0) sound_.play(2, fx); // Plopp02
     switch (r.kind) {
     case LobbyScreen::Result::Kind::None: break;
@@ -52,7 +55,7 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
         break;
     case LobbyScreen::Result::Kind::Connect: {
         std::string error;
-        if (!lobby_.connect(r.address, r.port, lobbyHello(), play_.board(), towns_, error))
+        if (!joinGame(r.address, r.port, 0, error, true))
             lobby_.screen().note(error);
         break;
     }
@@ -76,6 +79,8 @@ void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
     if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
+    // Protocol 32: the credential stored before PLAYER handles the start.
+    if (LobbyClient* client = lobby_.client()) storeCredential(*client);
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)
     updateJoinDialog();  // the join dialog's LAN games (recomp)

@@ -32,7 +32,7 @@ namespace dtvr {
 constexpr uint16_t kDiscoveryPort = 41997;
 constexpr size_t kMaxPacketBytes = 256;
 constexpr size_t kMaxVersionBytes = 16;
-constexpr uint8_t kDiscoveryVersion = 2; // 2: LanAnswer::resumed
+constexpr uint8_t kDiscoveryVersion = 3; // 2: LanAnswer::resumed, 3: running, session
 
 struct LanQuery {
     uint32_t nonce = 0; // echoed by the answer (answers to another query are dropped)
@@ -45,6 +45,10 @@ struct LanAnswer {
     uint16_t tcpPort = 0;
     uint8_t freeDrivers = 0; // the lobby's open driver slots (a reopened game: its waiting ones)
     bool resumed = false;    // a saved network game reopened (format version 2)
+    // Format version 3 (recomp, rejoin.hpp): a running game whose network players lost their
+    // connection (freeDrivers: those drivers) and its session (the joiner's stored credential).
+    bool running = false;
+    uint64_t session = 0; // only for a running game, never 0 then
     std::string name;        // the host's name, UTF-8, at most kMaxNameBytes
     std::string version;     // the program version (VERSION), at most kMaxVersionBytes
 };
@@ -83,8 +87,9 @@ public:
     // `address` "" for every IPv4 address; null with `error` when the port cannot be bound.
     static std::unique_ptr<LanResponder> open(uint16_t port, std::string& error, const std::string& address = "");
     ~LanResponder();
-    // Answers the queries received since the last call with `answer` (nonce set per query).
-    void update(const LanAnswer& answer, uint32_t nowMs);
+    // Answers the queries received since the last call with `answer` (nonce set per query);
+    // `reply` false: reads them without an answer (a running game nobody can rejoin).
+    void update(const LanAnswer& answer, uint32_t nowMs, bool reply = true);
     uint16_t port() const { return port_; }
     static constexpr int kMaxAnswersPerSecond = 32;
 

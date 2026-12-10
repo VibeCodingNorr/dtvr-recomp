@@ -10,6 +10,7 @@
 #include "authority.hpp"
 #include "host_clock.hpp"
 #include "public_state.hpp"
+#include "rejoin.hpp"
 #include "show_skip.hpp"
 
 #include <array>
@@ -30,7 +31,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 30; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 32; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -84,6 +85,14 @@ constexpr uint16_t kProtocolVersion = 30; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     the host's window plays and its start)
                                          // 30: InputKind::ShowSkip (the input owner's key
                                          //     or click on a show, taken by the host)
+                                         // 31: Digest (the mirror's checksum per host
+                                         //     revision), SnapshotRequest.resync (a client's
+                                         //     mirror differed: mirror_check.hpp)
+                                         // 32: Credential, RejoinChallenge / RejoinProof,
+                                         //     JoinResult.refusal, Lobby.rejoined, RejoinView,
+                                         //     SessionEnd
+                                         //     (a lost network player takes his driver
+                                         //     back: rejoin.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -110,6 +119,12 @@ enum class MessageType : uint8_t {
     ViewPass = 19,
     Tick = 20,
     ComputerStep = 21,
+    Digest = 22,
+    Credential = 23,
+    RejoinView = 24,
+    RejoinChallenge = 25,
+    RejoinProof = 26,
+    SessionEnd = 27,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -138,13 +153,21 @@ struct PublicSnapshotMessage {
     std::optional<PublicState> state; // always set in a decoded message
 };
 struct NoticesMessage { std::vector<Notice> notices; }; // already filtered for the recipient
-struct SnapshotRequestMessage { uint64_t lastRevision = 0; };
+// `resync` (protocol 31): the client's mirror differed from the host's digest
+// (DigestMessage): only its PublicState and mirror are sent again, no show, no messages.
+struct SnapshotRequestMessage {
+    uint64_t lastRevision = 0;
+    bool resync = false;
+};
 // The host's answer to a joiner's Hello: refused (with the reason, German, for the
 // joiner's lobby) or accepted after the host confirmed him; `peer` is his number.
 struct JoinResultMessage {
     bool accepted = false;
     int peer = 0;
     std::string reason; // UTF-8, at most kMaxReasonBytes
+    // Protocol 32 (recomp): why a running game refused a rejoin (the joiner forgets a
+    // credential that will never take a driver back).
+    RejoinRefusal refusal = RejoinRefusal::None;
 };
 // The lobby as the host shows it, to every accepted peer after each change (stage B3).
 // Waiting (recomp, protocol 8): a reopened network game's slot that waits for the network
@@ -160,6 +183,42 @@ struct LobbyMessage {
     std::array<LobbySlot, 8> slots{};
     bool started = false;
     bool resumed = false; // recomp (protocol 8): a saved network game reopened by the host
+    bool rejoined = false; // recomp (protocol 32): the recipient took his lost driver back
+};
+// Protocol 32 (recomp, rejoin.hpp): the host's credential for the recipient's driver, sent
+// when the game starts (before the Lobby saying so). The joiner keeps it (rejoin_store.hpp)
+// and uses it only to answer that game's challenge; the token is never sent back.
+struct CredentialMessage {
+    uint64_t session = 0;
+    int slot = 0;
+    RejoinToken token{};
+};
+// Protocol 32 (recomp, rejoin.hpp): a running game's answer to a joiner's Hello, once per
+// connection: its session and a fresh random nonce. A lobby never sends it.
+struct RejoinChallengeMessage {
+    uint64_t session = 0; // never 0
+    RejoinNonce nonce{};
+};
+// The joiner's answer: his driver and HMAC-SHA256(token, nonce || session || driver)
+// (rejoinProof), or none (`present` false: no credential for that session).
+struct RejoinProofMessage {
+    bool present = false;
+    int slot = 0;
+    RejoinProof proof{};
+};
+// Protocol 32 (recomp): the host ends the network game for good (its user left it), on the
+// running session's connections only: the joiners forget their stored credentials.
+struct SessionEndMessage {};
+// Protocol 32 (recomp): a rejoined player's window runs (its SnapshotRequest); sent to every
+// client before the state that follows it. The host window's windows of the stop that open
+// from the game's state at most once (the town dialog, the card shop) and its slot window:
+// the rejoined window opens only those the host shows (the others were closed here before he
+// was back); the other windows close the rejoined player's own windows that they show (their
+// local selections are not in the state) so they open again as his new window opens them.
+constexpr uint8_t kRejoinTown = 1, kRejoinShop = 2, kRejoinSlot = 4, kRejoinWindows = 7;
+struct RejoinViewMessage {
+    int slot = 0;        // the rejoined driver
+    uint8_t windows = 0; // kRejoin* bits: shown by the host's window now
 };
 constexpr size_t kMaxReasonBytes = 128;
 // The host waits for the recipient's view before a clock step (HostClock, network policy):
@@ -183,6 +242,14 @@ struct CuesMessage {
     std::vector<std::string> music;
 };
 constexpr size_t kMaxCues = 256;
+// RECOMP (protocol 31): the checksum of the mirror the host sent the recipient at `revision`
+// (mirrorDigest of its text, mirror_check.hpp), sent with the host's next frame. The
+// client compares it with its own mirror's (SnapshotCodec::hash) and asks for a resync
+// when they differ.
+struct DigestMessage {
+    uint64_t revision = 0;
+    uint64_t digest = 0;
+};
 // A card film's frames shown: an FLC holds at most 65,535 frames (uint16 header field),
 // a cue at most 100 loops (the Cues decoder).
 constexpr int32_t kMaxFilmFrames = 65535 * 100;
@@ -462,7 +529,9 @@ using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMess
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
-                             ViewPassMessage, TickMessage, ComputerStepMessage>;
+                             ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage,
+                             CredentialMessage, RejoinViewMessage, RejoinChallengeMessage, RejoinProofMessage,
+                             SessionEndMessage>;
 
 class ProtocolCodec {
 public:

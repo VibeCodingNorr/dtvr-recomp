@@ -141,10 +141,39 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (const Notice& n : m->notices) writeNotice(o, n);
     } else if (const auto* m = std::get_if<SnapshotRequestMessage>(&message)) {
         wire::u64(o, m->lastRevision);
+        wire::u8(o, m->resync);
+    } else if (const auto* m = std::get_if<DigestMessage>(&message)) {
+        wire::u64(o, m->revision);
+        wire::u64(o, m->digest);
+    } else if (const auto* m = std::get_if<RejoinViewMessage>(&message)) {
+        if (m->slot < 0 || m->slot >= kPlayerSlots || m->windows > kRejoinWindows)
+            throw std::length_error("protocol: rejoin view");
+        wire::u8(o, uint8_t(m->slot));
+        wire::u8(o, m->windows);
+    } else if (const auto* m = std::get_if<CredentialMessage>(&message)) {
+        if (m->session == 0 || m->slot < 0 || m->slot >= kRejoinSlots) throw std::length_error("protocol: credential");
+        wire::u64(o, m->session);
+        wire::u8(o, uint8_t(m->slot));
+        o.insert(o.end(), m->token.begin(), m->token.end());
+    } else if (std::holds_alternative<SessionEndMessage>(message)) {
+        // no payload
+    } else if (const auto* m = std::get_if<RejoinChallengeMessage>(&message)) {
+        if (m->session == 0) throw std::length_error("protocol: challenge without a session");
+        wire::u64(o, m->session);
+        o.insert(o.end(), m->nonce.begin(), m->nonce.end());
+    } else if (const auto* m = std::get_if<RejoinProofMessage>(&message)) {
+        if (m->present && (m->slot < 0 || m->slot >= kRejoinSlots)) throw std::length_error("protocol: proof slot");
+        wire::u8(o, m->present);
+        if (m->present) {
+            wire::u8(o, uint8_t(m->slot));
+            o.insert(o.end(), m->proof.begin(), m->proof.end());
+        }
     } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
+        if (m->refusal > RejoinRefusal::GivenToHost) throw std::length_error("protocol: refusal");
         wire::u8(o, m->accepted);
         wire::i32(o, m->peer);
         wire::str(o, m->reason, kMaxReasonBytes);
+        wire::u8(o, uint8_t(m->refusal));
     } else if (const auto* m = std::get_if<LobbyMessage>(&message)) {
         wire::i32(o, m->you);
         for (const LobbySlot& s : m->slots) {
@@ -154,6 +183,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         }
         wire::u8(o, m->started);
         wire::u8(o, m->resumed);
+        wire::u8(o, m->rejoined);
     } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
         wire::u64(o, m->pending);
         wire::u8(o, uint8_t(m->kind));
@@ -385,14 +415,62 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::SnapshotRequest: {
         SnapshotRequestMessage m;
-        ok = r.u64(m.lastRevision);
+        ok = r.u64(m.lastRevision) && r.flag(m.resync);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Digest: {
+        DigestMessage m;
+        ok = r.u64(m.revision) && r.u64(m.digest);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::RejoinView: {
+        RejoinViewMessage m;
+        uint8_t slot = 0;
+        ok = r.u8(slot) && slot < kPlayerSlots && r.u8(m.windows) && m.windows <= kRejoinWindows;
+        m.slot = slot;
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Credential: {
+        CredentialMessage m;
+        uint8_t slot = 0;
+        ok = r.u64(m.session) && m.session != 0 && r.u8(slot) && slot < kRejoinSlots;
+        m.slot = slot;
+        for (uint8_t& b : m.token) ok = ok && r.u8(b);
         put(std::move(m));
         break;
     }
     case MessageType::JoinResult: {
         JoinResultMessage m;
+        uint8_t refusal = 0;
         ok = r.flag(m.accepted) && r.i32(m.peer, 0, kMaxClient) && r.str(m.reason, kMaxReasonBytes)
-             && validUtf8(m.reason);
+             && validUtf8(m.reason) && r.u8(refusal) && refusal <= uint8_t(RejoinRefusal::GivenToHost);
+        m.refusal = RejoinRefusal(refusal);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::SessionEnd:
+        ok = true;
+        put(SessionEndMessage{});
+        break;
+    case MessageType::RejoinChallenge: {
+        RejoinChallengeMessage m;
+        ok = r.u64(m.session) && m.session != 0;
+        for (uint8_t& b : m.nonce) ok = ok && r.u8(b);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::RejoinProof: {
+        RejoinProofMessage m;
+        ok = r.flag(m.present);
+        if (ok && m.present) {
+            uint8_t slot = 0;
+            ok = r.u8(slot) && slot < kRejoinSlots;
+            m.slot = slot;
+            for (uint8_t& b : m.proof) ok = ok && r.u8(b);
+        }
         put(std::move(m));
         break;
     }
@@ -405,7 +483,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
                  && r.str(s.name, kMaxNameBytes) && validUtf8(s.name);
             s.kind = LobbySlotKind(kind);
         }
-        ok = ok && r.flag(m.started) && r.flag(m.resumed);
+        ok = ok && r.flag(m.started) && r.flag(m.resumed) && r.flag(m.rejoined);
         put(std::move(m));
         break;
     }

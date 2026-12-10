@@ -227,6 +227,7 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         g.takeSounds();
         g.takeFilms();
         g.takeMusic();
+        if (iterations % 3 == 0) host.beginFrame(uint32_t(iterations), 0, 0); // protocol 31: the digests
         host.update();
         for (Player& p : players) {
             if (!p.session) continue;
@@ -257,6 +258,7 @@ void playGame(uint16_t seed, int dropAt, int stages) {
                 int(g.phase()), (unsigned long long)au.revision(), int(paused));
     CHECK(g.phase() == Game::Phase::GameOver);
     if (dropAt >= 0) CHECK(paused && handed);
+    CHECK(host.resyncsSent() == 0);
     // Every client has the host's state for its slot.
     for (int k = 0; k < 200; ++k) {
         host.update();
@@ -280,6 +282,10 @@ void playGame(uint16_t seed, int dropAt, int stages) {
         CHECK(p.mirror->deck().remaining() == int(g.shopOffers().size()));
         CHECK(p.mirror->sessionRandom().state() != g.sessionRandom().state() || g.sessionRandom().state() == 1);
         CHECK(p.notices > 0 && p.sounds > 0);
+        // Protocol 31: the host's digests were compared with the mirror throughout the game
+        // and never differed (the mirror's snapshot again equals the text the host sent).
+        CHECK(p.session->mirrorCheck().checked() > 20);
+        CHECK(p.session->mirrorCheck().mismatches() == 0 && p.session->mirrorCheck().resyncs() == 0);
         if (&p == &players[0]) {
             int answered = 0;
             for (uint64_t id : forged)

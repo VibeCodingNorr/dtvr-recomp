@@ -9,11 +9,14 @@
 #include "lan_discovery.hpp"
 #include "net_transport.hpp"
 #include "protocol.hpp"
+#include "rejoin.hpp"
 
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dtvr {
@@ -102,6 +105,13 @@ public:
                         const std::string& address = "");
     // What a discovery answer says now (name, versions, edition, data, free drivers, port).
     LanAnswer discoveryAnswer() const;
+    // RECOMP (protocol 32, rejoin.hpp): the credentials of the network players' drivers,
+    // issued at start(); the session's running game is answered on the LAN while `lost`
+    // drivers wait for their players (updateRunning, per frame of the running game).
+    RejoinTable& rejoin() { return rejoin_; }
+    const HelloMessage& hello() const { return mine_; }
+    bool english() const { return english_; }
+    void updateRunning(uint32_t nowMs, int lost);
 
 private:
     LobbyHost(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
@@ -130,6 +140,8 @@ private:
     uint32_t helloMs_ = kHelloMs;
     std::unique_ptr<LanResponder> discovery_;
     std::string programVersion_;
+    RejoinTable rejoin_;
+    int lost_ = 0; // a running game's drivers waiting for their players (the LAN answer)
 };
 
 class LobbyClient {
@@ -148,6 +160,15 @@ public:
     const LobbyMessage& lobby() const { return lobby_; }
     int peer() const { return peer_; }
     NetTransport& transport() { return *net_; }
+    // RECOMP (protocol 32): the host's credential for this joiner's driver (once, when the
+    // game starts) and the host as joined (the stored record's address and port).
+    std::optional<RejoinCredential> takeCredential() { return std::exchange(credential_, std::nullopt); }
+    // The stored credential for this host (before the first update): it answers a running
+    // game's challenge of the same session with its proof, never with the token. A lobby
+    // sends no challenge and learns nothing of it.
+    void setRejoinKey(const RejoinCredential& key) { key_ = key; }
+    const std::string& address() const { return address_; }
+    uint16_t port() const { return port_; }
 
 private:
     LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
@@ -161,6 +182,13 @@ private:
     std::string reason_;
     LobbyMessage lobby_;
     int peer_ = 0;
+    std::optional<RejoinCredential> credential_;
+    bool credentialSeen_ = false; // one per connection, only before the start
+    std::optional<RejoinCredential> key_;
+    bool proofSent_ = false; // a running game's challenge came: no new credential on this connection
+    void answerChallenge(const RejoinChallengeMessage& c);
+    std::string address_;
+    uint16_t port_ = 0;
 };
 
 } // namespace dtvr

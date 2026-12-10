@@ -24,6 +24,7 @@ struct JoinGameRow {
     std::string address;
     uint16_t port = 0;
     bool selectable = true;
+    uint64_t session = 0; // a running game's session (recomp, rejoin.hpp): the stored credential
 };
 
 class JoinForm {

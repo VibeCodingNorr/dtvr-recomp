@@ -9,8 +9,10 @@
 #pragma once
 
 #include "host_clock.hpp"
+#include "mirror_check.hpp"
 #include "net_transport.hpp"
 #include "protocol.hpp"
+#include "rejoin.hpp"
 #include "snapshot.hpp"
 #include "vehicle_legs.hpp"
 
@@ -43,6 +45,9 @@ public:
     const std::set<int>& lostSlots() const { return lost_; }
     bool giveToComputer(int slot); // only where a computer can take over (not inside a human's move)
     bool giveToHost(int slot);     // the host's user plays it on
+    // Protocol 32: the host ends the network game for good (to every client of the game; the
+    // transport sends it before it closes): their rejoin credentials are of no use any more.
+    void endSession() { relay(-1, SessionEndMessage{}); }
     std::vector<std::string> takeNotes();
     void setEnglish(bool english) { english_ = english; }
     // The clients' updates go out at most every `ms` (default 50 ms), all of one change
@@ -95,10 +100,56 @@ public:
     // RECOMP (protocol 12): the start of the host window's frame with its clocks (sent before
     // anything else of the frame), and the start of its input part, which begins with the
     // state the frame logic made. See TickMessage.
+    // Protocol 31: after the frame's tick, each client gets the digest of the last mirror
+    // sent to it (DigestMessage), so its window has had a frame with that mirror.
     void beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs);
     void beginEvents();
+    uint64_t resyncsSent() const { return resyncsSent_; } // mirrors sent again on a client's request
+
+    // RECOMP (protocol 32, net_session_rejoin.cpp; docs/architecture.md "rejoining"): a
+    // connection to the running game is a candidate: a Hello that matches `mine`
+    // (ProtocolCodec::mismatch) gets a challenge (the session and a fresh nonce), and a proof
+    // of a lost driver's token for it (`table`'s prove) takes that driver back on the new
+    // connection (the authority, the seats, the clock's waiting steps); every other is refused
+    // with the reason and closed. Without a table every connection of the running game is
+    // closed (as before protocol 32).
+    void setRejoin(RejoinTable* table, const HelloMessage& mine) {
+        rejoin_ = table;
+        mine_ = mine;
+    }
+    // The rejoined player's window has asked for the state (its session runs now): `slot`,
+    // its new connection. The host's window sends him what only it holds (its open messages).
+    void setRejoinHook(std::function<void(int slot, int peer)> hook) { rejoinHook_ = std::move(hook); }
+    uint64_t rejoins() const { return rejoins_; }
+    static constexpr size_t kMaxCandidates = 8;          // connections waiting for their Hello
+    static constexpr uint32_t kCandidateHelloMs = 10000; // for the Hello and the proof, then closed
+    // Notices for one peer (a rejoined window's open messages), in frames of kMaxNotices.
+    void sendNotices(int peer, std::vector<Notice> notices);
+    // The host window's view for a rejoined window, to every client (before the state).
+    void shareRejoinView(const RejoinViewMessage& view) { relay(-1, view); }
 
 private:
+    using Clock = std::chrono::steady_clock;
+    void candidateEvent(const NetEvent& e);
+    void refuseCandidate(int peer, const std::string& reason, RejoinRefusal refusal = RejoinRefusal::None);
+    void refuseRejoin(int peer, RejoinRefusal why);
+    void readmit(int peer, int slot);
+    void closeCandidates();
+    LobbyMessage lobbyFor(int peer) const;
+    struct Candidate {
+        int peer = 0;
+        Clock::time_point since;
+        bool challenged = false; // its Hello was answered with `nonce` (one proof only)
+        RejoinNonce nonce{};
+    };
+    std::vector<Candidate> candidates_;
+    std::vector<std::pair<int, Clock::time_point>> closing_; // refused: closed after the answer went out
+    RejoinTable* rejoin_ = nullptr;
+    HelloMessage mine_;
+    std::set<int> rejoinedPeers_; // readmitted, their window's SnapshotRequest not yet here
+    std::function<void(int, int)> rejoinHook_;
+    uint64_t rejoins_ = 0;
+
     void relay(int except, const Message& m); // to every playing peer but `except`
     void takeInput(int peer, int slot, InputMessage in); // checked, then to the window and relayed
     void takeHeldInputs(int peer, int slot);
@@ -108,6 +159,9 @@ private:
         bool holding() const;
     };
     std::map<int, PeerInput> peerInput_;
+    std::map<int, DigestMessage> digests_; // per peer: its last mirror's, sent with the next frame
+    std::set<int> resync_;                  // peers whose mirror goes out again (protocol 31)
+    uint64_t resyncsSent_ = 0;
     TickMessage tick_;
     void publish(bool force = false); // `force`: not held back by the interval
     void announcePending();
@@ -151,6 +205,9 @@ public:
 
     void update();
     bool lost() const { return lost_; }
+    // Protocol 32: the host ended the network game (SessionEndMessage on this session's
+    // connection): the rejoin credential is of no use any more.
+    bool sessionEnded() const { return sessionEnded_; }
     const std::string& reason() const { return reason_; }
     int slot() const { return slot_; }
     // The last state the host sent (none before the first) and its revision.
@@ -174,6 +231,10 @@ public:
     void proposed(ClockKind kind);
     // Asks the host for its current state again (after the lobby, which took the stream).
     void requestSnapshot();
+    // RECOMP (protocol 31): the host's digests compared with the mirror (mirror_check.hpp);
+    // takeCheckLog: its lines for the log (never shown to the player).
+    const MirrorCheck& mirrorCheck() const { return check_; }
+    std::vector<std::string> takeCheckLog() { return check_.takeLog(); }
     // The host window's presentations as last told (none before the first ShowMessage).
     const ShowState* show() const { return show_ ? &*show_ : nullptr; }
     uint32_t showCount() const { return showCount_; } // ShowMessages taken so far
@@ -189,6 +250,8 @@ public:
     void sendInputDone();
     void sendViewPass(const ViewPassMessage& pass);
     void setViewPassHook(std::function<void(const ViewPassMessage&)> hook) { viewPassHook_ = std::move(hook); }
+    // Protocol 32: a rejoined player's window runs (the host window's windows then).
+    void setRejoinViewHook(std::function<void(const RejoinViewMessage&)> hook) { rejoinViewHook_ = std::move(hook); }
     // The input hook returns false when the window keeps the input until its presentation
     // has reached the owner's point: the host's later messages wait (in order) until release().
     void setInputHooks(std::function<bool(const InputMessage&)> input, std::function<void(int, uint64_t)> done) {
@@ -254,10 +317,13 @@ private:
     bool held_ = false;
     std::function<bool(const InputMessage&)> inputHook_;
     std::function<void(const ViewPassMessage&)> viewPassHook_;
+    std::function<void(const RejoinViewMessage&)> rejoinViewHook_;
     std::function<void(int, uint64_t)> doneHook_;
     std::function<void(const InputMessage&)> ownHook_;
     std::function<bool(const ComputerStepMessage&)> stepHook_;
+    MirrorCheck check_;
     bool lost_ = false;
+    bool sessionEnded_ = false;
     std::string reason_;
 };
 

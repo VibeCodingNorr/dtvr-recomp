@@ -49,6 +49,8 @@ void GameWindow::startHostSession(LobbyHost& host) {
     netHost_->setInputOwner([this] { return sharedOwner(); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
+    netHost_->setRejoin(&host.rejoin(), host.hello()); // protocol 32 (game_window_rejoin.cpp)
+    netHost_->setRejoinHook([this](int slot, int peer) { rejoinedPlayer(slot, peer); });
     ownerBusy_ = false;
     ownerAwait_ = 0;
 }
@@ -73,6 +75,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
     netClient_->setComputerStepHook([this](const ComputerStepMessage& m) { return takeComputerStep(m); });
+    netClient_->setRejoinViewHook([this](const RejoinViewMessage& m) { rejoinView(m); }); // protocol 32
+    rejoinView_.reset();
     heldComputerStep_.reset();
     if (lobby_.screen().mode() == LobbyScreen::Mode::Paused) lobby_.screen().close(); // its pause is over
     ownerBusy_ = false;
@@ -95,7 +99,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     screen_.setup().close(); // PLAYER as the joiner's window (recomp)
     setupClient_ = false;
     menu_.close();
-    startGame(!client.lobby().resumed); // a reopened game goes on without the start's announcement
+    if (client.lobby().rejoined) std::cerr << "Netzwerkspiel: Fahrer " << slot + 1 << " zurück\n"; // protocol 32
+    startGame(!client.lobby().resumed); // a reopened (or rejoined) game goes on without the start's announcement
 }
 
 // RECOMP: the host window's skippable presentations for the clients (ShowState): how many
@@ -215,8 +220,12 @@ void GameWindow::traceNet() {
       << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
       << " rev=" << play_.host().revision();
     o << " shop=" << screen_.cardShop().isOpen() << " cops=" << computerOps_; // the computer's window steps
-    if (netClient_) o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+    if (netClient_) {
+        o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+        o << " desync=" << netClient_->mirrorCheck().mismatches() << "/" << netClient_->mirrorCheck().resyncs(); // protocol 31
+    }
     if (netHost_) {
+        o << " resyncs=" << netHost_->resyncsSent(); // protocol 31: mirrors sent again
         o << " held=" << netHost_->heldInputs(); // held + 1000 per peer whose press waits for InputDone
         o << " pending=";
         for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
@@ -259,6 +268,7 @@ void GameWindow::updateNet() {
         netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
+        updateRejoin(); // protocol 32: a lost driver back, the LAN answer of the running game
         if (netHost_->paused()) { // the owner's machine is gone: his windows with it (protocol 28)
             unsigned lost = 0;
             for (int slot : netHost_->lostSlots()) lost |= 1u << (slot & 7);
@@ -273,11 +283,21 @@ void GameWindow::updateNet() {
         updateHeldReplay(); // a held input whose point this window has reached now
         updateHeldComputerStep(); // a computer's window step held until the drive is there
         netClient_->update();
+        // Protocol 31: a mirror that differed from the host's digest and its resync, in the
+        // log only (stderr), never in the window.
+        for (const std::string& line : netClient_->takeCheckLog())
+            std::cerr << "NET t=" << SDL_GetTicks() << " " << line << "\n";
+        if (const MirrorCheck& c = netClient_->mirrorCheck(); options_.netTrace && (c.checked() + 99) / 100 != tracedChecks_) {
+            tracedChecks_ = (c.checked() + 99) / 100; // --net-trace: the first comparison, then every hundred
+            std::cerr << "TRACE t=" << SDL_GetTicks() << " digests checked=" << c.checked() << " skipped=" << c.skipped()
+                      << " differed=" << c.mismatches() << " resyncs=" << c.resyncs() << "\n";
+        }
         screen_.followFieldMarks(netClient_->takeFieldMarks()); // the states' drive times (round mp-net-parity9)
         if (!mirrorAnimsRestarted_ && netClient_->mirrored()) { // the host's game is here
             mirrorAnimsRestarted_ = true;
             screen_.restartVehicleAnimations();
         }
+        adoptRejoinView(); // protocol 32: a rejoined window's first mirror
         if (const TickMessage* f = netClient_->frame()) // the host frame shown: its clocks
             screen_.followFrame(f->hostMs, f->presentationMs, f->sceneMs, SDL_GetTicks());
         traceRevision(netClient_->frameTaken() ? "frame" : "frame-none");
@@ -286,6 +306,10 @@ void GameWindow::updateNet() {
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
+            // Protocol 32: the host ended the game (SessionEnd on this session's connection) or
+            // the game is over: the stored credential would never take the driver back. A
+            // closed or silent connection alone keeps it (the host may wait for him).
+            if (netClient_->sessionEnded() || play_.game().phase() == Game::Phase::GameOver) forgetCredential();
             // The host's end of the victory ends its session (openTitle): the show is over.
             if (screen_.victory().active() && screen_.victory().following()) {
                 screen_.victory().stop();
@@ -364,6 +388,7 @@ void GameWindow::followHostSettings(const ShowState& host) {
 
 void GameWindow::endNetworkGame() {
     if (!netHost_ && !netClient_) return;
+    if (netHost_) netHost_->endSession(); // protocol 32: for good (the title, the game's end)
     netHost_.reset();
     netClient_.reset();
     play_.input().setRemote({}, -1);
@@ -398,6 +423,7 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
     if (!netHost_) return;
     const bool done = r.kind == LobbyScreen::Result::Kind::GiveComputer ? netHost_->giveToComputer(r.slot)
                                                                        : netHost_->giveToHost(r.slot);
+    if (options_.netTrace) std::cerr << "TRACE pause answer=" << int(r.kind) << " slot=" << r.slot << " done=" << done << "\n";
     if (done) {
         std::array<std::string, kPlayerSlots> seats = play_.game().networkSeats(); // no longer a network
         seats[size_t(r.slot & 7)].clear();                                          // player's slot
@@ -424,7 +450,9 @@ void GameWindow::followHostPause(uint8_t lostSlots) {
     const bool shown = pause.mode() == LobbyScreen::Mode::Paused && !pause.pauseAnswers();
     const bool waits = lostSlots != 0 && sharedOwner() != remoteSlot_ && !screen_.title();
     if (ownerWindows_.lostWith(lostSlots)) closeOwnerWindows(); // a lost owner's windows (protocol 28)
-    if (waits && !lobby_.isOpen()) {
+    // Protocol 32: a driver back while another is still missing: the window names that one.
+    const bool stale = shown && waits && !(lostSlots & (1u << (pause.pausedSlot() & 7)));
+    if (waits && (!lobby_.isOpen() || stale)) {
         int slot = 0;
         while (!(lostSlots & (1u << slot))) ++slot;
         pause.openPause(slot, play_.game().playerName(slot), false);

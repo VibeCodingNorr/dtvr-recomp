@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <map>
+#include <thread>
 #include <chrono>
 #include <cstring>
 
@@ -364,6 +365,7 @@ void NetTransport::run() {
             }
             bool gone = false;
             if (re & (POLLIN | POLLHUP | POLLERR)) {
+                std::string closed; // the other side's end, after the frames read before it
                 for (int reads = 0; reads < kReadsPerPass; ++reads) { // the rest in the next pass
                     const ssize_t n = ::recv(c.fd.get(), buffer.data(), buffer.size(), 0);
                     if (n > 0) {
@@ -371,14 +373,11 @@ void NetTransport::run() {
                         c.reader.push(buffer.data(), size_t(n));
                         continue;
                     }
-                    if (n == 0) { m.drop(i, NetEvent::Kind::Disconnected, "Verbindung beendet"); gone = true; }
-                    else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-                        m.drop(i, NetEvent::Kind::Disconnected, systemError("recv"));
-                        gone = true;
-                    }
+                    if (n == 0) closed = "Verbindung beendet";
+                    else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) closed = systemError("recv");
                     break;
                 }
-                if (!gone) {
+                {
                     bool ok = true, within = true;
                     while (within && ok) {
                         auto body = c.reader.next(ok);
@@ -393,6 +392,7 @@ void NetTransport::run() {
                     }
                     if (!ok) { m.drop(i, NetEvent::Kind::Error, "ungueltiger Rahmen"); gone = true; }
                     else if (!within) { m.drop(i, NetEvent::Kind::Disconnected, "zu viele unverarbeitete Nachrichten"); gone = true; }
+                    else if (!closed.empty()) { m.drop(i, NetEvent::Kind::Disconnected, closed); gone = true; }
                 }
             }
             if (gone) continue;
@@ -433,6 +433,42 @@ void NetTransport::run() {
             }
             ++i;
         }
+    }
+    // Stopping: what was queued still goes out, at most 0.3 s (a session's last message,
+    // protocol 32's SessionEnd).
+    {
+        std::lock_guard<std::mutex> lock(m.mutex);
+        for (auto& [peer, frame] : m.outgoing)
+            for (auto& c : m.conns)
+                if (c->id == peer && !c->connecting) c->out.insert(c->out.end(), frame.begin(), frame.end());
+        m.outgoing.clear();
+    }
+    std::vector<int> open; // the established connections
+    for (auto& c : m.conns)
+        if (!c->connecting) open.push_back(c->fd.get());
+    const Clock::time_point until = Clock::now() + ms(300);
+    for (bool left = true; left && Clock::now() < until;) {
+        left = false;
+        for (auto& c : m.conns) {
+            if (c->connecting || c->sent >= c->out.size()) continue;
+            const ssize_t n = ::send(c->fd.get(), c->out.data() + c->sent, c->out.size() - c->sent, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (n > 0) c->sent += size_t(n);
+            else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) c->sent = c->out.size(); // gone
+            left = left || c->sent < c->out.size();
+        }
+        if (left) std::this_thread::sleep_for(ms(5));
+    }
+    // Their end follows the data (FIN), and what the other side still sends is read until it
+    // closes too: a close with unread data would reset the connection and could drop the
+    // last message at the other side. Within the same 0.3 s.
+    for (int fd : open) ::shutdown(fd, SHUT_WR);
+    while (!open.empty() && Clock::now() < until) {
+        for (size_t i = 0; i < open.size();) {
+            const ssize_t n = ::recv(open[i], buffer.data(), buffer.size(), MSG_DONTWAIT);
+            if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) open.erase(open.begin() + long(i));
+            else ++i;
+        }
+        if (!open.empty()) std::this_thread::sleep_for(ms(5));
     }
     m.conns.clear(); // closes the sockets
 }

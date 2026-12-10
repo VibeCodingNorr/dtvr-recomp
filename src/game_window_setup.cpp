@@ -319,7 +319,7 @@ void GameWindow::updateJoinDialog() {
         lanBrowser_->update(SDL_GetTicks());
         for (const LanGame& g : lanBrowser_->games(kJoinGamesShown))
             rows.push_back({g.address + ":" + std::to_string(g.answer.tcpPort), g.label(english), g.address,
-                            g.answer.tcpPort, g.selectable()});
+                            g.answer.tcpPort, g.selectable(), g.answer.session});
         note = !lanBrowser_->searched() ? (english ? "Searching the network for games ..." : "Suche Spiele im Netzwerk ...")
                : english ? "No game found on the network (UDP port " + std::to_string(options_.netPort) + ")."
                          : "Kein Spiel im Netzwerk gefunden (UDP-Port " + std::to_string(options_.netPort) + ").";
@@ -342,11 +342,13 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
     }
     std::string address, error;
     uint16_t port = kDefaultPort;
+    uint64_t session = 0; // a running game's (protocol 32): the stored credential for it
     if (r == JoinForm::Result::ConnectGame) { // Ok on a game found on the LAN
         const JoinGameRow* game = join.form().focusedGame();
         if (!game) return;
         address = game->address;
         port = game->port;
+        session = game->session;
     } else if (r == JoinForm::Result::Connect) { // Ok on the fields
         if (!join.form().target(address, port, error, lobbyEnglish())) {
             pushLobbyDialog(player_lobby::LobbyDialogs::notice(error));
@@ -359,7 +361,7 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
     }
     lobby_.screen().setName(join.form().field(JoinForm::kName)); // the Hello's name (lobbyHello)
     ++clientSerial_; // a new connection: its end is told once
-    if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, false)) {
+    if (!joinGame(address, port, session, error, false)) {
         pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
                                                            + error));
         return;

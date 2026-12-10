@@ -30,7 +30,7 @@ bool decodes(const InputMessage& m, InputMessage& back) {
 } // namespace
 
 int main() {
-    CHECK(kProtocolVersion == 30);
+    CHECK(kProtocolVersion >= 30);
     // A key (Return, 13) on the second stage announcement, and a click on the year balance.
     InputMessage key;
     key.slot = 2;

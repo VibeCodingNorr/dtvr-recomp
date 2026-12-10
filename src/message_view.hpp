@@ -38,6 +38,7 @@ public:
     bool question() const { return !queue_.empty() && queue_.front().buttons == 4; }
     int frontText() const { return queue_.empty() ? 0 : queue_.front().text; }
     const Notice* front() const { return queue_.empty() ? nullptr : &queue_.front(); }
+    const std::deque<Notice>& queued() const { return queue_; } // recomp: a rejoined window gets them
     // A message of an event place at this cell waits behind the open one (Notice::focusX /
     // focusY), or one with a text in [first, last] does.
     bool waitsAt(int cellX, int cellY) const {

@@ -34,16 +34,22 @@ std::vector<std::string> NetHostSession::takeNotes() {
 }
 
 void NetHostSession::update() {
+    closeCandidates(); // protocol 32: refused or silent connections of the running game
     std::vector<NetEvent> events;
     net_.poll(events);
     for (NetEvent& e : events) {
         const int slot = slotOf(e.peer);
-        if (slot < 0) continue; // not a player of this game
+        if (slot < 0) { // not a player of this game: a rejoin's candidate (net_session_rejoin.cpp)
+            candidateEvent(e);
+            continue;
+        }
         if (e.kind == NetEvent::Kind::Disconnected || e.kind == NetEvent::Kind::Error) {
             const SlotControl& c = authority_.control(slot);
             peerInput_.erase(e.peer); // nothing of his waits any more
+            rejoinedPeers_.erase(e.peer);
             if (c.controller == Controller::RemoteHuman && c.client == e.peer && !lost_.count(slot)) {
                 lost_.insert(slot);
+                if (rejoin_) rejoin_->lost(slot); // his credential takes the driver back
                 const std::string who = game_.playerName(slot);
                 notes_.push_back(english_ ? who + " has lost the connection. The game waits."
                                           : who + " hat die Verbindung verloren. Das Spiel wartet.");
@@ -64,9 +70,18 @@ void NetHostSession::update() {
             send(e.peer, AckMessage{e.peer, command.id, r});
         } else if (auto* d = std::get_if<PresentationDoneMessage>(&m)) {
             clock_.presentationDone(PresentationDone{d->done.pending, e.peer});
-        } else if (std::get_if<SnapshotRequestMessage>(&m)) {
-            published_ = ~0ull; // sent again below
-            sentShow_.reset();
+        } else if (auto* rq = std::get_if<SnapshotRequestMessage>(&m)) {
+            if (rq->resync) { // protocol 31: his mirror differed; only his state and mirror again
+                resync_.insert(e.peer);
+            } else {
+                published_ = ~0ull; // sent again below
+                sentShow_.reset();
+                if (rejoinedPeers_.erase(e.peer)) { // protocol 32: a rejoined window runs now
+                    for (const PendingStep& p : clock_.pending()) // its waiting steps are told again
+                        if (p.client == e.peer && !p.done) announced_.erase(p.id);
+                    if (rejoinHook_) rejoinHook_(slot, e.peer);
+                }
+            }
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
             // Round mp-net-parity8: after a press of his whose InputDone has not come, it
             // waits (kMaxHeldInputs); taken, it is checked (takeInput).
@@ -149,13 +164,15 @@ void NetHostSession::takeHeldInputs(int peer, int slot) {
 
 void NetHostSession::relay(int except, const Message& m) {
     const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
-    for (const auto& [peer, seat] : seats_)
-        if (peer != except && !lost_.count(seat)) net_.send(peer, frame);
+    for (const auto& [peer, seat] : seats_) // a rejoined window gets the stream once it runs (protocol 32)
+        if (peer != except && !lost_.count(seat) && !rejoinedPeers_.count(peer)) net_.send(peer, frame);
 }
 
 void NetHostSession::beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs) {
     tick_ = TickMessage{hostMs, presentationMs, sceneMs, false};
     relay(-1, tick_);
+    for (const auto& [peer, digest] : digests_) send(peer, digest);
+    digests_.clear();
 }
 
 void NetHostSession::beginEvents() {
@@ -176,7 +193,7 @@ void NetHostSession::announcePending() {
 void NetHostSession::publish(bool force) {
     const bool cues = !cues_.sounds.empty() || !cues_.films.empty() || !cues_.music.empty();
     const bool showChanged = !sentShow_ || *sentShow_ != show_;
-    if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged) return;
+    if (published_ == authority_.revision() && collected_.empty() && !cues && !showChanged && resync_.empty()) return;
     const auto clock = std::chrono::steady_clock::now();
     if (!force && clock - lastPublish_ < std::chrono::milliseconds(interval_)) return; // bundled with the next
     lastPublish_ = clock;
@@ -184,13 +201,20 @@ void NetHostSession::publish(bool force) {
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);
     for (const auto& [peer, slot] : seats_) {
-        if (lost_.count(slot)) continue;
-        PublicSnapshotMessage s;
-        s.revision = authority_.revision();
-        s.state.emplace(game_, slot);
-        if (changed) send(peer, s);
-        if (changed) // state and mirror only when the game changed (messages alone change none)
-            send(peer, MirrorMessage{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)});
+        if (lost_.count(slot) || rejoinedPeers_.count(peer)) continue;
+        // State and mirror only when the game changed (messages alone change none) or the
+        // peer's mirror differed (protocol 31).
+        const bool resync = resync_.count(peer) > 0;
+        if (changed || resync) {
+            PublicSnapshotMessage s;
+            s.revision = authority_.revision();
+            s.state.emplace(game_, slot);
+            send(peer, s);
+            MirrorMessage mirror{authority_.revision(), SnapshotCodec::encodeFor(game_, slot, shuffle_++)};
+            digests_[peer] = DigestMessage{mirror.revision, mirrorDigest(mirror.text)};
+            send(peer, mirror);
+            resyncsSent_ += resync;
+        }
         std::vector<Notice> mine = noticesFor(collected_, slot, acting);
         while (!mine.empty()) { // in frames of at most kMaxNotices
             const size_t n = std::min(mine.size(), kMaxNotices);
@@ -211,6 +235,7 @@ void NetHostSession::publish(bool force) {
         if (showChanged) send(peer, ShowMessage{show_}); // after the state it refers to
     }
     sentShow_ = show_;
+    resync_.clear();
     collected_.clear();
     cues_ = CuesMessage{};
 }
@@ -223,6 +248,7 @@ bool NetHostSession::giveToComputer(int slot) {
     const int client = authority_.control(slot).client;
     if (!authority_.assignComputer(slot)) return false;
     lost_.erase(slot);
+    if (rejoin_) rejoin_->handedOver(slot, true); // no network player's driver any more
     clock_.release(client); // his steps no longer wait (recomp)
     return true;
 }
@@ -231,6 +257,7 @@ bool NetHostSession::giveToHost(int slot) {
     const int client = authority_.control(slot).client;
     if (!lost_.count(slot) || !authority_.assignLocal(slot)) return false;
     lost_.erase(slot);
+    if (rejoin_) rejoin_->handedOver(slot, false);
     clock_.release(client); // his steps no longer wait: the host's window answers them (recomp)
     return true;
 }
@@ -258,6 +285,10 @@ void NetClientSession::update() {
             continue;
         }
         if (const auto* t = std::get_if<TickMessage>(&m)) noteTick(*t);
+        if (std::holds_alternative<SessionEndMessage>(m)) { // protocol 32: at once, no frame follows it
+            sessionEnded_ = true;
+            continue;
+        }
         inbox_.push_back(std::move(m));
     }
     frameTaken_ = false;
@@ -360,6 +391,7 @@ void NetClientSession::handle(Message& m) {
             } else {
                 mirrorRevision_ = mm->revision;
                 mirrored_ = true;
+                check_.mirrorTaken();
                 if (mirror_) { // round mp-net-parity9: when the host's drive saw these fields
                     FieldMark mark;
                     mark.since = driveSince_;
@@ -380,6 +412,11 @@ void NetClientSession::handle(Message& m) {
                 for (const FilmCue& f : c->films) SnapshotCodec::injectFilm(*mirror_, f);
                 for (const std::string& x : c->music) SnapshotCodec::injectMusic(*mirror_, x);
             }
+        } else if (const auto* d = std::get_if<DigestMessage>(&m)) {
+            if (mirror_ && mirrored_ // protocol 31: the host's digest of the mirror it sent
+                && check_.check(d->revision, d->digest, mirrorRevision_, [this] { return SnapshotCodec::hash(*mirror_); })
+                       == MirrorCheck::Verdict::Resync)
+                net_.send(0, ProtocolCodec::encode(SnapshotRequestMessage{revision_, true}));
         } else if (auto* sh = std::get_if<ShowMessage>(&m)) {
             show_ = sh->show;
             ++showCount_;
@@ -392,6 +429,8 @@ void NetClientSession::handle(Message& m) {
             }
         } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
             if (viewPassHook_) viewPassHook_(*v);
+        } else if (const auto* rv = std::get_if<RejoinViewMessage>(&m)) {
+            if (rejoinViewHook_) rejoinViewHook_(*rv); // protocol 32
         } else if (auto* cs = std::get_if<ComputerStepMessage>(&m)) {
             if (stepHook_ && !stepHook_(*cs)) held_ = true;
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {

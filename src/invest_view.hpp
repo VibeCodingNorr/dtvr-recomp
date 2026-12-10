@@ -30,6 +30,9 @@ public:
     void open(bool professor, const std::string& offer, double cash, Uint32 now = 0);
     void close() { open_ = false; }
     bool isOpen() const { return open_; }
+    // Recomp (protocol 32): the selection as open() sets it, for a rejoined network player
+    // whose new window opens the offer afresh.
+    void restartChoice(double cash) { state_.reset(cash); }
     Uint32 openedAt() const { return openedAt_; }
     void restartWait(Uint32 now) { openedAt_ = now; } // a window in front of it (messages) held it
     using Result = InvestOffer::Result; // amount 0: declined; sound on channel 2

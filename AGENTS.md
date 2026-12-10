@@ -130,8 +130,12 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
   its network thread (B2); `src/lobby.{hpp,cpp}` and `src/lobby_screen.{hpp,cpp}` (no SDL) the
   network lobby's host / client logic and window content, `src/lobby_view.{hpp,cpp}` its window
   and `src/game_window_lobby.cpp` its place in the game window (B3); `src/net_session.{hpp,cpp}`
-  (no SDL) the running network game of host and client (B4a); `src/snapshot_mirror.cpp` the
-  client's redacted mirror of the host's game and its message / cue queues (B4b);
+  (no SDL) the running network game of host and client (B4a) with `src/net_session_rejoin.cpp` the
+  host's admission of a lost player rejoining (protocol 32), `src/rejoin.{hpp,cpp}` (no SDL) the
+  rejoin credential and the host's table, `src/rejoin_store.{hpp,cpp}` (no SDL) the joiner's stored
+  credentials and `src/game_window_rejoin.cpp` the rejoin in the game window; `src/snapshot_mirror.cpp` the
+  client's redacted mirror of the host's game and its message / cue queues (B4b) with
+  `src/mirror_check.{hpp,cpp}` (no SDL) its digest check and resync (protocol 31);
   `src/game_window_net.cpp` the running network game in the window (client mirror, host pause) and `src/game_window_share.cpp` the input owner's window input on every machine (protocol 11) with `src/owner_windows.hpp` (no SDL) the owner's MAIN1, save dialog, options and quit question shown at the other machines (protocol 28); `src/new_game_choice.{hpp,cpp}` (no SDL) the recomp choice Einzelspieler / Mehrspieler before PLAYER and `src/player_lobby.{hpp,cpp}` (no SDL) PLAYER as the host's lobby and the joiner's window, `src/join_form.{hpp,cpp}` (no SDL) and `src/join_view.{hpp,cpp}` the join dialog (LAN games, address, port, name) in the save dialog's scheme with `src/lan_discovery.{hpp,cpp}` (no SDL) the LAN game discovery over UDP, both in the window through `src/game_window_setup.cpp` (PLAYER's input);
   `src/local_input.{hpp,cpp}` (no SDL): this machine's commands, which the game window
   and `--play` send through `PlayView::input()` (stage A2).
@@ -142,7 +146,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/ne_strings.{hpp,cpp}`: RT_STRING, RT_MENU and `PAL` palette reader for the language file and Windows-1252 conversion.
 - `src/layout.{hpp,cpp}`: original window geometry; `src/panel.{hpp,cpp}`: player info panel
   contents (both no SDL).
-- `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
+- `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check and the HMAC of the rejoin proof;
   `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with, `src/texture_upload.{hpp,cpp}` the streaming textures of all pictures (SDL 3.4's software renderer loses a static blended texture after a clipped scaled copy); `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
   with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`

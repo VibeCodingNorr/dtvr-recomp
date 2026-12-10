@@ -271,6 +271,7 @@ public:
     std::vector<FilmCue> takeFilms() { std::vector<FilmCue> f; f.swap(films_); return f; }
     std::vector<std::string> takeMusic() { std::vector<std::string> cues; cues.swap(music_); return cues; }
     std::vector<Notice> takeNotices() { std::vector<Notice> n; n.swap(notices_); return n; }
+    const std::vector<Notice>& queuedNotices() const { return notices_; } // not taken yet (recomp: a rejoin)
     // The notices numbered below `seq`; later ones stay queued (they follow a sequence window).
     std::vector<Notice> takeNoticesBefore(int seq);
     bool hasNoticesBefore(int seq) const {

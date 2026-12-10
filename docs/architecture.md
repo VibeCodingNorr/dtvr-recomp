@@ -78,7 +78,8 @@ authority boundary without requiring a network socket.
 2. Add a host/join lobby over LAN with direct address entry and explicit player
    slot assignment. Later add discovery and local-machine naming.
 3. Add reconnect using session identity, a reconnect credential and an authoritative
-   snapshot. Pause on player disconnect by default; AI replacement is an explicit
+   snapshot (done, protocol 32: "Network game: rejoining after a lost connection" below).
+   Pause on player disconnect by default; AI replacement is an explicit
    host decision. Agree a deadline policy before timed multiplayer is enabled.
 4. Support saved multiplayer sessions, preserving slot ownership and rules.
 5. Extend transport to Internet play through a host code (user decision
@@ -692,6 +693,158 @@ the right button (seg8:99DC) clear DS:A6F2.
   does nothing (`if (netClient_) return;` in the show branches of `handleEvent`).
 - `tests/show_skip_test.cpp` (codec, malformed forms, the host's rule) and
   `tests/net_session_test.cpp` (a press of his stream).
+
+### Network game: desync check (protocol 31, round mp-net-desync, 2026-12-10; recomp)
+
+User decision 2026-12-09 (modernisation after hotseat parity, point 1): host and clients
+compare a checksum of the authoritative state the client mirrors, not of the picture, and a
+client whose mirror differs takes a fresh one from the host without the player noticing. No
+rule of rally.exe is involved (a single-machine game has nothing to compare).
+
+- What is compared: the mirror (`SnapshotCodec::encodeFor`, "Stand B4b1"), the redacted
+  snapshot the client's window reads, so the hidden parts (generator, deck, countdowns,
+  computer plans, others' investments) are equal by construction. The digest is
+  `mirrorDigest` (`src/mirror_check.hpp`, no SDL), the 64-bit FNV-1a steps of
+  `SnapshotCodec::hash` over the text: the host hashes the mirror text it sends, the client
+  `SnapshotCodec::hash` of its mirror (the snapshot again; the message and cue queues are
+  not part of it). `tests/net_session_test.cpp` checks over complete loopback games that the
+  two never differ without interference (decode and encode of a mirror are exact), and
+  `tests/mirror_check_test.cpp` that the mirror made again from a mirror equals the host's.
+- When: once per mirror, i.e. per host revision sent to that client (and per resync). The
+  host keeps the digest of the last mirror per peer and sends it (`DigestMessage`) right after
+  the tick of its next frame (`NetHostSession::beginFrame`), so the client's window has had a
+  frame with that mirror. A digest whose revision is not the mirror's any more (a newer
+  mirror came) is skipped, never compared against a different state.
+- Resync: a difference sends `SnapshotRequestMessage` with `resync` set. The host then sends
+  that client alone its PublicState and mirror again with the next update (no ShowState, no
+  messages, no cues, nothing to the other clients); `applyMirror` keeps the client's queues,
+  so no message, sound or show is repeated, and the window draws the corrected state as any
+  mirror. The host's game is only read (its own window and hotseat games are unchanged).
+- Bounds (`MirrorCheck`): one request until a mirror has come; after `kMaxResyncs` (3)
+  differences without a match in between, one log line and no further request until a
+  digest matches again, so a lasting difference never reloads for ever. The new frames are
+  bounded like every other (two u64; the flag 0 / 1).
+- Visible only in the log: the client writes `NET t=… desync: mirror differs …`,
+  `… resync n/3 requested …`, `… mirror equal to the host's again …` and the give-up line to
+  stderr; with `--net-trace` also `TRACE … digests checked= skipped= differed= resyncs=` (the
+  first comparison, then every hundred), `desync=differed/resyncs` in the client's trace line
+  and `resyncs=` in the host's. Nothing reaches the window.
+- Checked in a two-process run with a scratch build whose client renamed a player in its
+  mirror once (revision 12): detected at the next frame, resynced, equal again 81 ms later;
+  the picture digests (`stampcmp_digest.py`) show no difference. With the change made to
+  every mirror the client asked three times and then stopped.
+
+### Network game: rejoining after a lost connection (protocol 32, round mp-net-rejoin, 2026-12-10; recomp)
+
+User decision 2026-12-09 (modernisation point 2): a network player whose connection was lost
+starts the program again, joins the running game (a LAN row or the address in the join dialog)
+and gets his driver back in the middle of the game, with the whole current state, and the game
+goes on. No rule of rally.exe is involved (one screen has nobody to rejoin). Delivery step 3
+above ("reconnect using session identity, a reconnect credential and an authoritative
+snapshot") is this.
+
+- *Credential* (`src/rejoin.hpp`, no SDL): when the host starts the game (`LobbyHost::start`)
+  each network player's driver gets a random 128-bit token, and the host session a random
+  64-bit id, both from `std::random_device` (never from the game's generator, whose draws
+  decide the game). The joiner takes one `CredentialMessage` (session, driver, token) per
+  connection, only after the host accepted him and before the Lobby that starts his game (a
+  rejoining connection takes none), and keeps it (`src/rejoin_store.hpp`): one file per host
+  session in `$XDG_DATA_HOME/dtvr-recomp/network` (`session-<id>.txt`, mode 0600 set explicitly
+  in a 0700 directory, written through a fresh temporary file (`O_EXCL | O_NOFOLLOW`, an orphan
+  removed first) and renamed, at most 16 kept, the oldest pruned; the format is exact and
+  bounded, numbers checked before they could overflow, links and other files skipped). A
+  relative `XDG_DATA_HOME` is ignored; without an absolute one or `HOME` nothing is stored
+  ("keine Rückkehr möglich", never the working directory).
+- *Rejoining, challenge and proof*: the token never leaves the joiner's machine again. The Hello
+  is the plain one of every join. A running game (`NetHostSession`,
+  `src/net_session_rejoin.cpp`) takes a connection as a candidate (at most 8 at once, 10 s for
+  Hello and proof), checks the Hello (edition / rules / data as in the lobby) and answers it,
+  once per connection, with `RejoinChallengeMessage` (its session and a fresh random 256-bit
+  nonce from `std::random_device`). The joiner (`LobbyClient`, given the stored credential by
+  `GameWindow::joinGame`: for a LAN row the record of the session its answer names, for a typed
+  address the newest record of that address and port) answers one challenge: when it names the
+  session of his credential with `RejoinProofMessage` (his driver and HMAC-SHA256(token, nonce
+  || session || driver), `rejoinProof`, `src/sha256.hpp` with RFC 4231 tests), otherwise with
+  none. The host computes the same HMAC (`RejoinTable::prove`, compared in constant time, for a
+  driver without a token as well) and the driver's state decides. A lobby sends no challenge,
+  so a lobby host learns nothing of a credential. A proof of a lost driver takes it back: the
+  authority's owner, the seat, the clock steps waiting for his view (`HostClock::retarget`,
+  told to him again once his window runs) and the pause end when no driver is lost any more
+  (the host's pause question closes; a client's pause window names the driver still missing).
+  He gets JoinResult and a Lobby with `rejoined` (and `resumed`: no start announcement), his
+  window starts as a client's (`startClientSession`) and asks for the state as at any start.
+  Every other answer is refused with its reason (JoinResult with `refusal`, the connection
+  closed 0.5 s later): none ("Das Spiel hat begonnen.", as before), a wrong proof ("kein Fahrer
+  dieses Spiels gehört dir"), a driver still connected, a driver the host gave to a computer or
+  drives himself. The last two follow the documented rule that such a driver "is no network
+  player's any more" (section "Reopening a saved network game"); handing him back to a
+  rejoining human is not decided (open question for the user).
+- *Forgetting a credential*: only what comes from the game's own session counts, on the
+  connection the credential was given on or a rejoin was proved on: the host's
+  `SessionEndMessage` (protocol 32, sent when the host's user leaves the network game for the
+  title or quits the program; the transport still sends what is queued when it stops, ends
+  with FIN and reads until the other side closes, so no reset drops it; and frames read in
+  one pass with the other side's end are now handed on before the Disconnected, which before
+  dropped them), or the
+  game over (`Phase::GameOver` in the mirror). A closed or silent connection alone keeps the
+  record (the host idles a connection out after 15 s, a laptop asleep comes back to a game that
+  waits for him), and nothing an unproved connection says (a challenge, a refusal) removes it.
+  Otherwise a record goes when it is older than 7 days (`RejoinStore::kMaxAgeSeconds`, not read
+  any more and removed at the next save) or the oldest beyond 16. A refused rejoin (a driver
+  given to a computer or the host) keeps the record; each further try is refused with the reason.
+- *Trust model*: the LAN game has no encryption and no host authentication. The proof keeps
+  the token from anyone who only listens or only claims the session (its id is public in the
+  LAN answer): a false host learns an answer to its own nonce, useless for any other
+  connection. It removes no stored credential by merely answering or refusing; but a false host
+  that speaks the protocol, is chosen by the player and accepts him into a game can end that
+  "session" with SessionEnd and so delete his record (the LAN trust model: the player trusts
+  the host he picks). Not covered: a machine in the middle that relays the real host's
+  challenge in that very connection (it could take the driver, as it
+  could read and change the whole unencrypted game anyway), and availability: anyone on the
+  LAN can occupy the 8 candidate places or answer the discovery in the host's name and so
+  delay a rejoin, and a lost record (another machine, a cleared data directory) cannot be
+  recovered. The credential protects the driver from other players, not the network from an
+  attacker.
+- *The rejoined window*: once it asks for the state (its SnapshotRequest) the host sends it the
+  messages its window still shows or has not taken (they went out while he was away) and to every
+  client a `RejoinViewMessage` (protocol 32) with the host window's stop windows that open from
+  the state at most once (town dialog, card shop) and whether its slot window runs, then the
+  state and the mirror as always. Until then he gets nothing of the stream (the lobby would drop
+  it). The rejoined window opens only those windows the host shows (a town dialog the host had
+  closed in this stop stays closed, a spin whose window had closed is not shown again); the
+  presentations follow the host's counts (`ShowState::follow`: a running announcement, finish,
+  year balance or film is shown and follows the host's progress, a finished one is skipped).
+  When the rejoined player is the one whose input is taken, every other window (the host's
+  included) closes what his old machine's input had opened there (menus, the card window,
+  Statistik, Übersicht, the stop's town dialog and card shop; their selections are in no state)
+  and lets them open again from the state, as his new window opens them, sets an open
+  investment offer's selection back to its start (Ja, 10,000; the new window opens the offer
+  from its message again) and awaits no input of his old machine any more.
+- *LAN*: a running game whose network players lost their connection answers the discovery
+  again (format version 3: `LanAnswer::running` and its session) with those drivers as the free
+  ones: "Helmut Pohl – laufendes Spiel, 1 Fahrer fehlt". Otherwise a started game is not found,
+  as before.
+- *Saved network games* still match their network players by name (section "Reopening a saved
+  network game"); a save does not carry the credentials (open point: it would need the save
+  format to hold private tokens and the mirror to drop them).
+- Not rebuilt / known limits: a window that only shows a view (Umfeld's scrolling) keeps its
+  state at the other machines; a client whose old
+  connection is still half-open (no FIN, e.g. a cable pulled) is refused as "still connected"
+  until the host's transport drops it (15 s without data).
+- Tests: `tests/rejoin_test.cpp` (HMAC-SHA256 against RFC 4231, the proof, a false host with the
+  game's session that gets no usable token, the credential once and only before the start (also
+  with a stored key of an earlier game), SessionEnd heard before the close and a plain close
+  that is no end, the records' age, the
+  default directory, overflowing numbers, a planted temporary file; tokens, the table's verdicts, the store's format, bounds,
+  permissions and pruning, the frames' round trips and refusals, the LAN answer, the clock's
+  retarget, the credential at the start, and over loopback a lost client refused without, with a
+  wrong or foreign token and another edition, then back with his token: the pause over, his
+  commands taken, the mirror equal to the host's game; a second connection with the same token
+  refused, a driver given to the host refused). The host's pause question takes its keys in
+  every phase (`handleEvent`: before every game window); `--net-trace` writes each key it takes
+  and each answer (`TRACE pause key=… focus=… result=…`, `TRACE pause answer=… done=…`, done=0
+  for the computer inside the lost player's own move: "Jetzt nicht"). A scripted run must press
+  them after the loss and before its own `--frames` end.
 
 ### Network game: the network player's own turn (2026-12-02, user play test; recomp)
 
@@ -1649,8 +1802,9 @@ ended inside his move: the host's window asked, "Ein Computer fährt weiter" was
 on and Bert's window followed (and showed the notice meanwhile, P8_L5); the host's autosave
 kept both network players, and the next start resumed it with Bert and Carl rejoining by name
 and Carl's turn going on (P8_L6). The input hold was active (`--net-trace` held=1001) and each
-time released within one host frame or two. Not supported, as documented: rejoining a running
-game (only a saved one is reopened). Saving with MAIN1 was not run (the autosave was resumed).
+time released within one host frame or two. Not supported then, as documented: rejoining a running
+game (only a saved one was reopened; since protocol 32 it is, see "rejoining after a lost
+connection"). Saving with MAIN1 was not run (the autosave was resumed).
 
 ### Network game: host frames taken at once, the card shop's cleared entry (round mp-net-parity9)
 

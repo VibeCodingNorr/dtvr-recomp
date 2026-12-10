@@ -55,6 +55,7 @@ public:
         focus_ = answers ? 1 : 0;
     }
     bool pauseAnswers() const { return pauseAnswers_; }
+    int pausedSlot() const { return pausedSlot_; }
     Mode mode() const { return mode_; }
     bool isOpen() const { return mode_ != Mode::Closed; }
 

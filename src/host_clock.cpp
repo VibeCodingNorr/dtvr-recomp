@@ -74,6 +74,11 @@ void HostClock::release(int client) {
         if (q.client == client) q.done = true;
 }
 
+void HostClock::retarget(int client, int to) {
+    for (PendingStep& q : pending_)
+        if (q.client == client && !q.done) q.client = to;
+}
+
 bool HostClock::applies(const Game& game, const ClockStep& step) {
     switch (step.kind) {
     case ClockKind::FinishSpin: return game.spinPending();
