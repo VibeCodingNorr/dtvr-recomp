@@ -349,8 +349,8 @@ LobbyClient::LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& 
     : net_(std::move(net)), mine_(mine), board_(board), towns_(towns) {}
 
 // Protocol 32: a running game asks for the proof of a driver, once per connection. Only the
-// stored credential of that session answers (HMAC over the host's nonce); a credential of
-// another session at this address belongs to a game that is over there.
+// stored credential of that session answers (HMAC over the host's nonce); nothing is
+// forgotten on what an unproved host says.
 void LobbyClient::answerChallenge(const RejoinChallengeMessage& c) {
     if (proofSent_ || state_ != State::WaitingApproval) return;
     proofSent_ = true;
@@ -359,8 +359,6 @@ void LobbyClient::answerChallenge(const RejoinChallengeMessage& c) {
         proof.present = true;
         proof.slot = key_->slot;
         proof.proof = rejoinProof(key_->token, c.nonce, c.session, key_->slot);
-    } else if (key_) {
-        forgotten_ = key_->session;
     }
     net_->send(0, ProtocolCodec::encode(proof));
 }
@@ -399,16 +397,14 @@ void LobbyClient::update() {
                     state_ = State::Refused;
                     reason_ = r->reason;
                     net_->disconnect(0);
-                    const RejoinRefusal f = r->refusal; // protocol 32: refused for good
-                    if (key_ && proofSent_
-                        && (f == RejoinRefusal::WrongToken || f == RejoinRefusal::GivenToComputer
-                            || f == RejoinRefusal::GivenToHost))
-                        forgotten_ = key_->session;
+                    // Protocol 32: a refusal (and its `refusal`) comes on a connection not yet
+                    // proved to be the game's host: the stored credential is kept.
                 }
             } else if (const auto* c = std::get_if<CredentialMessage>(&m)) {
                 // Protocol 32: once per connection, from the host that accepted him, before
-                // the Lobby that starts the game; a rejoining connection gets none.
-                if (!credentialSeen_ && !key_ && state_ == State::Joined && !lobby_.started)
+                // the Lobby that starts the game; a rejoining connection (it was challenged)
+                // gets none. A stored key of an earlier game does not matter here.
+                if (!credentialSeen_ && !proofSent_ && state_ == State::Joined && !lobby_.started)
                     credential_ = RejoinCredential{c->session, c->slot, c->token};
                 credentialSeen_ = true;
             } else if (const auto* c = std::get_if<RejoinChallengeMessage>(&m)) {

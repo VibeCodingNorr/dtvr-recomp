@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <fstream>
 #include <sstream>
@@ -169,6 +170,9 @@ fs::path defaultRejoinDirectory() {
     return {};
 }
 
+RejoinStore::RejoinStore(fs::path directory, int64_t now)
+    : directory_(std::move(directory)), now_(now != 0 ? now : int64_t(std::time(nullptr))) {}
+
 fs::path RejoinStore::fileOf(uint64_t session) const { return directory_ / ("session-" + hex64(session) + ".txt"); }
 
 bool RejoinStore::save(const RejoinRecord& record, std::string& error) const {
@@ -189,12 +193,16 @@ bool RejoinStore::save(const RejoinRecord& record, std::string& error) const {
     }
     fs::permissions(directory_, fs::perms::owner_all, fs::perm_options::replace, ec); // private session data
     if (!writePrivate(fileOf(record.credential.session), rejoin_codec::encode(record), error)) return false;
-    const std::vector<RejoinRecord> all = records();
+    std::vector<uint64_t> expired;
+    const std::vector<RejoinRecord> all = scan(&expired);
     for (size_t i = kMaxRecords; i < all.size(); ++i) remove(all[i].credential.session);
+    for (uint64_t session : expired) remove(session); // older than kMaxAgeSeconds
     return true;
 }
 
-std::vector<RejoinRecord> RejoinStore::records() const {
+std::vector<RejoinRecord> RejoinStore::records() const { return scan(nullptr); }
+
+std::vector<RejoinRecord> RejoinStore::scan(std::vector<uint64_t>* expired) const {
     std::vector<RejoinRecord> out;
     if (directory_.empty()) return out;
     std::error_code ec;
@@ -208,8 +216,10 @@ std::vector<RejoinRecord> RejoinStore::records() const {
         ++seen;
         std::string text;
         RejoinRecord r;
-        if (readSmall(it->path(), text) && rejoin_codec::decode(text, r) && fileOf(r.credential.session) == it->path())
-            out.push_back(r);
+        if (!readSmall(it->path(), text) || !rejoin_codec::decode(text, r) || fileOf(r.credential.session) != it->path())
+            continue;
+        if (fresh(r)) out.push_back(r);
+        else if (expired) expired->push_back(r.credential.session);
     }
     std::sort(out.begin(), out.end(), [](const RejoinRecord& a, const RejoinRecord& b) {
         return a.savedAt != b.savedAt ? a.savedAt > b.savedAt : a.credential.session > b.credential.session;
@@ -220,7 +230,8 @@ std::vector<RejoinRecord> RejoinStore::records() const {
 std::optional<RejoinRecord> RejoinStore::forSession(uint64_t session) const {
     std::string text;
     RejoinRecord r;
-    if (session == 0 || directory_.empty() || !readSmall(fileOf(session), text) || !rejoin_codec::decode(text, r) || r.credential.session != session)
+    if (session == 0 || directory_.empty() || !readSmall(fileOf(session), text) || !rejoin_codec::decode(text, r) || r.credential.session != session
+        || !fresh(r))
         return std::nullopt;
     return r;
 }

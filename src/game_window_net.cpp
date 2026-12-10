@@ -306,10 +306,10 @@ void GameWindow::updateNet() {
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
-            // Protocol 32: the host ended the game (its program closed the connection) or the
-            // game is over: the stored credential would never take the driver back. A failing
-            // network keeps it (the game waits for him there).
-            if (netClient_->hostClosed() || play_.game().phase() == Game::Phase::GameOver) forgetCredential();
+            // Protocol 32: the host ended the game (SessionEnd on this session's connection) or
+            // the game is over: the stored credential would never take the driver back. A
+            // closed or silent connection alone keeps it (the host may wait for him).
+            if (netClient_->sessionEnded() || play_.game().phase() == Game::Phase::GameOver) forgetCredential();
             // The host's end of the victory ends its session (openTitle): the show is over.
             if (screen_.victory().active() && screen_.victory().following()) {
                 screen_.victory().stop();
@@ -388,6 +388,7 @@ void GameWindow::followHostSettings(const ShowState& host) {
 
 void GameWindow::endNetworkGame() {
     if (!netHost_ && !netClient_) return;
+    if (netHost_) netHost_->endSession(); // protocol 32: for good (the title, the game's end)
     netHost_.reset();
     netClient_.reset();
     play_.input().setRemote({}, -1);

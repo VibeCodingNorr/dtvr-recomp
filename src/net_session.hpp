@@ -45,6 +45,9 @@ public:
     const std::set<int>& lostSlots() const { return lost_; }
     bool giveToComputer(int slot); // only where a computer can take over (not inside a human's move)
     bool giveToHost(int slot);     // the host's user plays it on
+    // Protocol 32: the host ends the network game for good (to every client of the game; the
+    // transport sends it before it closes): their rejoin credentials are of no use any more.
+    void endSession() { relay(-1, SessionEndMessage{}); }
     std::vector<std::string> takeNotes();
     void setEnglish(bool english) { english_ = english; }
     // The clients' updates go out at most every `ms` (default 50 ms), all of one change
@@ -202,9 +205,9 @@ public:
 
     void update();
     bool lost() const { return lost_; }
-    // Protocol 32: the host's program closed the connection (it ended the game or quit), not
-    // a failing network: its rejoin credential is of no use any more.
-    bool hostClosed() const { return hostClosed_; }
+    // Protocol 32: the host ended the network game (SessionEndMessage on this session's
+    // connection): the rejoin credential is of no use any more.
+    bool sessionEnded() const { return sessionEnded_; }
     const std::string& reason() const { return reason_; }
     int slot() const { return slot_; }
     // The last state the host sent (none before the first) and its revision.
@@ -320,7 +323,7 @@ private:
     std::function<bool(const ComputerStepMessage&)> stepHook_;
     MirrorCheck check_;
     bool lost_ = false;
-    bool hostClosed_ = false;
+    bool sessionEnded_ = false;
     std::string reason_;
 };
 

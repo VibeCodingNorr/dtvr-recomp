@@ -260,6 +260,46 @@ int main() {
         }
     }
 
+    // Round mp-net-rejoin: frames that come with the other side's end (data and FIN in one
+    // read) are handed on before the Disconnected; a transport that stops still sends what
+    // was queued and ends with FIN (the client hears it all).
+    {
+        auto host = NetTransport::host("127.0.0.1", 0, options, error);
+        CHECK(host != nullptr);
+        if (host) {
+            for (int round = 0; round < 20; ++round) {
+                const int fd = rawConnect(host->port());
+                CHECK(fd >= 0);
+                std::vector<uint8_t> both = request(7);
+                const std::vector<uint8_t> second = request(8);
+                both.insert(both.end(), second.begin(), second.end());
+                CHECK(::send(fd, both.data(), both.size(), MSG_NOSIGNAL) == ssize_t(both.size()));
+                ::close(fd); // at once: the data and the FIN together
+                std::vector<NetEvent> he;
+                CHECK(waitFor(*host, he, [&] { return count(he, NetEvent::Kind::Disconnected) == 1; }));
+                CHECK(count(he, NetEvent::Kind::Message) == 2);
+                CHECK(he.size() == 4 && he[1].kind == NetEvent::Kind::Message && revisionOf(he[2]) == 8
+                      && he[3].kind == NetEvent::Kind::Disconnected);
+            }
+        }
+        for (int round = 0; round < 10; ++round) {
+            auto h = NetTransport::host("127.0.0.1", 0, options, error);
+            CHECK(h != nullptr);
+            if (!h) break;
+            auto client = NetTransport::connect("127.0.0.1", h->port(), options, error);
+            std::vector<NetEvent> he, ce;
+            CHECK(waitFor(*h, he, [&] { return count(he, NetEvent::Kind::Connected) == 1; }));
+            CHECK(waitFor(*client, ce, [&] { return count(ce, NetEvent::Kind::Connected) == 1; }));
+            CHECK(client->send(0, request(1))); // unread at the host when it stops
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            CHECK(h->send(he[0].peer, request(42)));
+            h.reset();
+            ce.clear();
+            CHECK(waitFor(*client, ce, [&] { return count(ce, NetEvent::Kind::Disconnected) == 1; }));
+            CHECK(count(ce, NetEvent::Kind::Message) == 1 && !ce.empty() && revisionOf(ce[0]) == 42);
+        }
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

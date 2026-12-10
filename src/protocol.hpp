@@ -89,7 +89,8 @@ constexpr uint16_t kProtocolVersion = 32; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     revision), SnapshotRequest.resync (a client's
                                          //     mirror differed: mirror_check.hpp)
                                          // 32: Credential, RejoinChallenge / RejoinProof,
-                                         //     JoinResult.refusal, Lobby.rejoined, RejoinView
+                                         //     JoinResult.refusal, Lobby.rejoined, RejoinView,
+                                         //     SessionEnd
                                          //     (a lost network player takes his driver
                                          //     back: rejoin.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
@@ -123,6 +124,7 @@ enum class MessageType : uint8_t {
     RejoinView = 24,
     RejoinChallenge = 25,
     RejoinProof = 26,
+    SessionEnd = 27,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -204,6 +206,9 @@ struct RejoinProofMessage {
     int slot = 0;
     RejoinProof proof{};
 };
+// Protocol 32 (recomp): the host ends the network game for good (its user left it), on the
+// running session's connections only: the joiners forget their stored credentials.
+struct SessionEndMessage {};
 // Protocol 32 (recomp): a rejoined player's window runs (its SnapshotRequest); sent to every
 // client before the state that follows it. The host window's windows of the stop that open
 // from the game's state at most once (the town dialog, the card shop) and its slot window:
@@ -525,7 +530,8 @@ using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMess
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
                              ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage,
-                             CredentialMessage, RejoinViewMessage, RejoinChallengeMessage, RejoinProofMessage>;
+                             CredentialMessage, RejoinViewMessage, RejoinChallengeMessage, RejoinProofMessage,
+                             SessionEndMessage>;
 
 class ProtocolCodec {
 public:

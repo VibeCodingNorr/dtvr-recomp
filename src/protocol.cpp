@@ -155,6 +155,8 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u64(o, m->session);
         wire::u8(o, uint8_t(m->slot));
         o.insert(o.end(), m->token.begin(), m->token.end());
+    } else if (std::holds_alternative<SessionEndMessage>(message)) {
+        // no payload
     } else if (const auto* m = std::get_if<RejoinChallengeMessage>(&message)) {
         if (m->session == 0) throw std::length_error("protocol: challenge without a session");
         wire::u64(o, m->session);
@@ -449,6 +451,10 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         put(std::move(m));
         break;
     }
+    case MessageType::SessionEnd:
+        ok = true;
+        put(SessionEndMessage{});
+        break;
     case MessageType::RejoinChallenge: {
         RejoinChallengeMessage m;
         ok = r.u64(m.session) && m.session != 0;

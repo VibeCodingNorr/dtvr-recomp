@@ -35,7 +35,11 @@ class RejoinStore {
 public:
     static constexpr size_t kMaxRecords = 16;      // the newest are kept
     static constexpr size_t kMaxFileBytes = 1024;  // a record is about 160 bytes
-    explicit RejoinStore(std::filesystem::path directory = defaultRejoinDirectory()) : directory_(std::move(directory)) {}
+    // A record older than this is not read (and goes at the next save): a lost game is
+    // rejoined within the evening, not weeks later. 7 days.
+    static constexpr int64_t kMaxAgeSeconds = 7 * 24 * 60 * 60;
+    // `now`: seconds since the epoch the ages are measured at (0: the current time).
+    explicit RejoinStore(std::filesystem::path directory = defaultRejoinDirectory(), int64_t now = 0);
     // Writes (or replaces) the record of its session, then prunes to kMaxRecords.
     bool save(const RejoinRecord& record, std::string& error) const;
     // The record of a host session (a LAN game's answer names it).
@@ -48,7 +52,10 @@ public:
 
 private:
     std::filesystem::path fileOf(uint64_t session) const;
+    std::vector<RejoinRecord> scan(std::vector<uint64_t>* expired) const; // fresh ones; the others listed
+    bool fresh(const RejoinRecord& r) const { return r.savedAt >= now_ - kMaxAgeSeconds; }
     std::filesystem::path directory_;
+    int64_t now_;
 };
 
 } // namespace dtvr

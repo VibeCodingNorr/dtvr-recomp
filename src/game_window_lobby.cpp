@@ -76,8 +76,7 @@ void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
     if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
-    // Protocol 32: the credential stored (or forgotten) before PLAYER handles the start or a
-    // refusal (which closes the connection).
+    // Protocol 32: the credential stored before PLAYER handles the start.
     if (LobbyClient* client = lobby_.client()) storeCredential(*client);
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)

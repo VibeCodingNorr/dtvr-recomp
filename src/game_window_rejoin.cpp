@@ -24,10 +24,6 @@ bool GameWindow::joinGame(const std::string& address, uint16_t port, uint64_t se
 }
 
 void GameWindow::storeCredential(LobbyClient& client) {
-    if (const std::optional<uint64_t> gone = client.takeForgotten()) { // refused for good, or another game
-        RejoinStore().remove(*gone);
-        if (netSession_ == *gone) netSession_ = 0;
-    }
     const std::optional<RejoinCredential> credential = client.takeCredential();
     if (!credential) return;
     netSession_ = credential->session;

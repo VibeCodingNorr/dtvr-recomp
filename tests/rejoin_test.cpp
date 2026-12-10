@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -163,7 +164,7 @@ void checkTable() {
 void checkStore() {
     const fs::path dir = fs::temp_directory_path() / ("dtvr-rejoin-test-" + std::to_string(::getpid()));
     fs::remove_all(dir);
-    const RejoinStore store(dir / "network");
+    const RejoinStore store(dir / "network", 10000); // the records below are of 1970: fresh then
     CHECK(store.records().empty() && !store.forSession(5) && !store.forAddress("127.0.0.1", 41997));
     RejoinRecord r;
     r.credential = RejoinCredential{0x1234, 1, randomRejoinToken()};
@@ -256,6 +257,19 @@ void checkStore() {
     // A record that is a link is not read.
     fs::create_symlink(dir / "network" / "session-0000000000000777.txt", dir / "network" / "session-0000000000000778.txt");
     CHECK(!store.forSession(0x778));
+    // A record older than kMaxAgeSeconds is not read, and goes at the next save.
+    const int64_t now = int64_t(std::time(nullptr));
+    const RejoinStore aged(dir / "network", now);
+    RejoinRecord old = r;
+    old.credential.session = 0x0aa;
+    old.savedAt = now - RejoinStore::kMaxAgeSeconds - 1;
+    CHECK(RejoinStore(dir / "network", old.savedAt).save(old, error)); // fresh when it was written
+    CHECK(!aged.forSession(0x0aa) && fs::exists(dir / "network" / "session-00000000000000aa.txt"));
+    old.credential.session = 0x0ab;
+    old.savedAt = now - RejoinStore::kMaxAgeSeconds + 60;
+    CHECK(aged.save(old, error) && aged.forSession(0x0ab)); // a day short of the age: read
+    CHECK(!fs::exists(dir / "network" / "session-00000000000000aa.txt")); // pruned at that save
+    CHECK(!RejoinStore(dir / "network", now + 8 * 24 * 3600).forSession(0x0ab)); // a week later
     // Without a data directory nothing is stored, nothing is read.
     const RejoinStore none{fs::path()};
     CHECK(!none.save(r, error) && none.records().empty() && !none.forSession(0x1234));
@@ -337,6 +351,12 @@ void checkFrames(const Board& board, const std::vector<Town>& towns) {
     threw = false;
     try { ProtocolCodec::encode(pr); } catch (const std::length_error&) { threw = true; }
     CHECK(threw);
+    CHECK(roundTrip(SessionEndMessage{}, out) && std::holds_alternative<SessionEndMessage>(out));
+    frame = ProtocolCodec::encode(SessionEndMessage{});
+    CHECK(frame.size() == 4 + 1);
+    body.assign(frame.begin() + 4, frame.end());
+    body.push_back(0);
+    CHECK(!decodes(body));
     // JoinResult.refusal.
     JoinResultMessage jr{false, 3, "nein", RejoinRefusal::GivenToHost};
     CHECK(roundTrip(jr, out) && std::get<JoinResultMessage>(out).refusal == RejoinRefusal::GivenToHost);
@@ -478,20 +498,16 @@ void checkLoopback() {
     // A plain join of the running game, a wrong token, another session, another edition: refused.
     auto plain = l.join(std::nullopt);
     CHECK(plain && plain->state() == LobbyClient::State::Refused && plain->reason() == "Das Spiel hat begonnen.");
-    CHECK(!plain->takeForgotten());
     RejoinCredential wrong = l.credential;
     wrong.token[0] ^= 1;
     auto w = l.join(wrong);
     CHECK(w && w->state() == LobbyClient::State::Refused && w->reason() == rejoinRefusalText(RejoinRefusal::WrongToken, false));
-    CHECK(w->takeForgotten() == l.credential.session && !w->takeForgotten()); // refused for good: forgotten, once
     RejoinCredential other = l.credential;
     other.session ^= 1; // another game that ran at this address
     auto o = l.join(other);
     CHECK(o && o->state() == LobbyClient::State::Refused && o->reason() == "Das Spiel hat begonnen.");
-    CHECK(o->takeForgotten() == other.session);
     auto e = l.join(l.credential, true);
     CHECK(e && e->state() == LobbyClient::State::Refused && e->reason().find("rally.exe") != std::string::npos);
-    CHECK(!e->takeForgotten()); // no challenge came: nothing learnt about the credential
     CHECK(l.host->paused() && l.host->rejoins() == 0 && l.rejoined.empty());
     const std::vector<std::string> notes = l.host->takeNotes();
     for (const std::string& n : notes) CHECK(n.find("..") == std::string::npos); // one full stop
@@ -514,19 +530,47 @@ void checkLoopback() {
     // His commands are taken for his driver.
     const uint64_t id = session.submit(CommandKind::Roll);
     CHECK(l.pump([&] { return session.result(id).has_value(); }, [&] { session.update(); }));
-    // A second connection with the same credential while he plays: refused, kept.
+    CHECK(!session.sessionEnded());
+    // A second connection with the same credential while he plays: refused.
     auto again = l.join(l.credential);
     CHECK(again && again->state() == LobbyClient::State::Refused
-          && again->reason() == rejoinRefusalText(RejoinRefusal::StillConnected, false) && !again->takeForgotten());
-    // Lost again, given to the host: his credential is refused with the reason, and forgotten.
+          && again->reason() == rejoinRefusalText(RejoinRefusal::StillConnected, false));
+    // Lost again, given to the host: his credential is refused with the reason.
     c.reset();
     CHECK(l.pump([&] { return l.host->paused(); }));
     CHECK(l.host->giveToHost(1));
     auto late = l.join(l.credential);
     CHECK(late && late->state() == LobbyClient::State::Refused
           && late->reason() == rejoinRefusalText(RejoinRefusal::GivenToHost, false));
-    CHECK(late->takeForgotten() == l.credential.session);
     CHECK(!l.host->paused() && l.host->rejoins() == 1);
+}
+
+// The host ends the game for good: its clients hear SessionEnd before the connection closes
+// (the transport sends what is queued when it stops), a closed connection alone is no end.
+void checkSessionEnd() {
+    Loop l;
+    NetClientSession session(*l.clientNet, 1, 1, l.board, l.towns);
+    session.setMirror(&l.mirror);
+    session.requestSnapshot();
+    CHECK(l.pump([&] { return session.mirrored(); }, [&] { session.update(); }));
+    l.host->endSession();
+    l.host.reset();
+    l.hostNet.reset(); // stops: the queued SessionEnd still goes out
+    for (int i = 0; i < 2000 && !session.lost(); ++i) {
+        session.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(session.lost() && session.sessionEnded());
+    if (!session.sessionEnded()) std::fprintf(stderr, "lost: %s\n", session.reason().c_str());
+    Loop quiet; // a host that just closes
+    NetClientSession other(*quiet.clientNet, 1, 1, quiet.board, quiet.towns);
+    quiet.host.reset();
+    quiet.hostNet.reset();
+    for (int i = 0; i < 2000 && !other.lost(); ++i) {
+        other.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(other.lost() && !other.sessionEnded());
 }
 
 // A false host that names the game's session (public in the LAN answer) and challenges the
@@ -612,6 +656,29 @@ void checkFalseHost() {
     std::optional<RejoinCredential> got = joiner ? joiner->takeCredential() : std::nullopt;
     CHECK(joiner && joiner->state() == LobbyClient::State::Joined && got && got->session == 0x12 && got->token == first);
     CHECK(joiner && !joiner->takeCredential());
+    // A stored key of an earlier game at this address (a lobby sends no challenge): the new
+    // game's credential is taken all the same.
+    auto stale = LobbyClient::join("127.0.0.1", fake->port(), mine, board, towns, error);
+    CHECK(stale != nullptr);
+    if (stale) {
+        stale->setRejoinKey(RejoinCredential{0x77, 1, randomRejoinToken()});
+        std::vector<std::vector<uint8_t>> seen;
+        serve(*stale, 1, [&](int peer, const Message& m) {
+            if (!std::holds_alternative<HelloMessage>(m)) return;
+            LobbyMessage started;
+            started.you = peer;
+            started.started = true;
+            fake->send(peer, ProtocolCodec::encode(JoinResultMessage{true, peer, {}}));
+            fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x78, 1, first}));
+            fake->send(peer, ProtocolCodec::encode(started));
+        }, seen);
+        for (int i = 0; i < 200 && stale->state() != LobbyClient::State::Started; ++i) {
+            stale->update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        const std::optional<RejoinCredential> taken = stale->takeCredential();
+        CHECK(stale->state() == LobbyClient::State::Started && taken && taken->session == 0x78);
+    }
     auto early = joinFake([&](int peer) {
         fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x14, 1, randomRejoinToken()})); // not accepted yet
         fake->send(peer, ProtocolCodec::encode(JoinResultMessage{true, peer, {}}));
@@ -716,6 +783,7 @@ int main() {
     checkLobbyCredential();
     checkLoopback();
     checkFalseHost();
+    checkSessionEnd();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

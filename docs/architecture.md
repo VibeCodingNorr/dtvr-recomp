@@ -779,17 +779,29 @@ snapshot") is this.
   drives himself. The last two follow the documented rule that such a driver "is no network
   player's any more" (section "Reopening a saved network game"); handing him back to a
   rejoining human is not decided (open question for the user).
-- *Forgetting a credential*: the joiner removes the stored record when it can never take the
-  driver back: refused for a wrong proof or a driver given away, a challenge naming another
-  session (another game runs at that address), the host's program closed the connection (it
-  ended the game or quit; a failing network keeps it), or his game is over.
+- *Forgetting a credential*: only what comes from the game's own session counts, on the
+  connection the credential was given on or a rejoin was proved on: the host's
+  `SessionEndMessage` (protocol 32, sent when the host's user leaves the network game for the
+  title or quits the program; the transport still sends what is queued when it stops, ends
+  with FIN and reads until the other side closes, so no reset drops it; and frames read in
+  one pass with the other side's end are now handed on before the Disconnected, which before
+  dropped them), or the
+  game over (`Phase::GameOver` in the mirror). A closed or silent connection alone keeps the
+  record (the host idles a connection out after 15 s, a laptop asleep comes back to a game that
+  waits for him), and nothing an unproved connection says (a challenge, a refusal) removes it.
+  Otherwise a record goes when it is older than 7 days (`RejoinStore::kMaxAgeSeconds`, not read
+  any more and removed at the next save) or the oldest beyond 16. A refused rejoin (a driver
+  given to a computer or the host) keeps the record; each further try is refused with the reason.
 - *Trust model*: the LAN game has no encryption and no host authentication. The proof keeps
   the token from anyone who only listens or only claims the session (its id is public in the
   LAN answer): a false host learns an answer to its own nonce, useless for any other
-  connection. Not covered: a machine in the middle that relays the real host's challenge in
-  that very connection (it could take the driver, as it could read and change the whole
-  unencrypted game anyway), and a forged LAN answer that lists a game (it gets nothing usable).
-  The credential protects the driver from other players, not the network from an attacker.
+  connection, and can remove no stored credential. Not covered: a machine in the middle that
+  relays the real host's challenge in that very connection (it could take the driver, as it
+  could read and change the whole unencrypted game anyway), and availability: anyone on the
+  LAN can occupy the 8 candidate places or answer the discovery in the host's name and so
+  delay a rejoin, and a lost record (another machine, a cleared data directory) cannot be
+  recovered. The credential protects the driver from other players, not the network from an
+  attacker.
 - *The rejoined window*: once it asks for the state (its SnapshotRequest) the host sends it the
   messages its window still shows or has not taken (they went out while he was away) and to every
   client a `RejoinViewMessage` (protocol 32) with the host window's stop windows that open from
@@ -815,9 +827,11 @@ snapshot") is this.
 - Not rebuilt / known limits: a window that only shows a view (Umfeld's scrolling) keeps its
   state at the other machines; a client whose old
   connection is still half-open (no FIN, e.g. a cable pulled) is refused as "still connected"
-  until the transport notices the loss.
+  until the host's transport drops it (15 s without data).
 - Tests: `tests/rejoin_test.cpp` (HMAC-SHA256 against RFC 4231, the proof, a false host with the
-  game's session that gets no usable token, the credential once and only before the start, the
+  game's session that gets no usable token, the credential once and only before the start (also
+  with a stored key of an earlier game), SessionEnd heard before the close and a plain close
+  that is no end, the records' age, the
   default directory, overflowing numbers, a planted temporary file; tokens, the table's verdicts, the store's format, bounds,
   permissions and pruning, the frames' round trips and refusals, the LAN answer, the clock's
   retarget, the credential at the start, and over loopback a lost client refused without, with a

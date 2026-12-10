@@ -272,7 +272,6 @@ void NetClientSession::update() {
     for (NetEvent& e : events) {
         if (e.kind == NetEvent::Kind::Disconnected || e.kind == NetEvent::Kind::Error) {
             lost_ = true;
-            hostClosed_ = hostClosed_ || e.closedByPeer;
             reason_ = e.reason;
             continue;
         }
@@ -286,6 +285,10 @@ void NetClientSession::update() {
             continue;
         }
         if (const auto* t = std::get_if<TickMessage>(&m)) noteTick(*t);
+        if (std::holds_alternative<SessionEndMessage>(m)) { // protocol 32: at once, no frame follows it
+            sessionEnded_ = true;
+            continue;
+        }
         inbox_.push_back(std::move(m));
     }
     frameTaken_ = false;
