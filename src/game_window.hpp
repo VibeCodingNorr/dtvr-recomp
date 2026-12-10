@@ -160,6 +160,17 @@ private:
     bool lobbyEnglish() const;
     std::array<std::string, kPlayerSlots> driverNames() const;
     HelloMessage lobbyHello() const;
+    // game_window_rejoin.cpp (recomp, protocol 32): a lost network player takes his driver
+    // back. The joiner's Hello with his stored credential for that host (a LAN game's
+    // session, else the address and port), the credential kept, the host's part.
+    HelloMessage joinHello(const std::string& address, uint16_t port, uint64_t session = 0) const;
+    void storeCredential(LobbyClient& client);
+    void rejoinedPlayer(int slot, int peer);
+    uint8_t rejoinWindows(); // the host: its windows a rejoined window opens too (kRejoin*)
+    void rejoinView(const RejoinViewMessage& view);
+    void adoptRejoinView(); // the rejoined window, once the host's game is here
+    std::optional<RejoinViewMessage> rejoinView_;
+    void updateRejoin(); // the host: the LAN answer of a running game, the pause window
     // game_window_net.cpp: the running network game (recomp, stage B4b)
     bool elsewhere(int slot) const;
     void startHostSession(LobbyHost& host);

@@ -64,9 +64,13 @@ LanAnswer LobbyHost::discoveryAnswer() const {
     a.exeSha256 = mine_.exeSha256;
     a.dataFingerprint = mine_.dataFingerprint;
     a.tcpPort = net_->port();
-    a.resumed = resumed_; // a reopened game: its waiting drivers count
+    a.resumed = resumed_ && !started_; // a reopened game: its waiting drivers count
+    a.running = started_; // recomp (protocol 32): a running game, its drivers that lost the connection
+    a.session = started_ ? rejoin_.session() : 0;
     const LobbySlotKind free = resumed_ ? LobbySlotKind::Waiting : LobbySlotKind::Open;
-    for (const LobbySlot& s : slots_) a.freeDrivers = uint8_t(a.freeDrivers + (s.kind == free));
+    if (started_) a.freeDrivers = uint8_t(std::clamp(lost_, 0, kPlayerSlots));
+    else
+        for (const LobbySlot& s : slots_) a.freeDrivers = uint8_t(a.freeDrivers + (s.kind == free));
     a.name = names_[0].empty() ? mine_.name : names_[0];
     a.version = programVersion_.substr(0, kMaxVersionBytes);
     return a;
@@ -280,13 +284,22 @@ std::array<uint8_t, kPlayerSlots> LobbyHost::statuses() const {
 
 bool LobbyHost::start() {
     if (!canStart() || started_) return false;
-    started_ = true;
-    discovery_.reset(); // a started game is no longer found
+    started_ = true; // a started game is found again only while a driver waits for its player
     for (const Peer& p : peers_) // whoever is not in the game hears why
         if (p.state != Peer::State::Joined)
             send(p.peer, JoinResultMessage{false, p.peer, english_ ? "The game has begun." : "Das Spiel hat begonnen."});
+    // Protocol 32: each network player's credential for his driver, before the Lobby that
+    // starts his game (his LobbyClient reads both in order).
+    for (int s = 0; s < kPlayerSlots; ++s)
+        if (slots_[size_t(s)].kind == LobbySlotKind::Remote)
+            if (const auto c = rejoin_.issue(s)) send(slots_[size_t(s)].peer, CredentialMessage{c->session, c->slot, c->token});
     broadcast();
     return true;
+}
+
+void LobbyHost::updateRunning(uint32_t nowMs, int lost) {
+    lost_ = lost;
+    if (discovery_ && started_) discovery_->update(discoveryAnswer(), nowMs, lost > 0); // read, answer only then
 }
 
 void LobbyHost::setHostName(const std::string& name) {
@@ -325,7 +338,10 @@ std::unique_ptr<LobbyClient> LobbyClient::join(const std::string& address, uint1
                                                const NetOptions& options) {
     auto net = NetTransport::connect(address, port, options, error);
     if (!net) return nullptr;
-    return std::unique_ptr<LobbyClient>(new LobbyClient(std::move(net), mine, board, towns));
+    std::unique_ptr<LobbyClient> client(new LobbyClient(std::move(net), mine, board, towns));
+    client->address_ = address;
+    client->port_ = port;
+    return client;
 }
 
 LobbyClient::LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& mine, const Board& board,
@@ -367,6 +383,8 @@ void LobbyClient::update() {
                     reason_ = r->reason;
                     net_->disconnect(0);
                 }
+            } else if (const auto* c = std::get_if<CredentialMessage>(&m)) {
+                credential_ = RejoinCredential{c->session, c->slot, c->token}; // protocol 32
             } else if (const auto* l = std::get_if<LobbyMessage>(&m)) {
                 lobby_ = *l;
                 peer_ = l->you;

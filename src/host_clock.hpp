@@ -80,6 +80,9 @@ public:
     // RECOMP: `client` is gone or its slot is played here now: its steps count as answered
     // (made with the next advance()).
     void release(int client);
+    // RECOMP (protocol 32): `client`'s player is back on the connection `to` (rejoin.hpp):
+    // the steps still waiting for his view wait for the new connection's answer.
+    void retarget(int client, int to);
     // The waiting client's answer. False for an unknown id or another client. The queue's
     // done head steps are made in order; their events are appended to `made`.
     bool presentationDone(const PresentationDone& ack, std::vector<ClockEvent>* made = nullptr);

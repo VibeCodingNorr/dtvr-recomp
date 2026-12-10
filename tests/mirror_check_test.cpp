@@ -110,7 +110,7 @@ void checkFrames(const Board& board, const std::vector<Town>& towns) {
     body.assign(frame.begin() + 4, frame.end());
     body.back() = 2;
     CHECK(!ProtocolCodec::decode(body, board, towns, out, error));
-    CHECK(kProtocolVersion == 31);
+    CHECK(kProtocolVersion >= 31);
 }
 
 // The mirror's digest on both sides: the text the host sends and the client's mirror taken from

@@ -34,16 +34,22 @@ std::vector<std::string> NetHostSession::takeNotes() {
 }
 
 void NetHostSession::update() {
+    closeCandidates(); // protocol 32: refused or silent connections of the running game
     std::vector<NetEvent> events;
     net_.poll(events);
     for (NetEvent& e : events) {
         const int slot = slotOf(e.peer);
-        if (slot < 0) continue; // not a player of this game
+        if (slot < 0) { // not a player of this game: a rejoin's candidate (net_session_rejoin.cpp)
+            candidateEvent(e);
+            continue;
+        }
         if (e.kind == NetEvent::Kind::Disconnected || e.kind == NetEvent::Kind::Error) {
             const SlotControl& c = authority_.control(slot);
             peerInput_.erase(e.peer); // nothing of his waits any more
+            rejoinedPeers_.erase(e.peer);
             if (c.controller == Controller::RemoteHuman && c.client == e.peer && !lost_.count(slot)) {
                 lost_.insert(slot);
+                if (rejoin_) rejoin_->lost(slot); // his credential takes the driver back
                 const std::string who = game_.playerName(slot);
                 notes_.push_back(english_ ? who + " has lost the connection. The game waits."
                                           : who + " hat die Verbindung verloren. Das Spiel wartet.");
@@ -70,6 +76,11 @@ void NetHostSession::update() {
             } else {
                 published_ = ~0ull; // sent again below
                 sentShow_.reset();
+                if (rejoinedPeers_.erase(e.peer)) { // protocol 32: a rejoined window runs now
+                    for (const PendingStep& p : clock_.pending()) // its waiting steps are told again
+                        if (p.client == e.peer && !p.done) announced_.erase(p.id);
+                    if (rejoinHook_) rejoinHook_(slot, e.peer);
+                }
             }
         } else if (auto* in = std::get_if<InputMessage>(&m)) {
             // Round mp-net-parity8: after a press of his whose InputDone has not come, it
@@ -153,8 +164,8 @@ void NetHostSession::takeHeldInputs(int peer, int slot) {
 
 void NetHostSession::relay(int except, const Message& m) {
     const std::vector<uint8_t> frame = ProtocolCodec::encode(m);
-    for (const auto& [peer, seat] : seats_)
-        if (peer != except && !lost_.count(seat)) net_.send(peer, frame);
+    for (const auto& [peer, seat] : seats_) // a rejoined window gets the stream once it runs (protocol 32)
+        if (peer != except && !lost_.count(seat) && !rejoinedPeers_.count(peer)) net_.send(peer, frame);
 }
 
 void NetHostSession::beginFrame(uint32_t hostMs, uint32_t presentationMs, uint32_t sceneMs) {
@@ -190,7 +201,7 @@ void NetHostSession::publish(bool force) {
     published_ = authority_.revision();
     const int acting = Authority::actingSlot(game_);
     for (const auto& [peer, slot] : seats_) {
-        if (lost_.count(slot)) continue;
+        if (lost_.count(slot) || rejoinedPeers_.count(peer)) continue;
         // State and mirror only when the game changed (messages alone change none) or the
         // peer's mirror differed (protocol 31).
         const bool resync = resync_.count(peer) > 0;
@@ -237,6 +248,7 @@ bool NetHostSession::giveToComputer(int slot) {
     const int client = authority_.control(slot).client;
     if (!authority_.assignComputer(slot)) return false;
     lost_.erase(slot);
+    if (rejoin_) rejoin_->handedOver(slot, true); // no network player's driver any more
     clock_.release(client); // his steps no longer wait (recomp)
     return true;
 }
@@ -245,6 +257,7 @@ bool NetHostSession::giveToHost(int slot) {
     const int client = authority_.control(slot).client;
     if (!lost_.count(slot) || !authority_.assignLocal(slot)) return false;
     lost_.erase(slot);
+    if (rejoin_) rejoin_->handedOver(slot, false);
     clock_.release(client); // his steps no longer wait: the host's window answers them (recomp)
     return true;
 }
@@ -412,6 +425,8 @@ void NetClientSession::handle(Message& m) {
             }
         } else if (auto* v = std::get_if<ViewPassMessage>(&m)) {
             if (viewPassHook_) viewPassHook_(*v);
+        } else if (const auto* rv = std::get_if<RejoinViewMessage>(&m)) {
+            if (rejoinViewHook_) rejoinViewHook_(*rv); // protocol 32
         } else if (auto* cs = std::get_if<ComputerStepMessage>(&m)) {
             if (stepHook_ && !stepHook_(*cs)) held_ = true;
         } else if (auto* d = std::get_if<InputDoneMessage>(&m)) {

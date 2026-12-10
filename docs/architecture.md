@@ -78,7 +78,8 @@ authority boundary without requiring a network socket.
 2. Add a host/join lobby over LAN with direct address entry and explicit player
    slot assignment. Later add discovery and local-machine naming.
 3. Add reconnect using session identity, a reconnect credential and an authoritative
-   snapshot. Pause on player disconnect by default; AI replacement is an explicit
+   snapshot (done, protocol 32: "Network game: rejoining after a lost connection" below).
+   Pause on player disconnect by default; AI replacement is an explicit
    host decision. Agree a deadline policy before timed multiplayer is enabled.
 4. Support saved multiplayer sessions, preserving slot ownership and rules.
 5. Extend transport to Internet play through a host code (user decision
@@ -732,6 +733,73 @@ rule of rally.exe is involved (a single-machine game has nothing to compare).
   mirror once (revision 12): detected at the next frame, resynced, equal again 81 ms later;
   the picture digests (`stampcmp_digest.py`) show no difference. With the change made to
   every mirror the client asked three times and then stopped.
+
+### Network game: rejoining after a lost connection (protocol 32, round mp-net-rejoin, 2026-12-10; recomp)
+
+User decision 2026-12-09 (modernisation point 2): a network player whose connection was lost
+starts the program again, joins the running game (a LAN row or the address in the join dialog)
+and gets his driver back in the middle of the game, with the whole current state, and the game
+goes on. No rule of rally.exe is involved (one screen has nobody to rejoin). Delivery step 3
+above ("reconnect using session identity, a reconnect credential and an authoritative
+snapshot") is this.
+
+- *Credential* (`src/rejoin.hpp`, no SDL): when the host starts the game (`LobbyHost::start`)
+  each network player's driver gets a random 128-bit token, and the host session a random
+  64-bit id, both from `std::random_device` (never from the game's generator, whose draws
+  decide the game). The joiner gets `CredentialMessage` (session, driver, token) before the
+  Lobby that starts his game and keeps it (`src/rejoin_store.hpp`): one file per host session
+  in `$XDG_DATA_HOME/dtvr-recomp/network` (`session-<id>.txt`, mode 0600 in a 0700 directory,
+  written atomically, at most 16 kept, the oldest pruned; the format is exact and bounded, other
+  files are skipped). Tokens are compared in constant time, never logged and never shown.
+- *Rejoining*: the join dialog's Hello carries the stored credential of that host only
+  (`GameWindow::joinHello`): for a LAN row the record of the session its answer names, for a
+  typed address the newest record of that address and port; without one the Hello is plain. The
+  host's running session (`NetHostSession`, `src/net_session_rejoin.cpp`) takes a connection of
+  the running game as a candidate (at most 8 at once, 10 s for the Hello) and judges its Hello:
+  the edition / rules / data check as in the lobby, then `RejoinTable::judge`. A token of a lost
+  driver takes it back: the authority's owner, the seat, the clock steps waiting for his view
+  (`HostClock::retarget`, told to him again once his window runs) and the pause end when no
+  driver is lost any more (the host's pause question closes; another lost driver's opens next).
+  He gets JoinResult and a Lobby with `rejoined` (and `resumed`: no start announcement), his
+  window starts as a client's (`startClientSession`) and asks for the state as at any start.
+  Every other Hello is refused with its reason (JoinResult, the connection closed 0.5 s later):
+  none ("Das Spiel hat begonnen.", as before), another session or token ("kein Fahrer dieses
+  Spiels gehört dir"), a driver still connected, a driver the host gave to a computer or drives
+  himself. The last two follow the documented rule that such a driver "is no network player's
+  any more" (section "Reopening a saved network game"); handing him back to a rejoining human
+  is not decided (open question for the user).
+- *The rejoined window*: once it asks for the state (its SnapshotRequest) the host sends it the
+  messages its window still shows or has not taken (they went out while he was away) and to every
+  client a `RejoinViewMessage` (protocol 32) with the host window's stop windows that open from
+  the state at most once (town dialog, card shop) and whether its slot window runs, then the
+  state and the mirror as always. Until then he gets nothing of the stream (the lobby would drop
+  it). The rejoined window opens only those windows the host shows (a town dialog the host had
+  closed in this stop stays closed, a spin whose window had closed is not shown again); the
+  presentations follow the host's counts (`ShowState::follow`: a running announcement, finish,
+  year balance or film is shown and follows the host's progress, a finished one is skipped).
+  When the rejoined player is the one whose input is taken, every other window (the host's
+  included) closes what his old machine's input had opened there (menus, the card window,
+  Statistik, Übersicht, the stop's town dialog and card shop; their selections are in no state)
+  and lets them open again from the state, as his new window opens them, sets an open
+  investment offer's selection back to its start (Ja, 10,000; the new window opens the offer
+  from its message again) and awaits no input of his old machine any more.
+- *LAN*: a running game whose network players lost their connection answers the discovery
+  again (format version 3: `LanAnswer::running` and its session) with those drivers as the free
+  ones: "Helmut Pohl – laufendes Spiel, 1 Fahrer fehlt". Otherwise a started game is not found,
+  as before.
+- *Saved network games* still match their network players by name (section "Reopening a saved
+  network game"); a save does not carry the credentials (open point: it would need the save
+  format to hold private tokens and the mirror to drop them).
+- Not rebuilt / known limits: a window that only shows a view (Umfeld's scrolling) keeps its
+  state at the other machines; a client whose old
+  connection is still half-open (no FIN, e.g. a cable pulled) is refused as "still connected"
+  until the transport notices the loss.
+- Tests: `tests/rejoin_test.cpp` (tokens, the table's verdicts, the store's format, bounds,
+  permissions and pruning, the frames' round trips and refusals, the LAN answer, the clock's
+  retarget, the credential at the start, and over loopback a lost client refused without, with a
+  wrong or foreign token and another edition, then back with his token: the pause over, his
+  commands taken, the mirror equal to the host's game; a second connection with the same token
+  refused, a driver given to the host refused).
 
 ### Network game: the network player's own turn (2026-12-02, user play test; recomp)
 
@@ -1689,8 +1757,9 @@ ended inside his move: the host's window asked, "Ein Computer fährt weiter" was
 on and Bert's window followed (and showed the notice meanwhile, P8_L5); the host's autosave
 kept both network players, and the next start resumed it with Bert and Carl rejoining by name
 and Carl's turn going on (P8_L6). The input hold was active (`--net-trace` held=1001) and each
-time released within one host frame or two. Not supported, as documented: rejoining a running
-game (only a saved one is reopened). Saving with MAIN1 was not run (the autosave was resumed).
+time released within one host frame or two. Not supported then, as documented: rejoining a running
+game (only a saved one was reopened; since protocol 32 it is, see "rejoining after a lost
+connection"). Saving with MAIN1 was not run (the autosave was resumed).
 
 ### Network game: host frames taken at once, the card shop's cleared entry (round mp-net-parity9)
 

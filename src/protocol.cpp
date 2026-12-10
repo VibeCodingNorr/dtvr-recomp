@@ -106,6 +106,12 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         o.insert(o.end(), m->exeSha256.begin(), m->exeSha256.end());
         wire::u64(o, m->dataFingerprint);
         wire::str(o, m->name, kMaxNameBytes);
+        wire::u8(o, m->rejoin); // protocol 32: the credential only with the flag
+        if (m->rejoin) {
+            if (m->session == 0) throw std::length_error("protocol: rejoin without a session");
+            wire::u64(o, m->session);
+            o.insert(o.end(), m->token.begin(), m->token.end());
+        }
     } else if (const auto* m = std::get_if<CommandMessage>(&message)) {
         writeCommand(o, m->command);
     } else if (const auto* m = std::get_if<AckMessage>(&message)) {
@@ -145,6 +151,16 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
     } else if (const auto* m = std::get_if<DigestMessage>(&message)) {
         wire::u64(o, m->revision);
         wire::u64(o, m->digest);
+    } else if (const auto* m = std::get_if<RejoinViewMessage>(&message)) {
+        if (m->slot < 0 || m->slot >= kPlayerSlots || m->windows > kRejoinWindows)
+            throw std::length_error("protocol: rejoin view");
+        wire::u8(o, uint8_t(m->slot));
+        wire::u8(o, m->windows);
+    } else if (const auto* m = std::get_if<CredentialMessage>(&message)) {
+        if (m->session == 0 || m->slot < 0 || m->slot >= kRejoinSlots) throw std::length_error("protocol: credential");
+        wire::u64(o, m->session);
+        wire::u8(o, uint8_t(m->slot));
+        o.insert(o.end(), m->token.begin(), m->token.end());
     } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
         wire::u8(o, m->accepted);
         wire::i32(o, m->peer);
@@ -158,6 +174,7 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         }
         wire::u8(o, m->started);
         wire::u8(o, m->resumed);
+        wire::u8(o, m->rejoined);
     } else if (const auto* m = std::get_if<PendingMessage>(&message)) {
         wire::u64(o, m->pending);
         wire::u8(o, uint8_t(m->kind));
@@ -326,7 +343,12 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         HelloMessage m;
         ok = r.u16(m.protocol) && r.u16(m.rules) && r.u16(m.saveFormat);
         for (uint8_t& b : m.exeSha256) ok = ok && r.u8(b);
-        ok = ok && r.u64(m.dataFingerprint) && r.str(m.name, kMaxNameBytes) && validUtf8(m.name);
+        ok = ok && r.u64(m.dataFingerprint) && r.str(m.name, kMaxNameBytes) && validUtf8(m.name)
+             && r.flag(m.rejoin);
+        if (ok && m.rejoin) { // protocol 32: a session is never 0
+            ok = r.u64(m.session) && m.session != 0;
+            for (uint8_t& b : m.token) ok = ok && r.u8(b);
+        }
         put(std::move(m));
         break;
     }
@@ -399,6 +421,23 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         put(std::move(m));
         break;
     }
+    case MessageType::RejoinView: {
+        RejoinViewMessage m;
+        uint8_t slot = 0;
+        ok = r.u8(slot) && slot < kPlayerSlots && r.u8(m.windows) && m.windows <= kRejoinWindows;
+        m.slot = slot;
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Credential: {
+        CredentialMessage m;
+        uint8_t slot = 0;
+        ok = r.u64(m.session) && m.session != 0 && r.u8(slot) && slot < kRejoinSlots;
+        m.slot = slot;
+        for (uint8_t& b : m.token) ok = ok && r.u8(b);
+        put(std::move(m));
+        break;
+    }
     case MessageType::JoinResult: {
         JoinResultMessage m;
         ok = r.flag(m.accepted) && r.i32(m.peer, 0, kMaxClient) && r.str(m.reason, kMaxReasonBytes)
@@ -415,7 +454,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
                  && r.str(s.name, kMaxNameBytes) && validUtf8(s.name);
             s.kind = LobbySlotKind(kind);
         }
-        ok = ok && r.flag(m.started) && r.flag(m.resumed);
+        ok = ok && r.flag(m.started) && r.flag(m.resumed) && r.flag(m.rejoined);
         put(std::move(m));
         break;
     }

@@ -52,7 +52,7 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
         break;
     case LobbyScreen::Result::Kind::Connect: {
         std::string error;
-        if (!lobby_.connect(r.address, r.port, lobbyHello(), play_.board(), towns_, error))
+        if (!lobby_.connect(r.address, r.port, joinHello(r.address, r.port), play_.board(), towns_, error))
             lobby_.screen().note(error);
         break;
     }
@@ -79,6 +79,7 @@ void GameWindow::updateLobby() {
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)
     updateJoinDialog();  // the join dialog's LAN games (recomp)
+    if (LobbyClient* client = lobby_.client()) storeCredential(*client); // protocol 32, before the start
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
         startClientSession(*client);
 }

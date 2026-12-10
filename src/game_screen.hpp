@@ -315,6 +315,9 @@ public:
     bool slotReelsDrawn(Uint32 now) const { return slot_.running(now); }
     // The slot window of spin `serial` has been shown and has closed again.
     bool slotDone(int serial, Uint32 now) const { return seenSpin_ == serial && !slot_.active(now); }
+    // Recomp (protocol 32): a rejoined window counts the game's last spin as shown (the host's
+    // slot window had closed before he was back).
+    void adoptSpin() { seenSpin_ = game_.spinSerial(); }
     // Films the window has taken from the game but not started yet (slotWindowMayOpen).
     void setFilmsQueued(bool queued) { filmsQueued_ = queued; }
     // Enter / Space in the slot window; the lever pull and the stop of the turning reels

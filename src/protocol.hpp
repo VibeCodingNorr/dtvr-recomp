@@ -10,6 +10,7 @@
 #include "authority.hpp"
 #include "host_clock.hpp"
 #include "public_state.hpp"
+#include "rejoin.hpp"
 #include "show_skip.hpp"
 
 #include <array>
@@ -30,7 +31,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 31; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 32; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -87,6 +88,9 @@ constexpr uint16_t kProtocolVersion = 31; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 31: Digest (the mirror's checksum per host
                                          //     revision), SnapshotRequest.resync (a client's
                                          //     mirror differed: mirror_check.hpp)
+                                         // 32: Hello.rejoin / session / token, Credential,
+                                         //     Lobby.rejoined (a lost network player takes
+                                         //     his driver back: rejoin.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -114,6 +118,8 @@ enum class MessageType : uint8_t {
     Tick = 20,
     ComputerStep = 21,
     Digest = 22,
+    Credential = 23,
+    RejoinView = 24,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -125,6 +131,11 @@ struct HelloMessage {
     std::array<uint8_t, 32> exeSha256{};
     uint64_t dataFingerprint = 0;
     std::string name; // the player's name, UTF-8
+    // Protocol 32 (recomp): the joiner's credential for a driver of a running game he lost
+    // (rejoin.hpp); without it a running game is not joined.
+    bool rejoin = false;
+    uint64_t session = 0;
+    RejoinToken token{};
 };
 struct CommandMessage { Command command; };
 struct AckMessage {           // the answer to a Command (accepted or refused with its reason)
@@ -169,6 +180,26 @@ struct LobbyMessage {
     std::array<LobbySlot, 8> slots{};
     bool started = false;
     bool resumed = false; // recomp (protocol 8): a saved network game reopened by the host
+    bool rejoined = false; // recomp (protocol 32): the recipient took his lost driver back
+};
+// Protocol 32 (recomp, rejoin.hpp): the host's credential for the recipient's driver, sent
+// when the game starts (before the Lobby saying so). The joiner keeps it (rejoin_store.hpp)
+// and shows it in a Hello only to rejoin that game.
+struct CredentialMessage {
+    uint64_t session = 0;
+    int slot = 0;
+    RejoinToken token{};
+};
+// Protocol 32 (recomp): a rejoined player's window runs (its SnapshotRequest); sent to every
+// client before the state that follows it. The host window's windows of the stop that open
+// from the game's state at most once (the town dialog, the card shop) and its slot window:
+// the rejoined window opens only those the host shows (the others were closed here before he
+// was back); the other windows close the rejoined player's own windows that they show (their
+// local selections are not in the state) so they open again as his new window opens them.
+constexpr uint8_t kRejoinTown = 1, kRejoinShop = 2, kRejoinSlot = 4, kRejoinWindows = 7;
+struct RejoinViewMessage {
+    int slot = 0;        // the rejoined driver
+    uint8_t windows = 0; // kRejoin* bits: shown by the host's window now
 };
 constexpr size_t kMaxReasonBytes = 128;
 // The host waits for the recipient's view before a clock step (HostClock, network policy):
@@ -479,7 +510,8 @@ using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMess
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
-                             ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage>;
+                             ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage,
+                             CredentialMessage, RejoinViewMessage>;
 
 class ProtocolCodec {
 public:

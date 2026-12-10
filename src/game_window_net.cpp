@@ -49,6 +49,8 @@ void GameWindow::startHostSession(LobbyHost& host) {
     netHost_->setInputOwner([this] { return sharedOwner(); });
     netHost_->setInputHooks([this](const InputMessage& m) { replayInput(m); },
                             [this](int, uint64_t revision) { ownerInputDone(revision); });
+    netHost_->setRejoin(&host.rejoin(), host.hello()); // protocol 32 (game_window_rejoin.cpp)
+    netHost_->setRejoinHook([this](int slot, int peer) { rejoinedPlayer(slot, peer); });
     ownerBusy_ = false;
     ownerAwait_ = 0;
 }
@@ -73,6 +75,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
                               [this](int, uint64_t revision) { ownerInputDone(revision); });
     netClient_->setOwnInputHook([this](const InputMessage& m) { ownInput(m); });
     netClient_->setComputerStepHook([this](const ComputerStepMessage& m) { return takeComputerStep(m); });
+    netClient_->setRejoinViewHook([this](const RejoinViewMessage& m) { rejoinView(m); }); // protocol 32
+    rejoinView_.reset();
     heldComputerStep_.reset();
     if (lobby_.screen().mode() == LobbyScreen::Mode::Paused) lobby_.screen().close(); // its pause is over
     ownerBusy_ = false;
@@ -95,7 +99,8 @@ void GameWindow::startClientSession(LobbyClient& client) {
     screen_.setup().close(); // PLAYER as the joiner's window (recomp)
     setupClient_ = false;
     menu_.close();
-    startGame(!client.lobby().resumed); // a reopened game goes on without the start's announcement
+    if (client.lobby().rejoined) std::cerr << "Netzwerkspiel: Fahrer " << slot + 1 << " zurück\n"; // protocol 32
+    startGame(!client.lobby().resumed); // a reopened (or rejoined) game goes on without the start's announcement
 }
 
 // RECOMP: the host window's skippable presentations for the clients (ShowState): how many
@@ -263,6 +268,7 @@ void GameWindow::updateNet() {
         netHost_->setShow(hostShow());
         netHost_->update();
         for (const std::string& n : netHost_->takeNotes()) std::cout << n << "\n";
+        updateRejoin(); // protocol 32: a lost driver back, the LAN answer of the running game
         if (netHost_->paused()) { // the owner's machine is gone: his windows with it (protocol 28)
             unsigned lost = 0;
             for (int slot : netHost_->lostSlots()) lost |= 1u << (slot & 7);
@@ -291,6 +297,7 @@ void GameWindow::updateNet() {
             mirrorAnimsRestarted_ = true;
             screen_.restartVehicleAnimations();
         }
+        adoptRejoinView(); // protocol 32: a rejoined window's first mirror
         if (const TickMessage* f = netClient_->frame()) // the host frame shown: its clocks
             screen_.followFrame(f->hostMs, f->presentationMs, f->sceneMs, SDL_GetTicks());
         traceRevision(netClient_->frameTaken() ? "frame" : "frame-none");
