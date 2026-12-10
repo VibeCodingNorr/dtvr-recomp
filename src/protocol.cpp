@@ -141,6 +141,10 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         for (const Notice& n : m->notices) writeNotice(o, n);
     } else if (const auto* m = std::get_if<SnapshotRequestMessage>(&message)) {
         wire::u64(o, m->lastRevision);
+        wire::u8(o, m->resync);
+    } else if (const auto* m = std::get_if<DigestMessage>(&message)) {
+        wire::u64(o, m->revision);
+        wire::u64(o, m->digest);
     } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
         wire::u8(o, m->accepted);
         wire::i32(o, m->peer);
@@ -385,7 +389,13 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::SnapshotRequest: {
         SnapshotRequestMessage m;
-        ok = r.u64(m.lastRevision);
+        ok = r.u64(m.lastRevision) && r.flag(m.resync);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::Digest: {
+        DigestMessage m;
+        ok = r.u64(m.revision) && r.u64(m.digest);
         put(std::move(m));
         break;
     }

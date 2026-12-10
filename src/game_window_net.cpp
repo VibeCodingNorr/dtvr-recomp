@@ -215,8 +215,12 @@ void GameWindow::traceNet() {
       << " filtered=" << computerInputFiltered() << " elsewhere(cur)=" << (g.currentPlayer() >= 0 && elsewhere(g.currentPlayer()))
       << " rev=" << play_.host().revision();
     o << " shop=" << screen_.cardShop().isOpen() << " cops=" << computerOps_; // the computer's window steps
-    if (netClient_) o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+    if (netClient_) {
+        o << "/" << hostComputerOps_ << " mirror=" << netClient_->mirrorRevision() << " awaiting=" << netClient_->awaitingHost();
+        o << " desync=" << netClient_->mirrorCheck().mismatches() << "/" << netClient_->mirrorCheck().resyncs(); // protocol 31
+    }
     if (netHost_) {
+        o << " resyncs=" << netHost_->resyncsSent(); // protocol 31: mirrors sent again
         o << " held=" << netHost_->heldInputs(); // held + 1000 per peer whose press waits for InputDone
         o << " pending=";
         for (const PendingStep& p : play_.hostClock().pending()) o << int(p.step.kind) << ":" << p.client << (p.done ? "d" : "") << ",";
@@ -273,6 +277,15 @@ void GameWindow::updateNet() {
         updateHeldReplay(); // a held input whose point this window has reached now
         updateHeldComputerStep(); // a computer's window step held until the drive is there
         netClient_->update();
+        // Protocol 31: a mirror that differed from the host's digest and its resync, in the
+        // log only (stderr), never in the window.
+        for (const std::string& line : netClient_->takeCheckLog())
+            std::cerr << "NET t=" << SDL_GetTicks() << " " << line << "\n";
+        if (const MirrorCheck& c = netClient_->mirrorCheck(); options_.netTrace && (c.checked() + 99) / 100 != tracedChecks_) {
+            tracedChecks_ = (c.checked() + 99) / 100; // --net-trace: the first comparison, then every hundred
+            std::cerr << "TRACE t=" << SDL_GetTicks() << " digests checked=" << c.checked() << " skipped=" << c.skipped()
+                      << " differed=" << c.mismatches() << " resyncs=" << c.resyncs() << "\n";
+        }
         screen_.followFieldMarks(netClient_->takeFieldMarks()); // the states' drive times (round mp-net-parity9)
         if (!mirrorAnimsRestarted_ && netClient_->mirrored()) { // the host's game is here
             mirrorAnimsRestarted_ = true;

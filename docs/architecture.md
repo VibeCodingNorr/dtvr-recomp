@@ -693,6 +693,46 @@ the right button (seg8:99DC) clear DS:A6F2.
 - `tests/show_skip_test.cpp` (codec, malformed forms, the host's rule) and
   `tests/net_session_test.cpp` (a press of his stream).
 
+### Network game: desync check (protocol 31, round mp-net-desync, 2026-12-10; recomp)
+
+User decision 2026-12-09 (modernisation after hotseat parity, point 1): host and clients
+compare a checksum of the authoritative state the client mirrors, not of the picture, and a
+client whose mirror differs takes a fresh one from the host without the player noticing. No
+rule of rally.exe is involved (a single-machine game has nothing to compare).
+
+- What is compared: the mirror (`SnapshotCodec::encodeFor`, "Stand B4b1"), the redacted
+  snapshot the client's window reads, so the hidden parts (generator, deck, countdowns,
+  computer plans, others' investments) are equal by construction. The digest is
+  `mirrorDigest` (`src/mirror_check.hpp`, no SDL), the 64-bit FNV-1a steps of
+  `SnapshotCodec::hash` over the text: the host hashes the mirror text it sends, the client
+  `SnapshotCodec::hash` of its mirror (the snapshot again; the message and cue queues are
+  not part of it). `tests/net_session_test.cpp` checks over complete loopback games that the
+  two never differ without interference (decode and encode of a mirror are exact), and
+  `tests/mirror_check_test.cpp` that the mirror made again from a mirror equals the host's.
+- When: once per mirror, i.e. per host revision sent to that client (and per resync). The
+  host keeps the digest of the last mirror per peer and sends it (`DigestMessage`) right after
+  the tick of its next frame (`NetHostSession::beginFrame`), so the client's window has had a
+  frame with that mirror. A digest whose revision is not the mirror's any more (a newer
+  mirror came) is skipped, never compared against a different state.
+- Resync: a difference sends `SnapshotRequestMessage` with `resync` set. The host then sends
+  that client alone its PublicState and mirror again with the next update (no ShowState, no
+  messages, no cues, nothing to the other clients); `applyMirror` keeps the client's queues,
+  so no message, sound or show is repeated, and the window draws the corrected state as any
+  mirror. The host's game is only read (its own window and hotseat games are unchanged).
+- Bounds (`MirrorCheck`): one request until a mirror has come; after `kMaxResyncs` (3)
+  differences without a match in between, one log line and no further request until a
+  digest matches again, so a lasting difference never reloads for ever. The new frames are
+  bounded like every other (two u64; the flag 0 / 1).
+- Visible only in the log: the client writes `NET t=… desync: mirror differs …`,
+  `… resync n/3 requested …`, `… mirror equal to the host's again …` and the give-up line to
+  stderr; with `--net-trace` also `TRACE … digests checked= skipped= differed= resyncs=` (the
+  first comparison, then every hundred), `desync=differed/resyncs` in the client's trace line
+  and `resyncs=` in the host's. Nothing reaches the window.
+- Checked in a two-process run with a scratch build whose client renamed a player in its
+  mirror once (revision 12): detected at the next frame, resynced, equal again 81 ms later;
+  the picture digests (`stampcmp_digest.py`) show no difference. With the change made to
+  every mirror the client asked three times and then stopped.
+
 ### Network game: the network player's own turn (2026-12-02, user play test; recomp)
 
 Reproduced with two game processes on one machine (`--net-port`, the normal flow: choice →

@@ -30,7 +30,7 @@
 
 namespace dtvr {
 
-constexpr uint16_t kProtocolVersion = 30; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
+constexpr uint16_t kProtocolVersion = 31; // 2: lobby (B3), 3: Pending (B4a), 4: Mirror, Cues, 5: Pending.revision (B4b),
                                          // 6: Rejection::NetworkRule, 7: Show, SeatRequest,
                                          // 8: LobbySlotKind::Waiting, Lobby.resumed,
                                          // 9: PublicState with every hand (hands public),
@@ -84,6 +84,9 @@ constexpr uint16_t kProtocolVersion = 30; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          //     the host's window plays and its start)
                                          // 30: InputKind::ShowSkip (the input owner's key
                                          //     or click on a show, taken by the host)
+                                         // 31: Digest (the mirror's checksum per host
+                                         //     revision), SnapshotRequest.resync (a client's
+                                         //     mirror differed: mirror_check.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -110,6 +113,7 @@ enum class MessageType : uint8_t {
     ViewPass = 19,
     Tick = 20,
     ComputerStep = 21,
+    Digest = 22,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -138,7 +142,12 @@ struct PublicSnapshotMessage {
     std::optional<PublicState> state; // always set in a decoded message
 };
 struct NoticesMessage { std::vector<Notice> notices; }; // already filtered for the recipient
-struct SnapshotRequestMessage { uint64_t lastRevision = 0; };
+// `resync` (protocol 31): the client's mirror differed from the host's digest
+// (DigestMessage): only its PublicState and mirror are sent again, no show, no messages.
+struct SnapshotRequestMessage {
+    uint64_t lastRevision = 0;
+    bool resync = false;
+};
 // The host's answer to a joiner's Hello: refused (with the reason, German, for the
 // joiner's lobby) or accepted after the host confirmed him; `peer` is his number.
 struct JoinResultMessage {
@@ -183,6 +192,14 @@ struct CuesMessage {
     std::vector<std::string> music;
 };
 constexpr size_t kMaxCues = 256;
+// RECOMP (protocol 31): the checksum of the mirror the host sent the recipient at `revision`
+// (mirrorDigest of its text, mirror_check.hpp), sent with the host's next frame. The
+// client compares it with its own mirror's (SnapshotCodec::hash) and asks for a resync
+// when they differ.
+struct DigestMessage {
+    uint64_t revision = 0;
+    uint64_t digest = 0;
+};
 // A card film's frames shown: an FLC holds at most 65,535 frames (uint16 header field),
 // a cue at most 100 loops (the Cues decoder).
 constexpr int32_t kMaxFilmFrames = 65535 * 100;
@@ -462,7 +479,7 @@ using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMess
                              PublicSnapshotMessage, NoticesMessage, SnapshotRequestMessage, JoinResultMessage,
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
-                             ViewPassMessage, TickMessage, ComputerStepMessage>;
+                             ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage>;
 
 class ProtocolCodec {
 public:
