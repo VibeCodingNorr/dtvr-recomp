@@ -795,8 +795,11 @@ snapshot") is this.
 - *Trust model*: the LAN game has no encryption and no host authentication. The proof keeps
   the token from anyone who only listens or only claims the session (its id is public in the
   LAN answer): a false host learns an answer to its own nonce, useless for any other
-  connection, and can remove no stored credential. Not covered: a machine in the middle that
-  relays the real host's challenge in that very connection (it could take the driver, as it
+  connection. It removes no stored credential by merely answering or refusing; but a false host
+  that speaks the protocol, is chosen by the player and accepts him into a game can end that
+  "session" with SessionEnd and so delete his record (the LAN trust model: the player trusts
+  the host he picks). Not covered: a machine in the middle that relays the real host's
+  challenge in that very connection (it could take the driver, as it
   could read and change the whole unencrypted game anyway), and availability: anyone on the
   LAN can occupy the 8 candidate places or answer the discovery in the host's name and so
   delay a rejoin, and a lost record (another machine, a cleared data directory) cannot be
@@ -837,7 +840,11 @@ snapshot") is this.
   retarget, the credential at the start, and over loopback a lost client refused without, with a
   wrong or foreign token and another edition, then back with his token: the pause over, his
   commands taken, the mirror equal to the host's game; a second connection with the same token
-  refused, a driver given to the host refused).
+  refused, a driver given to the host refused). The host's pause question takes its keys in
+  every phase (`handleEvent`: before every game window); `--net-trace` writes each key it takes
+  and each answer (`TRACE pause key=… focus=… result=…`, `TRACE pause answer=… done=…`, done=0
+  for the computer inside the lost player's own move: "Jetzt nicht"). A scripted run must press
+  them after the loss and before its own `--frames` end.
 
 ### Network game: the network player's own turn (2026-12-02, user play test; recomp)
 

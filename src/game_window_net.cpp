@@ -423,6 +423,7 @@ void GameWindow::answerPause(const LobbyScreen::Result& r) {
     if (!netHost_) return;
     const bool done = r.kind == LobbyScreen::Result::Kind::GiveComputer ? netHost_->giveToComputer(r.slot)
                                                                        : netHost_->giveToHost(r.slot);
+    if (options_.netTrace) std::cerr << "TRACE pause answer=" << int(r.kind) << " slot=" << r.slot << " done=" << done << "\n";
     if (done) {
         std::array<std::string, kPlayerSlots> seats = play_.game().networkSeats(); // no longer a network
         seats[size_t(r.slot & 7)].clear();                                          // player's slot

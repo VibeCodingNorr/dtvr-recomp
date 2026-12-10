@@ -42,6 +42,9 @@ void GameWindow::openLobby(bool hostGame) {
 
 void GameWindow::handleLobbyEvent(const SDL_Event& event) {
     const LobbyScreen::Result r = lobby_.handle(event, SDL_GetTicks());
+    if (options_.netTrace && event.type == SDL_KEYDOWN && lobby_.screen().mode() == LobbyScreen::Mode::Paused)
+        std::cerr << "TRACE pause key=" << SDL_GetKeyName(event.key.keysym.sym) << " focus=" << lobby_.screen().focus()
+                  << " result=" << int(r.kind) << "\n"; // developer aid: what the pause window took
     if (const int fx = r.kind == LobbyScreen::Result::Kind::None ? -1 : 2; fx >= 0) sound_.play(2, fx); // Plopp02
     switch (r.kind) {
     case LobbyScreen::Result::Kind::None: break;
