@@ -3412,7 +3412,10 @@ nothing yet; the keys `1`–`4` are not passed on while a menu is open.
   longer `turnPlayer()` directly: when the turn player changed after the frame's
   centring (a message taken after `advanceVehicles`), the window drew one frame with
   the new zoom around the old origin (6 of 18 zoom changes in a hotseat run, 2 of 18 on
-  a network host, none on the client, which takes both from the host's state).
+  a network host; a client, which shows the host's frames, had the host's splits as
+  well, e.g. 2 of 17 and 1 of 16). A new or loaded game in the same process forgets the
+  last game's centring (`GameScreen::loadDriverSprites`), so its first frame does not
+  take the old game's zoom; the next `advanceVehicles` centres for the new turn player.
 
 ### Map scrolling (round 67)
 

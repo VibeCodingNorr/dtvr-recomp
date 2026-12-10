@@ -124,6 +124,9 @@ void GameScreen::loadDriverSprites() {
         if (game_.players()[size_t(p)].status) panelDistance_.placed(p, game_.playerField(p));
     balloon_.finish(), balloonZoom_ = false, balloonAnimKey_ = -1, balloonSeen_ = game_.carryEvent().serial;
     dragoHolderSeen_ = -1;
+    // RECOMP: forget the last game's centring in this process, so the zoom (zoomFactor) does
+    // not come from its player; the next advanceVehicles centres zoom and origin together.
+    centredTurn_ = -1, originSet_ = false;
     ensureDriverSprites();
 }
 
