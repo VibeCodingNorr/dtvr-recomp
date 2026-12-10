@@ -746,28 +746,50 @@ snapshot") is this.
 - *Credential* (`src/rejoin.hpp`, no SDL): when the host starts the game (`LobbyHost::start`)
   each network player's driver gets a random 128-bit token, and the host session a random
   64-bit id, both from `std::random_device` (never from the game's generator, whose draws
-  decide the game). The joiner gets `CredentialMessage` (session, driver, token) before the
-  Lobby that starts his game and keeps it (`src/rejoin_store.hpp`): one file per host session
-  in `$XDG_DATA_HOME/dtvr-recomp/network` (`session-<id>.txt`, mode 0600 in a 0700 directory,
-  written atomically, at most 16 kept, the oldest pruned; the format is exact and bounded, other
-  files are skipped). Tokens are compared in constant time, never logged and never shown.
-- *Rejoining*: the join dialog's Hello carries the stored credential of that host only
-  (`GameWindow::joinHello`): for a LAN row the record of the session its answer names, for a
-  typed address the newest record of that address and port; without one the Hello is plain. The
-  host's running session (`NetHostSession`, `src/net_session_rejoin.cpp`) takes a connection of
-  the running game as a candidate (at most 8 at once, 10 s for the Hello) and judges its Hello:
-  the edition / rules / data check as in the lobby, then `RejoinTable::judge`. A token of a lost
-  driver takes it back: the authority's owner, the seat, the clock steps waiting for his view
-  (`HostClock::retarget`, told to him again once his window runs) and the pause end when no
-  driver is lost any more (the host's pause question closes; another lost driver's opens next).
+  decide the game). The joiner takes one `CredentialMessage` (session, driver, token) per
+  connection, only after the host accepted him and before the Lobby that starts his game (a
+  rejoining connection takes none), and keeps it (`src/rejoin_store.hpp`): one file per host
+  session in `$XDG_DATA_HOME/dtvr-recomp/network` (`session-<id>.txt`, mode 0600 set explicitly
+  in a 0700 directory, written through a fresh temporary file (`O_EXCL | O_NOFOLLOW`, an orphan
+  removed first) and renamed, at most 16 kept, the oldest pruned; the format is exact and
+  bounded, numbers checked before they could overflow, links and other files skipped). A
+  relative `XDG_DATA_HOME` is ignored; without an absolute one or `HOME` nothing is stored
+  ("keine Rückkehr möglich", never the working directory).
+- *Rejoining, challenge and proof*: the token never leaves the joiner's machine again. The Hello
+  is the plain one of every join. A running game (`NetHostSession`,
+  `src/net_session_rejoin.cpp`) takes a connection as a candidate (at most 8 at once, 10 s for
+  Hello and proof), checks the Hello (edition / rules / data as in the lobby) and answers it,
+  once per connection, with `RejoinChallengeMessage` (its session and a fresh random 256-bit
+  nonce from `std::random_device`). The joiner (`LobbyClient`, given the stored credential by
+  `GameWindow::joinGame`: for a LAN row the record of the session its answer names, for a typed
+  address the newest record of that address and port) answers one challenge: when it names the
+  session of his credential with `RejoinProofMessage` (his driver and HMAC-SHA256(token, nonce
+  || session || driver), `rejoinProof`, `src/sha256.hpp` with RFC 4231 tests), otherwise with
+  none. The host computes the same HMAC (`RejoinTable::prove`, compared in constant time, for a
+  driver without a token as well) and the driver's state decides. A lobby sends no challenge,
+  so a lobby host learns nothing of a credential. A proof of a lost driver takes it back: the
+  authority's owner, the seat, the clock steps waiting for his view (`HostClock::retarget`,
+  told to him again once his window runs) and the pause end when no driver is lost any more
+  (the host's pause question closes; a client's pause window names the driver still missing).
   He gets JoinResult and a Lobby with `rejoined` (and `resumed`: no start announcement), his
   window starts as a client's (`startClientSession`) and asks for the state as at any start.
-  Every other Hello is refused with its reason (JoinResult, the connection closed 0.5 s later):
-  none ("Das Spiel hat begonnen.", as before), another session or token ("kein Fahrer dieses
-  Spiels gehört dir"), a driver still connected, a driver the host gave to a computer or drives
-  himself. The last two follow the documented rule that such a driver "is no network player's
-  any more" (section "Reopening a saved network game"); handing him back to a rejoining human
-  is not decided (open question for the user).
+  Every other answer is refused with its reason (JoinResult with `refusal`, the connection
+  closed 0.5 s later): none ("Das Spiel hat begonnen.", as before), a wrong proof ("kein Fahrer
+  dieses Spiels gehört dir"), a driver still connected, a driver the host gave to a computer or
+  drives himself. The last two follow the documented rule that such a driver "is no network
+  player's any more" (section "Reopening a saved network game"); handing him back to a
+  rejoining human is not decided (open question for the user).
+- *Forgetting a credential*: the joiner removes the stored record when it can never take the
+  driver back: refused for a wrong proof or a driver given away, a challenge naming another
+  session (another game runs at that address), the host's program closed the connection (it
+  ended the game or quit; a failing network keeps it), or his game is over.
+- *Trust model*: the LAN game has no encryption and no host authentication. The proof keeps
+  the token from anyone who only listens or only claims the session (its id is public in the
+  LAN answer): a false host learns an answer to its own nonce, useless for any other
+  connection. Not covered: a machine in the middle that relays the real host's challenge in
+  that very connection (it could take the driver, as it could read and change the whole
+  unencrypted game anyway), and a forged LAN answer that lists a game (it gets nothing usable).
+  The credential protects the driver from other players, not the network from an attacker.
 - *The rejoined window*: once it asks for the state (its SnapshotRequest) the host sends it the
   messages its window still shows or has not taken (they went out while he was away) and to every
   client a `RejoinViewMessage` (protocol 32) with the host window's stop windows that open from
@@ -794,7 +816,9 @@ snapshot") is this.
   state at the other machines; a client whose old
   connection is still half-open (no FIN, e.g. a cable pulled) is refused as "still connected"
   until the transport notices the loss.
-- Tests: `tests/rejoin_test.cpp` (tokens, the table's verdicts, the store's format, bounds,
+- Tests: `tests/rejoin_test.cpp` (HMAC-SHA256 against RFC 4231, the proof, a false host with the
+  game's session that gets no usable token, the credential once and only before the start, the
+  default directory, overflowing numbers, a planted temporary file; tokens, the table's verdicts, the store's format, bounds,
   permissions and pruning, the frames' round trips and refusals, the LAN answer, the clock's
   retarget, the credential at the start, and over loopback a lost client refused without, with a
   wrong or foreign token and another edition, then back with his token: the pause over, his

@@ -361,7 +361,7 @@ void GameWindow::handleJoinEvent(const SDL_Event& event) {
     }
     lobby_.screen().setName(join.form().field(JoinForm::kName)); // the Hello's name (lobbyHello)
     ++clientSerial_; // a new connection: its end is told once
-    if (!lobby_.connect(address, port, joinHello(address, port, session), play_.board(), towns_, error, false)) {
+    if (!joinGame(address, port, session, error, false)) {
         pushLobbyDialog(player_lobby::LobbyDialogs::notice((lobbyEnglish() ? "No connection: " : "Keine Verbindung: ")
                                                            + error));
         return;

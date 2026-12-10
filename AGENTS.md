@@ -146,7 +146,7 @@ The dummy driver verifies rendering and file loading, not interactive desktop in
 - `src/ne_strings.{hpp,cpp}`: RT_STRING, RT_MENU and `PAL` palette reader for the language file and Windows-1252 conversion.
 - `src/layout.{hpp,cpp}`: original window geometry; `src/panel.{hpp,cpp}`: player info panel
   contents (both no SDL).
-- `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check;
+- `src/data_paths.{hpp,cpp}` (no SDL): case-insensitive paths and the `dat/lan.inf` language letter; `src/sha256.{hpp,cpp}` (no SDL): the SHA-256 behind the edition check and the HMAC of the rejoin proof;
   `src/sdl_assets.{hpp,cpp}`: BMP/world loading and the game palette `PAL` every picture is drawn with, `src/texture_upload.{hpp,cpp}` the streaming textures of all pictures (SDL 3.4's software renderer loses a static blended texture after a clipped scaled copy); `src/text.{hpp,cpp}`:
   GDI-like text through optional SDL2_ttf; `src/game_screen.{hpp,cpp}`: the game window (`--game`)
   with `src/game_screen_panel.cpp` (portrait, hand stack, PLINFO), `src/game_screen_drago.cpp`

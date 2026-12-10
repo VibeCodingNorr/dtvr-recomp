@@ -48,6 +48,7 @@ struct NetEvent {
     int peer = 0;
     std::vector<uint8_t> body; // Message: the frame body (type byte and payload)
     std::string reason;        // Disconnected / Error: why (German, for the lobby)
+    bool closedByPeer = false; // Disconnected: the other side closed the connection (its program ended it)
 };
 
 class NetTransport {

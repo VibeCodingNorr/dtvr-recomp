@@ -7,7 +7,11 @@
 //
 // A credential is the host session's random id and a random 128-bit token per driver, drawn
 // from std::random_device (never from the game's generator, whose draws decide the game).
-// The token proves the driver; it is compared in constant time and never written to a log.
+// The token never leaves the joiner's machine again after the start: to rejoin he answers the
+// running host's random challenge (a nonce per connection) with HMAC-SHA256(token, nonce ||
+// session || driver), which the host checks in constant time. A host that only claims the
+// session (its id is public in the LAN answer) learns an answer to its own nonce, useless
+// for any other connection. Nothing here writes a token or a proof to a log.
 #pragma once
 
 #include <array>
@@ -19,6 +23,8 @@ namespace dtvr {
 
 constexpr int kRejoinSlots = 8;
 using RejoinToken = std::array<uint8_t, 16>;
+using RejoinNonce = std::array<uint8_t, 32>; // the host's challenge, one per connection
+using RejoinProof = std::array<uint8_t, 32>; // HMAC-SHA256, the joiner's answer
 
 struct RejoinCredential {
     uint64_t session = 0; // the host's network game (random, not 0)
@@ -29,6 +35,11 @@ struct RejoinCredential {
 // Fresh random values (std::random_device); a session id is never 0.
 RejoinToken randomRejoinToken();
 uint64_t randomRejoinSession();
+RejoinNonce randomRejoinNonce();
+// HMAC-SHA256 under `token` of the nonce, the session (8 bytes, little-endian) and the
+// driver (1 byte).
+RejoinProof rejoinProof(const RejoinToken& token, const RejoinNonce& nonce, uint64_t session, int slot);
+bool rejoinProofsEqual(const RejoinProof& a, const RejoinProof& b); // constant time
 // Equal in constant time (no early exit on the first differing byte).
 bool rejoinTokensEqual(const RejoinToken& a, const RejoinToken& b);
 // Lower-case hex of the 16 bytes and back (exactly 32 hex digits).
@@ -39,7 +50,7 @@ bool parseRejoinToken(const std::string& hex, RejoinToken& token);
 enum class RejoinRefusal : uint8_t {
     None,
     NoCredential,    // a plain join of a running game
-    WrongSession,    // the credential of another game
+    WrongSession,    // the credential of another game (the joiner sees it in the challenge)
     WrongToken,      // no driver of this game has that token
     StillConnected,  // the driver's connection is still there
     GivenToComputer, // the host gave the driver to a computer (docs: no network player's any more)
@@ -68,9 +79,9 @@ public:
         int slot = -1; // accepted: the lost driver
         bool accepted() const { return refusal == RejoinRefusal::None; }
     };
-    // A joiner's credential (none: `present` false). Every issued token is compared, so the
-    // time does not tell how many bytes matched or which driver it was.
-    Verdict judge(bool present, uint64_t session, const RejoinToken& token) const;
+    // A joiner's answer to `nonce` for `slot`. The proof is compared in constant time (and
+    // computed for a driver without a token as well), then the driver's state decides.
+    Verdict prove(int slot, const RejoinNonce& nonce, const RejoinProof& proof) const;
     int lostCount() const;
 
 private:

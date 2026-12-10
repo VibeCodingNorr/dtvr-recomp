@@ -11,23 +11,30 @@
 
 namespace dtvr {
 
-HelloMessage GameWindow::joinHello(const std::string& address, uint16_t port, uint64_t session) const {
-    HelloMessage hello = lobbyHello();
+bool GameWindow::joinGame(const std::string& address, uint16_t port, uint64_t session, std::string& error,
+                          bool window) {
+    if (!lobby_.connect(address, port, lobbyHello(), play_.board(), towns_, error, window)) return false;
     const RejoinStore store;
-    // A LAN game names its session; a typed address finds the newest record for it. The
-    // token goes only to the host it was issued for (that session, or that address).
+    // A LAN game names its session; a typed address finds the newest record for it. Only a
+    // running game's challenge is answered, with a proof (rejoin.hpp), never the token.
     const std::optional<RejoinRecord> record = session != 0 ? store.forSession(session) : store.forAddress(address, port);
-    if (record) {
-        hello.rejoin = true;
-        hello.session = record->credential.session;
-        hello.token = record->credential.token;
-    }
-    return hello;
+    if (LobbyClient* client = lobby_.client(); client && record) client->setRejoinKey(record->credential);
+    netSession_ = record ? record->credential.session : 0;
+    return true;
 }
 
 void GameWindow::storeCredential(LobbyClient& client) {
+    if (const std::optional<uint64_t> gone = client.takeForgotten()) { // refused for good, or another game
+        RejoinStore().remove(*gone);
+        if (netSession_ == *gone) netSession_ = 0;
+    }
     const std::optional<RejoinCredential> credential = client.takeCredential();
     if (!credential) return;
+    netSession_ = credential->session;
+    if (RejoinStore().directory().empty()) { // no HOME / XDG_DATA_HOME: nowhere private
+        std::cerr << "Netzwerkspiel: keine Rückkehr möglich (kein Datenverzeichnis)\n";
+        return;
+    }
     RejoinRecord record;
     record.credential = *credential;
     record.address = client.address();
@@ -35,6 +42,11 @@ void GameWindow::storeCredential(LobbyClient& client) {
     record.savedAt = int64_t(std::time(nullptr));
     std::string error;
     if (!RejoinStore().save(record, error)) std::cerr << "Netzwerkspiel: " << error << "\n"; // never the token
+}
+
+void GameWindow::forgetCredential() {
+    if (netSession_ != 0) RejoinStore().remove(netSession_);
+    netSession_ = 0;
 }
 
 // The host: the rejoined player's window asked for the state. It gets the messages this

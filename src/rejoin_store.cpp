@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -43,7 +44,9 @@ bool parseDecimal(const std::string& s, int64_t lo, int64_t hi, int64_t& v) {
     int64_t out = 0;
     for (char c : s) {
         if (c < '0' || c > '9') return false;
-        out = out * 10 + (c - '0');
+        const int digit = c - '0';
+        if (out > (INT64_MAX - digit) / 10) return false; // the next step would overflow
+        out = out * 10 + digit;
     }
     if (out < lo || out > hi) return false;
     v = out;
@@ -60,9 +63,16 @@ bool printableAddress(const std::string& s) {
 // Temporary file (0600) in the same directory, then renamed over `path`.
 bool writePrivate(const fs::path& path, const std::string& text, std::string& error) {
     const std::string temp = path.string() + ".tmp";
-    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    ::unlink(temp.c_str()); // an orphan of an earlier write (or anything put there): never written through
+    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         error = "cannot write " + temp + " (" + std::strerror(errno) + ")";
+        return false;
+    }
+    if (::fchmod(fd, 0600) != 0) { // whatever the umask
+        error = "cannot write " + temp + " (" + std::strerror(errno) + ")";
+        ::close(fd);
+        ::unlink(temp.c_str());
         return false;
     }
     size_t done = 0;
@@ -85,7 +95,8 @@ bool writePrivate(const fs::path& path, const std::string& text, std::string& er
 
 bool readSmall(const fs::path& path, std::string& text) {
     std::error_code ec;
-    if (!fs::is_regular_file(path, ec) || fs::file_size(path, ec) > RejoinStore::kMaxFileBytes || ec) return false;
+    if (!fs::is_regular_file(fs::symlink_status(path, ec)) || ec) return false; // no link followed
+    if (fs::file_size(path, ec) > RejoinStore::kMaxFileBytes || ec) return false;
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
     std::ostringstream o;
@@ -148,15 +159,23 @@ bool decode(const std::string& text, RejoinRecord& record) {
 } // namespace rejoin_codec
 
 fs::path defaultRejoinDirectory() {
-    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return fs::path(xdg) / "dtvr-recomp" / "network";
-    if (const char* home = std::getenv("HOME"); home && *home)
+    // The XDG base directory rules: a relative XDG_DATA_HOME is ignored. Without an absolute
+    // one or HOME there is no private place: empty (nothing is stored, never the working
+    // directory).
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg && fs::path(xdg).is_absolute())
+        return fs::path(xdg) / "dtvr-recomp" / "network";
+    if (const char* home = std::getenv("HOME"); home && *home && fs::path(home).is_absolute())
         return fs::path(home) / ".local" / "share" / "dtvr-recomp" / "network";
-    return fs::path("dtvr-recomp-network");
+    return {};
 }
 
 fs::path RejoinStore::fileOf(uint64_t session) const { return directory_ / ("session-" + hex64(session) + ".txt"); }
 
 bool RejoinStore::save(const RejoinRecord& record, std::string& error) const {
+    if (directory_.empty()) {
+        error = "no data directory (HOME / XDG_DATA_HOME)";
+        return false;
+    }
     if (record.credential.session == 0 || !printableAddress(record.address) || record.port == 0
         || record.credential.slot < 0 || record.credential.slot >= kRejoinSlots) {
         error = "invalid rejoin record";
@@ -177,6 +196,7 @@ bool RejoinStore::save(const RejoinRecord& record, std::string& error) const {
 
 std::vector<RejoinRecord> RejoinStore::records() const {
     std::vector<RejoinRecord> out;
+    if (directory_.empty()) return out;
     std::error_code ec;
     fs::directory_iterator it(directory_, ec);
     if (ec) return out;
@@ -200,7 +220,7 @@ std::vector<RejoinRecord> RejoinStore::records() const {
 std::optional<RejoinRecord> RejoinStore::forSession(uint64_t session) const {
     std::string text;
     RejoinRecord r;
-    if (session == 0 || !readSmall(fileOf(session), text) || !rejoin_codec::decode(text, r) || r.credential.session != session)
+    if (session == 0 || directory_.empty() || !readSmall(fileOf(session), text) || !rejoin_codec::decode(text, r) || r.credential.session != session)
         return std::nullopt;
     return r;
 }
@@ -212,6 +232,7 @@ std::optional<RejoinRecord> RejoinStore::forAddress(const std::string& address, 
 }
 
 void RejoinStore::remove(uint64_t session) const {
+    if (directory_.empty() || session == 0) return;
     std::error_code ec;
     fs::remove(fileOf(session), ec);
 }

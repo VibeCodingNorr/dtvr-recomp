@@ -52,7 +52,7 @@ void GameWindow::handleLobbyEvent(const SDL_Event& event) {
         break;
     case LobbyScreen::Result::Kind::Connect: {
         std::string error;
-        if (!lobby_.connect(r.address, r.port, joinHello(r.address, r.port), play_.board(), towns_, error))
+        if (!joinGame(r.address, r.port, 0, error, true))
             lobby_.screen().note(error);
         break;
     }
@@ -76,10 +76,12 @@ void GameWindow::updateLobby() {
     if (netHost_ || netClient_) return; // the game's session reads the connections now
     lobby_.update(SDL_GetTicks());
     if (LobbyHost* host = lobby_.host(); host && !setupHost_) host->takeEvents(); // only PLAYER shows them
+    // Protocol 32: the credential stored (or forgotten) before PLAYER handles the start or a
+    // refusal (which closes the connection).
+    if (LobbyClient* client = lobby_.client()) storeCredential(*client);
     updateSetupHost();   // PLAYER as the host's lobby (recomp)
     updateSetupClient(); // PLAYER as the joiner's window (recomp)
     updateJoinDialog();  // the join dialog's LAN games (recomp)
-    if (LobbyClient* client = lobby_.client()) storeCredential(*client); // protocol 32, before the start
     if (LobbyClient* client = lobby_.client(); client && client->state() == LobbyClient::State::Started)
         startClientSession(*client);
 }

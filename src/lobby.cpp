@@ -348,6 +348,23 @@ LobbyClient::LobbyClient(std::unique_ptr<NetTransport> net, const HelloMessage& 
                          const std::vector<Town>& towns)
     : net_(std::move(net)), mine_(mine), board_(board), towns_(towns) {}
 
+// Protocol 32: a running game asks for the proof of a driver, once per connection. Only the
+// stored credential of that session answers (HMAC over the host's nonce); a credential of
+// another session at this address belongs to a game that is over there.
+void LobbyClient::answerChallenge(const RejoinChallengeMessage& c) {
+    if (proofSent_ || state_ != State::WaitingApproval) return;
+    proofSent_ = true;
+    RejoinProofMessage proof;
+    if (key_ && key_->session == c.session) {
+        proof.present = true;
+        proof.slot = key_->slot;
+        proof.proof = rejoinProof(key_->token, c.nonce, c.session, key_->slot);
+    } else if (key_) {
+        forgotten_ = key_->session;
+    }
+    net_->send(0, ProtocolCodec::encode(proof));
+}
+
 void LobbyClient::update() {
     std::vector<NetEvent> events;
     net_->poll(events);
@@ -382,9 +399,20 @@ void LobbyClient::update() {
                     state_ = State::Refused;
                     reason_ = r->reason;
                     net_->disconnect(0);
+                    const RejoinRefusal f = r->refusal; // protocol 32: refused for good
+                    if (key_ && proofSent_
+                        && (f == RejoinRefusal::WrongToken || f == RejoinRefusal::GivenToComputer
+                            || f == RejoinRefusal::GivenToHost))
+                        forgotten_ = key_->session;
                 }
             } else if (const auto* c = std::get_if<CredentialMessage>(&m)) {
-                credential_ = RejoinCredential{c->session, c->slot, c->token}; // protocol 32
+                // Protocol 32: once per connection, from the host that accepted him, before
+                // the Lobby that starts the game; a rejoining connection gets none.
+                if (!credentialSeen_ && !key_ && state_ == State::Joined && !lobby_.started)
+                    credential_ = RejoinCredential{c->session, c->slot, c->token};
+                credentialSeen_ = true;
+            } else if (const auto* c = std::get_if<RejoinChallengeMessage>(&m)) {
+                answerChallenge(*c);
             } else if (const auto* l = std::get_if<LobbyMessage>(&m)) {
                 lobby_ = *l;
                 peer_ = l->you;

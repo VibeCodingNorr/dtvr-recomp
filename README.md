@@ -367,9 +367,11 @@ computer's can be chosen (the host may still change it). A network player whose 
 lost (the game waits, the host is asked) starts the game again and joins the same way: the
 running game is listed while a driver is missing ("laufendes Spiel, 1 Fahrer fehlt"), or he
 types the host's address; the credential the host gave him at the start (kept in
-`$XDG_DATA_HOME/dtvr-recomp/network`, private) gives him his driver back with the current state
-and the game goes on. Without it, or once the host gave his driver to a computer or drives it
-himself, the join is refused with the reason.
+`$XDG_DATA_HOME/dtvr-recomp/network`, private; it answers the running host's challenge and is
+never sent) gives him his driver back with the current state and the game goes on. Without it
+the join is refused with the reason. Once the host gave his driver to a computer or drives it
+himself, no driver is missing any more and the game leaves the LAN list; joining by the typed
+address then tells the reason. The credential is forgotten when the host ends the game.
 
 | Key / input | Game window (as rally.exe unless marked) |
 | --- | --- |

@@ -163,8 +163,13 @@ private:
     // game_window_rejoin.cpp (recomp, protocol 32): a lost network player takes his driver
     // back. The joiner's Hello with his stored credential for that host (a LAN game's
     // session, else the address and port), the credential kept, the host's part.
-    HelloMessage joinHello(const std::string& address, uint16_t port, uint64_t session = 0) const;
+    // Connects with this machine's Hello and the stored credential for that host (a LAN
+    // game's `session`, else the newest for address and port), which answers only a running
+    // game's challenge (protocol 32).
+    bool joinGame(const std::string& address, uint16_t port, uint64_t session, std::string& error, bool window);
     void storeCredential(LobbyClient& client);
+    void forgetCredential(); // the network game is over for good: its stored credential goes
+    uint64_t netSession_ = 0; // the credential's session of the network game joined
     void rejoinedPlayer(int slot, int peer);
     uint8_t rejoinWindows(); // the host: its windows a rejoined window opens too (kRejoin*)
     void rejoinView(const RejoinViewMessage& view);

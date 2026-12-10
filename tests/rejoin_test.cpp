@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Protocol 32 (docs/architecture.md "Network game: rejoining after a lost connection"): the
-// credential (token, session, constant-time comparison, hex), the host's table (which driver
-// a credential takes back and why one is refused), the joiner's store (format, bounds, 0600,
-// newest per address, pruning), the frames (Hello's credential, Credential, Lobby.rejoined,
-// the LAN answer of a running game), and over loopback: a lost client's new connection with a
-// wrong token, without one, of another edition (refused with the reason) and with his token
-// (his driver back, the pause over, the waiting step told again and answered, the state sent).
+// credential (token, session, constant-time comparison, hex), HMAC-SHA256 against RFC 4231,
+// the proof, the host's table (which proof takes a driver back and why one is refused), the
+// joiner's store (format, bounds, 0600, newest per address, pruning, no data directory), the
+// frames (Credential, RejoinChallenge / RejoinProof, JoinResult.refusal, Lobby.rejoined, the
+// LAN answer of a running game), a false host with the game's session that learns no usable
+// token, and over loopback: a lost client's new connection with a wrong token, without one,
+// of another edition (refused with the reason) and with his token (his driver back, the pause
+// over, the state sent).
 #include "lan_discovery.hpp"
 #include "lobby.hpp"
 #include "net_session.hpp"
 #include "rejoin_store.hpp"
+#include "sha256.hpp"
 #include "snapshot.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -73,34 +77,81 @@ void checkCredential() {
     CHECK(parseRejoinToken(std::string(32, 'F'), back) && back[0] == 0xFF);
 }
 
+std::vector<uint8_t> bytes(const std::string& hex) {
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) out.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
+    return out;
+}
+
+std::string hexOf(const Sha256Digest& d) {
+    static const char* digits = "0123456789abcdef";
+    std::string out;
+    for (uint8_t b : d) {
+        out += digits[b >> 4];
+        out += digits[b & 15];
+    }
+    return out;
+}
+
+// RFC 4231 test cases 1, 2, 3, 4, 6 and 7 (HMAC-SHA-256).
+void checkHmac() {
+    const auto mac = [](const std::vector<uint8_t>& key, const std::vector<uint8_t>& data) {
+        return hexOf(hmacSha256(key.data(), key.size(), data.data(), data.size()));
+    };
+    const auto text = [](const std::string& t) { return std::vector<uint8_t>(t.begin(), t.end()); };
+    CHECK(mac(std::vector<uint8_t>(20, 0x0b), text("Hi There"))
+          == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+    CHECK(mac(text("Jefe"), text("what do ya want for nothing?"))
+          == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    CHECK(mac(std::vector<uint8_t>(20, 0xaa), std::vector<uint8_t>(50, 0xdd))
+          == "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe");
+    CHECK(mac(bytes("0102030405060708090a0b0c0d0e0f10111213141516171819"), std::vector<uint8_t>(50, 0xcd))
+          == "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b");
+    CHECK(mac(std::vector<uint8_t>(131, 0xaa), text("Test Using Larger Than Block-Size Key - Hash Key First"))
+          == "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+    CHECK(mac(std::vector<uint8_t>(131, 0xaa),
+              text("This is a test using a larger than block-size key and a larger than block-size data. The key "
+                   "needs to be hashed before being used by the HMAC algorithm."))
+          == "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2");
+    CHECK(hexOf(sha256(nullptr, 0)) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+}
+
 void checkTable() {
     RejoinTable table(77);
     CHECK(table.session() == 77 && !table.issue(8) && !table.issue(-1));
     const RejoinCredential bert = *table.issue(1);
     const RejoinCredential carl = *table.issue(3);
     CHECK(bert.session == 77 && bert.slot == 1 && carl.slot == 3 && bert.token != carl.token);
+    const RejoinNonce n = randomRejoinNonce();
+    CHECK(n != randomRejoinNonce());
+    const RejoinProof proof = rejoinProof(bert.token, n, 77, 1);
+    CHECK(proof != rejoinProof(bert.token, randomRejoinNonce(), 77, 1)); // another nonce
+    CHECK(proof != rejoinProof(bert.token, n, 78, 1) && proof != rejoinProof(bert.token, n, 77, 2));
+    CHECK(rejoinProofsEqual(proof, rejoinProof(bert.token, n, 77, 1)));
     using R = RejoinRefusal;
-    CHECK(table.judge(false, 77, bert.token).refusal == R::NoCredential);
-    CHECK(table.judge(true, 77, bert.token).refusal == R::StillConnected); // he is playing
+    CHECK(table.prove(1, n, proof).refusal == R::StillConnected); // he is playing
     table.lost(1);
     CHECK(table.lostCount() == 1 && table.state(1) == RejoinTable::State::Lost);
-    CHECK(table.judge(true, 78, bert.token).refusal == R::WrongSession);
     RejoinToken wrong = bert.token;
     wrong[15] ^= 1;
-    CHECK(table.judge(true, 77, wrong).refusal == R::WrongToken);
-    CHECK(table.judge(true, 77, RejoinToken{}).refusal == R::WrongToken); // a slot without a token has none
-    const RejoinTable::Verdict v = table.judge(true, 77, bert.token);
+    CHECK(table.prove(1, n, rejoinProof(wrong, n, 77, 1)).refusal == R::WrongToken);
+    CHECK(table.prove(1, n, rejoinProof(bert.token, n, 78, 1)).refusal == R::WrongToken); // another session's
+    CHECK(table.prove(1, randomRejoinNonce(), proof).refusal == R::WrongToken);        // a replayed answer
+    CHECK(table.prove(2, n, rejoinProof(RejoinToken{}, n, 77, 2)).refusal == R::WrongToken); // no token there
+    CHECK(table.prove(8, n, proof).refusal == R::WrongToken && table.prove(-1, n, proof).refusal == R::WrongToken);
+    CHECK(table.prove(3, n, rejoinProof(bert.token, n, 77, 3)).refusal == R::WrongToken); // his token, another driver
+    const RejoinTable::Verdict v = table.prove(1, n, proof);
     CHECK(v.accepted() && v.slot == 1);
-    CHECK(table.judge(true, 77, carl.token).refusal == R::StillConnected); // another's token: his own driver only
+    CHECK(table.prove(3, n, rejoinProof(carl.token, n, 77, 3)).refusal == R::StillConnected);
     table.rejoined(1);
     CHECK(table.state(1) == RejoinTable::State::Playing && table.lostCount() == 0);
     table.lost(1); // lost again: the same token takes it back again
-    CHECK(table.judge(true, 77, bert.token).accepted());
+    CHECK(table.prove(1, n, proof).accepted());
     table.handedOver(1, true);
-    CHECK(table.judge(true, 77, bert.token).refusal == R::GivenToComputer);
+    CHECK(table.prove(1, n, proof).refusal == R::GivenToComputer);
     table.lost(3);
     table.handedOver(3, false);
-    CHECK(table.judge(true, 77, carl.token).refusal == R::GivenToHost && table.lostCount() == 0);
+    CHECK(table.prove(3, n, rejoinProof(carl.token, n, 77, 3)).refusal == R::GivenToHost && table.lostCount() == 0);
     table.rejoined(3); // no effect on a driver handed over
     CHECK(table.state(3) == RejoinTable::State::GivenToHost);
     for (R r : {R::NoCredential, R::WrongSession, R::WrongToken, R::StillConnected, R::GivenToComputer, R::GivenToHost})
@@ -182,7 +233,53 @@ void checkStore() {
     { std::ofstream(dir / "network" / "session-00000000000000ab.txt") << "garbage\n"; }
     { std::ofstream(dir / "network" / "notes.txt") << "x\n"; }
     CHECK(store.records().size() == RejoinStore::kMaxRecords - 1 && !store.forSession(0xab));
+    // Numbers beyond int64 are refused, not overflowed (19 digits).
+    std::string huge = text;
+    huge.replace(huge.find("saved 1000"), 10, "saved 9999999999999999999");
+    CHECK(refused(huge));
+    std::string max = text;
+    max.replace(max.find("saved 1000"), 10, "saved 9223372036854775807");
+    CHECK(!refused(max));
+    // An orphaned or planted temporary file is never written through (it may be a link).
+    const fs::path target = dir / "elsewhere.txt";
+    { std::ofstream(target) << "keep\n"; }
+    const fs::path temp = dir / "network" / "session-0000000000000777.txt.tmp";
+    fs::create_symlink(target, temp);
+    RejoinRecord linked = r;
+    linked.credential.session = 0x777;
+    linked.savedAt = 9000;
+    CHECK(store.save(linked, error) && store.forSession(0x777));
+    std::string kept;
+    { std::ifstream in(target); std::getline(in, kept); }
+    CHECK(kept == "keep" && !fs::exists(fs::symlink_status(temp)));
+    CHECK(::stat((dir / "network" / "session-0000000000000777.txt").c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+    // A record that is a link is not read.
+    fs::create_symlink(dir / "network" / "session-0000000000000777.txt", dir / "network" / "session-0000000000000778.txt");
+    CHECK(!store.forSession(0x778));
+    // Without a data directory nothing is stored, nothing is read.
+    const RejoinStore none{fs::path()};
+    CHECK(!none.save(r, error) && none.records().empty() && !none.forSession(0x1234));
+    none.remove(0x1234);
     fs::remove_all(dir);
+}
+
+// The default directory: an absolute XDG_DATA_HOME, else HOME, else none (never relative).
+void checkDefaultDirectory() {
+    const char* oldXdg = std::getenv("XDG_DATA_HOME");
+    const char* oldHome = std::getenv("HOME");
+    const std::string xdg = oldXdg ? oldXdg : "", home = oldHome ? oldHome : "";
+    ::setenv("XDG_DATA_HOME", "/x/data", 1);
+    CHECK(defaultRejoinDirectory() == fs::path("/x/data/dtvr-recomp/network"));
+    ::setenv("XDG_DATA_HOME", "relative", 1);
+    ::setenv("HOME", "/h", 1);
+    CHECK(defaultRejoinDirectory() == fs::path("/h/.local/share/dtvr-recomp/network"));
+    ::unsetenv("XDG_DATA_HOME");
+    ::unsetenv("HOME");
+    CHECK(defaultRejoinDirectory().empty());
+    ::setenv("HOME", "rel", 1);
+    CHECK(defaultRejoinDirectory().empty());
+    if (oldXdg) ::setenv("XDG_DATA_HOME", xdg.c_str(), 1); else ::unsetenv("XDG_DATA_HOME");
+    if (oldHome) ::setenv("HOME", home.c_str(), 1); else ::unsetenv("HOME");
 }
 
 void checkFrames(const Board& board, const std::vector<Town>& towns) {
@@ -198,34 +295,55 @@ void checkFrames(const Board& board, const std::vector<Town>& towns) {
     };
     CHECK(kProtocolVersion == 32);
     Message out;
-    HelloMessage h = ProtocolCodec::hello(board, towns, Edition::GermanRetail, "Bert");
-    CHECK(roundTrip(h, out) && !std::get<HelloMessage>(out).rejoin);
-    h.rejoin = true;
-    h.session = 0xabcdef;
-    h.token = randomRejoinToken();
-    CHECK(roundTrip(h, out));
-    const HelloMessage& back = std::get<HelloMessage>(out);
-    CHECK(back.rejoin && back.session == 0xabcdef && back.token == h.token && back.name == "Bert");
+    // The Hello carries nothing of a credential (a lobby learns nothing of it).
+    const HelloMessage h = ProtocolCodec::hello(board, towns, Edition::GermanRetail, "Bert");
+    CHECK(roundTrip(h, out) && std::get<HelloMessage>(out).name == "Bert");
     std::vector<uint8_t> frame = ProtocolCodec::encode(h);
     std::vector<uint8_t> body(frame.begin() + 4, frame.end());
-    CHECK(!decodes(std::vector<uint8_t>(body.begin(), body.end() - 1))); // a token byte short
     std::vector<uint8_t> longer = body;
     longer.push_back(0);
     CHECK(!decodes(longer));
-    const size_t flag = body.size() - 16 - 8 - 1;
-    std::vector<uint8_t> two = body;
-    two[flag] = 2;
-    CHECK(!decodes(two));
-    std::vector<uint8_t> zero = body; // a session of 0
-    for (size_t i = flag + 1; i < flag + 9; ++i) zero[i] = 0;
-    CHECK(!decodes(zero));
-    std::vector<uint8_t> plain(body.begin(), body.begin() + long(flag) + 1);
-    plain[flag] = 0;
-    CHECK(decodes(plain)); // no credential, no more bytes
+    // The challenge and the proof.
+    const RejoinChallengeMessage ch{0xabcdef, randomRejoinNonce()};
+    CHECK(roundTrip(ch, out) && std::get<RejoinChallengeMessage>(out).session == 0xabcdef
+          && std::get<RejoinChallengeMessage>(out).nonce == ch.nonce);
+    frame = ProtocolCodec::encode(ch);
+    body.assign(frame.begin() + 4, frame.end());
+    CHECK(!decodes(std::vector<uint8_t>(body.begin(), body.end() - 1)));
+    std::vector<uint8_t> zero = body;
+    for (size_t i = 1; i < 9; ++i) zero[i] = 0;
+    CHECK(!decodes(zero)); // a session of 0
     bool threw = false;
-    h.session = 0;
-    try { ProtocolCodec::encode(h); } catch (const std::length_error&) { threw = true; }
+    try { ProtocolCodec::encode(RejoinChallengeMessage{0, {}}); } catch (const std::length_error&) { threw = true; }
     CHECK(threw);
+    RejoinProofMessage pr;
+    CHECK(roundTrip(pr, out) && !std::get<RejoinProofMessage>(out).present); // none: one byte
+    frame = ProtocolCodec::encode(pr);
+    CHECK(frame.size() == 4 + 2);
+    pr.present = true;
+    pr.slot = 7;
+    pr.proof = rejoinProof(randomRejoinToken(), ch.nonce, ch.session, 7);
+    CHECK(roundTrip(pr, out) && std::get<RejoinProofMessage>(out).slot == 7 && std::get<RejoinProofMessage>(out).proof == pr.proof);
+    frame = ProtocolCodec::encode(pr);
+    body.assign(frame.begin() + 4, frame.end());
+    CHECK(!decodes(std::vector<uint8_t>(body.begin(), body.end() - 1)));
+    std::vector<uint8_t> bad = body;
+    bad[2] = 8; // the driver
+    CHECK(!decodes(bad));
+    bad = body;
+    bad[1] = 2; // the flag
+    CHECK(!decodes(bad));
+    pr.slot = 8;
+    threw = false;
+    try { ProtocolCodec::encode(pr); } catch (const std::length_error&) { threw = true; }
+    CHECK(threw);
+    // JoinResult.refusal.
+    JoinResultMessage jr{false, 3, "nein", RejoinRefusal::GivenToHost};
+    CHECK(roundTrip(jr, out) && std::get<JoinResultMessage>(out).refusal == RejoinRefusal::GivenToHost);
+    frame = ProtocolCodec::encode(jr);
+    body.assign(frame.begin() + 4, frame.end());
+    body.back() = uint8_t(RejoinRefusal::GivenToHost) + 1;
+    CHECK(!decodes(body));
     // The credential.
     const CredentialMessage c{0x55, 3, randomRejoinToken()};
     CHECK(roundTrip(c, out));
@@ -332,12 +450,17 @@ struct Loop {
         }
         return false;
     }
-    // A new connection with `hello`; the joiner's state when it settled.
-    std::unique_ptr<LobbyClient> join(const HelloMessage& hello) {
+    // A new connection with this machine's Hello (`edition` changed: another rally.exe) and
+    // a stored credential; the joiner's state when it settled.
+    std::unique_ptr<LobbyClient> join(const std::optional<RejoinCredential>& key, bool edition = false) {
         std::string error;
+        HelloMessage hello = mine;
+        hello.name = "Bert";
+        if (edition) hello.exeSha256[0] ^= 1;
         auto c = LobbyClient::join("127.0.0.1", hostNet->port(), hello, board, towns, error);
         CHECK(c != nullptr);
         if (!c) return c;
+        if (key) c->setRejoinKey(*key);
         pump([&] {
             const auto s = c->state();
             return s == LobbyClient::State::Started || s == LobbyClient::State::Refused || s == LobbyClient::State::Lost;
@@ -353,34 +476,29 @@ void checkLoopback() {
     CHECK(l.pump([&] { return l.host->paused(); }));
     CHECK(l.table.state(1) == RejoinTable::State::Lost && l.host->lostSlots().count(1));
     // A plain join of the running game, a wrong token, another session, another edition: refused.
-    auto plain = l.join(l.mine);
+    auto plain = l.join(std::nullopt);
     CHECK(plain && plain->state() == LobbyClient::State::Refused && plain->reason() == "Das Spiel hat begonnen.");
-    HelloMessage wrong = l.mine;
-    wrong.rejoin = true;
-    wrong.session = l.credential.session;
-    wrong.token = l.credential.token;
+    CHECK(!plain->takeForgotten());
+    RejoinCredential wrong = l.credential;
     wrong.token[0] ^= 1;
     auto w = l.join(wrong);
     CHECK(w && w->state() == LobbyClient::State::Refused && w->reason() == rejoinRefusalText(RejoinRefusal::WrongToken, false));
-    HelloMessage other = wrong;
-    other.token = l.credential.token;
-    other.session ^= 1;
+    CHECK(w->takeForgotten() == l.credential.session && !w->takeForgotten()); // refused for good: forgotten, once
+    RejoinCredential other = l.credential;
+    other.session ^= 1; // another game that ran at this address
     auto o = l.join(other);
-    CHECK(o && o->state() == LobbyClient::State::Refused);
-    HelloMessage edition = other;
-    edition.session = l.credential.session;
-    edition.exeSha256[0] ^= 1;
-    auto e = l.join(edition);
+    CHECK(o && o->state() == LobbyClient::State::Refused && o->reason() == "Das Spiel hat begonnen.");
+    CHECK(o->takeForgotten() == other.session);
+    auto e = l.join(l.credential, true);
     CHECK(e && e->state() == LobbyClient::State::Refused && e->reason().find("rally.exe") != std::string::npos);
+    CHECK(!e->takeForgotten()); // no challenge came: nothing learnt about the credential
     CHECK(l.host->paused() && l.host->rejoins() == 0 && l.rejoined.empty());
-    // A step that waits for the lost player's view (his slot window's spin).
-    const int revision = int(l.au.revision());
-    (void)revision;
+    const std::vector<std::string> notes = l.host->takeNotes();
+    for (const std::string& n : notes) CHECK(n.find("..") == std::string::npos); // one full stop
     // His credential: the driver back.
-    HelloMessage good = edition;
-    good.exeSha256 = l.mine.exeSha256;
-    auto c = l.join(good);
+    auto c = l.join(l.credential);
     CHECK(c && c->state() == LobbyClient::State::Started && c->lobby().rejoined && c->lobby().resumed);
+    CHECK(!c->takeCredential()); // a rejoin gets no new credential
     CHECK(!l.host->paused() && l.host->rejoins() == 1 && l.table.state(1) == RejoinTable::State::Playing);
     const int peer = c->peer();
     CHECK(l.au.control(1).controller == Controller::RemoteHuman && l.au.control(1).client == peer);
@@ -396,18 +514,119 @@ void checkLoopback() {
     // His commands are taken for his driver.
     const uint64_t id = session.submit(CommandKind::Roll);
     CHECK(l.pump([&] { return session.result(id).has_value(); }, [&] { session.update(); }));
-    // A second connection with the same credential while he plays: refused.
-    auto again = l.join(good);
+    // A second connection with the same credential while he plays: refused, kept.
+    auto again = l.join(l.credential);
     CHECK(again && again->state() == LobbyClient::State::Refused
-          && again->reason() == rejoinRefusalText(RejoinRefusal::StillConnected, false));
-    // Lost again, given to the host: his credential is refused with the reason.
+          && again->reason() == rejoinRefusalText(RejoinRefusal::StillConnected, false) && !again->takeForgotten());
+    // Lost again, given to the host: his credential is refused with the reason, and forgotten.
     c.reset();
     CHECK(l.pump([&] { return l.host->paused(); }));
     CHECK(l.host->giveToHost(1));
-    auto late = l.join(good);
+    auto late = l.join(l.credential);
     CHECK(late && late->state() == LobbyClient::State::Refused
           && late->reason() == rejoinRefusalText(RejoinRefusal::GivenToHost, false));
+    CHECK(late->takeForgotten() == l.credential.session);
     CHECK(!l.host->paused() && l.host->rejoins() == 1);
+}
+
+// A false host that names the game's session (public in the LAN answer) and challenges the
+// joiner: it gets an answer to its own nonce only, which the real host does not take for
+// any other; the token never leaves. And the credential is taken once, only before the start.
+void checkFalseHost() {
+    std::vector<Town> towns;
+    const Board board = ring(towns);
+    const HelloMessage mine = ProtocolCodec::hello(board, towns, Edition::GermanRetail, "Bert");
+    RejoinTable real(0x5eed);
+    const RejoinCredential key = *real.issue(2);
+    real.lost(2);
+    std::string error;
+    auto fake = NetTransport::host("127.0.0.1", 0, NetOptions{}, error);
+    CHECK(fake != nullptr);
+    if (!fake) return;
+    // Runs the false host until `want` messages came, each passed to `seen`.
+    const auto serve = [&](LobbyClient& client, size_t want, const std::function<void(int, const Message&)>& seen,
+                           std::vector<std::vector<uint8_t>>& bodies) {
+        size_t got = 0;
+        for (int i = 0; i < 3000 && got < want; ++i) {
+            client.update();
+            std::vector<NetEvent> ev;
+            fake->poll(ev);
+            for (const NetEvent& e : ev) {
+                if (e.kind != NetEvent::Kind::Message) continue;
+                bodies.push_back(e.body);
+                Message m;
+                std::string why;
+                CHECK(ProtocolCodec::decode(e.body, board, towns, m, why));
+                ++got;
+                seen(e.peer, m);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return got;
+    };
+    const RejoinNonce nonce = randomRejoinNonce();
+    std::vector<std::vector<uint8_t>> bodies;
+    auto client = LobbyClient::join("127.0.0.1", fake->port(), mine, board, towns, error);
+    CHECK(client != nullptr);
+    if (!client) return;
+    client->setRejoinKey(key);
+    std::optional<RejoinProofMessage> proof;
+    int clientPeer = -1;
+    CHECK(serve(*client, 2, [&](int peer, const Message& m) {
+        clientPeer = peer;
+        if (std::holds_alternative<HelloMessage>(m)) fake->send(peer, ProtocolCodec::encode(RejoinChallengeMessage{key.session, nonce}));
+        if (const auto* p = std::get_if<RejoinProofMessage>(&m)) proof = *p;
+    }, bodies) == 2);
+    CHECK(proof && proof->present && proof->slot == 2);
+    for (const std::vector<uint8_t>& b : bodies) // the token is in nothing it sent
+        CHECK(std::search(b.begin(), b.end(), key.token.begin(), key.token.end()) == b.end());
+    if (proof) {
+        CHECK(real.prove(2, randomRejoinNonce(), proof->proof).refusal == RejoinRefusal::WrongToken); // the real host's nonce
+        CHECK(real.prove(2, nonce, proof->proof).accepted()); // only the false host's own nonce
+    }
+    // A second challenge on the same connection is not answered.
+    fake->send(clientPeer, ProtocolCodec::encode(RejoinChallengeMessage{key.session, randomRejoinNonce()}));
+    bodies.clear();
+    CHECK(serve(*client, 1, [](int, const Message&) {}, bodies) == 0);
+    client.reset();
+    // A joiner without a credential: the first Credential after his acceptance is kept, a
+    // second one and one after the start are not; one before the acceptance takes none.
+    const auto joinFake = [&](const std::function<void(int)>& frames) {
+        auto j = LobbyClient::join("127.0.0.1", fake->port(), mine, board, towns, error);
+        CHECK(j != nullptr);
+        if (!j) return j;
+        std::vector<std::vector<uint8_t>> seen;
+        serve(*j, 1, [&](int peer, const Message& m) { if (std::holds_alternative<HelloMessage>(m)) frames(peer); }, seen);
+        for (int i = 0; i < 200; ++i) { // the rest of the frames
+            j->update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return j;
+    };
+    const RejoinToken first = randomRejoinToken();
+    auto joiner = joinFake([&](int peer) {
+        fake->send(peer, ProtocolCodec::encode(JoinResultMessage{true, peer, {}}));
+        fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x12, 1, first}));
+        fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x13, 1, randomRejoinToken()})); // a second
+    });
+    std::optional<RejoinCredential> got = joiner ? joiner->takeCredential() : std::nullopt;
+    CHECK(joiner && joiner->state() == LobbyClient::State::Joined && got && got->session == 0x12 && got->token == first);
+    CHECK(joiner && !joiner->takeCredential());
+    auto early = joinFake([&](int peer) {
+        fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x14, 1, randomRejoinToken()})); // not accepted yet
+        fake->send(peer, ProtocolCodec::encode(JoinResultMessage{true, peer, {}}));
+        fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x15, 1, randomRejoinToken()}));
+    });
+    CHECK(early && early->state() == LobbyClient::State::Joined && !early->takeCredential());
+    auto late = joinFake([&](int peer) {
+        LobbyMessage started;
+        started.you = peer;
+        started.started = true;
+        fake->send(peer, ProtocolCodec::encode(JoinResultMessage{true, peer, {}}));
+        fake->send(peer, ProtocolCodec::encode(started));
+        fake->send(peer, ProtocolCodec::encode(CredentialMessage{0x16, 1, randomRejoinToken()})); // after the start
+    });
+    CHECK(late && late->state() == LobbyClient::State::Started && !late->takeCredential());
 }
 
 // A waiting clock step of the lost player is retargeted to his new connection.
@@ -470,7 +689,10 @@ void checkLobbyCredential() {
     CHECK(client->state() == LobbyClient::State::Started && got && got->slot == 1);
     CHECK(got && got->session == host->rejoin().session() && host->rejoin().state(1) == RejoinTable::State::Playing);
     CHECK(!client->takeCredential()); // once
-    CHECK(host->rejoin().judge(true, got->session, got->token).refusal == RejoinRefusal::StillConnected);
+    if (got) {
+        const RejoinNonce n = randomRejoinNonce();
+        CHECK(host->rejoin().prove(1, n, rejoinProof(got->token, n, got->session, 1)).refusal == RejoinRefusal::StillConnected);
+    }
     // The running game's LAN answer: found only while a driver waits for its player.
     CHECK(host->discoveryAnswer().running && host->discoveryAnswer().session == host->rejoin().session());
     host->updateRunning(now, 1);
@@ -483,14 +705,17 @@ void checkLobbyCredential() {
 
 int main() {
     checkCredential();
+    checkHmac();
     checkTable();
     checkStore();
+    checkDefaultDirectory();
     std::vector<Town> towns;
     const Board board = ring(towns);
     checkFrames(board, towns);
     checkRetarget();
     checkLobbyCredential();
     checkLoopback();
+    checkFalseHost();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

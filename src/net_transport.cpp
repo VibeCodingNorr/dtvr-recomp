@@ -147,9 +147,10 @@ struct NetTransport::Impl {
         wakeWrite = Fd(fds[1]);
         return true;
     }
-    void drop(size_t index, NetEvent::Kind kind, const std::string& reason) {
+    void drop(size_t index, NetEvent::Kind kind, const std::string& reason, bool closedByPeer = false) {
         NetEvent e;
         e.kind = kind;
+        e.closedByPeer = closedByPeer;
         e.peer = conns[index]->id;
         e.reason = reason;
         conns.erase(conns.begin() + long(index));
@@ -371,7 +372,7 @@ void NetTransport::run() {
                         c.reader.push(buffer.data(), size_t(n));
                         continue;
                     }
-                    if (n == 0) { m.drop(i, NetEvent::Kind::Disconnected, "Verbindung beendet"); gone = true; }
+                    if (n == 0) { m.drop(i, NetEvent::Kind::Disconnected, "Verbindung beendet", true); gone = true; }
                     else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
                         m.drop(i, NetEvent::Kind::Disconnected, systemError("recv"));
                         gone = true;

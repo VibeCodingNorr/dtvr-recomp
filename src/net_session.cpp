@@ -272,6 +272,7 @@ void NetClientSession::update() {
     for (NetEvent& e : events) {
         if (e.kind == NetEvent::Kind::Disconnected || e.kind == NetEvent::Kind::Error) {
             lost_ = true;
+            hostClosed_ = hostClosed_ || e.closedByPeer;
             reason_ = e.reason;
             continue;
         }

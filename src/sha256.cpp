@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "sha256.hpp"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <stdexcept>
@@ -30,6 +31,15 @@ public:
         length_ += uint64_t(size);
     }
     std::string finish() {
+        static const char kHex[] = "0123456789abcdef";
+        std::string out;
+        for (uint8_t b : digest()) {
+            out += kHex[b >> 4];
+            out += kHex[b & 0xF];
+        }
+        return out;
+    }
+    Sha256Digest digest() {
         const uint64_t bits = length_ * 8;
         const uint8_t one = 0x80, zero = 0;
         update(&one, 1);
@@ -37,10 +47,9 @@ public:
         uint8_t tail[8];
         for (int i = 0; i < 8; ++i) tail[i] = uint8_t(bits >> (56 - 8 * i));
         update(tail, 8);
-        static const char kHex[] = "0123456789abcdef";
-        std::string out;
-        for (uint32_t word : state_)
-            for (int shift = 28; shift >= 0; shift -= 4) out += kHex[(word >> shift) & 0xF];
+        Sha256Digest out{};
+        for (size_t i = 0; i < 8; ++i)
+            for (size_t k = 0; k < 4; ++k) out[4 * i + k] = uint8_t(state_[i] >> (24 - 8 * k));
         return out;
     }
 
@@ -79,6 +88,34 @@ std::string sha256Hex(const uint8_t* data, size_t size) {
     Sha256 hash;
     hash.update(data, size);
     return hash.finish();
+}
+
+Sha256Digest sha256(const uint8_t* data, size_t size) {
+    Sha256 hash;
+    hash.update(data, size);
+    return hash.digest();
+}
+
+Sha256Digest hmacSha256(const uint8_t* key, size_t keySize, const uint8_t* data, size_t size) {
+    constexpr size_t kBlock = 64; // RFC 2104 with SHA-256's block
+    std::array<uint8_t, kBlock> k{};
+    if (keySize > kBlock) {
+        const Sha256Digest d = sha256(key, keySize);
+        std::copy(d.begin(), d.end(), k.begin());
+    } else if (keySize > 0) {
+        std::copy(key, key + keySize, k.begin());
+    }
+    std::array<uint8_t, kBlock> pad{};
+    for (size_t i = 0; i < kBlock; ++i) pad[i] = uint8_t(k[i] ^ 0x36);
+    Sha256 inner;
+    inner.update(pad.data(), pad.size());
+    inner.update(data, size);
+    const Sha256Digest innerDigest = inner.digest();
+    for (size_t i = 0; i < kBlock; ++i) pad[i] = uint8_t(k[i] ^ 0x5c);
+    Sha256 outer;
+    outer.update(pad.data(), pad.size());
+    outer.update(innerDigest.data(), innerDigest.size());
+    return outer.digest();
 }
 
 std::string sha256FileHex(const std::filesystem::path& file) {

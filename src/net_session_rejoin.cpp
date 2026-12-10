@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // RECOMP (protocol 32; docs/architecture.md "Network game: rejoining after a lost
 // connection"): the host session's admission of a lost network player to the running game.
-// No rule of rally.exe is involved; the joiner proves his driver by the credential the host
-// gave him at the start (rejoin.hpp). Nothing here logs a token.
+// No rule of rally.exe is involved; the joiner proves his driver by answering a random
+// challenge with the token the host gave him at the start (rejoin.hpp). Nothing here logs a
+// token or a proof.
 #include "net_session.hpp"
 
 #include <algorithm>
@@ -33,10 +34,10 @@ void NetHostSession::closeCandidates() {
     }
 }
 
-void NetHostSession::refuseCandidate(int peer, const std::string& reason) {
+void NetHostSession::refuseCandidate(int peer, const std::string& reason, RejoinRefusal refusal) {
     candidates_.erase(std::remove_if(candidates_.begin(), candidates_.end(), [&](const Candidate& c) { return c.peer == peer; }),
                       candidates_.end());
-    send(peer, JoinResultMessage{false, peer, reason.substr(0, kMaxReasonBytes)});
+    send(peer, JoinResultMessage{false, peer, reason.substr(0, kMaxReasonBytes), refusal});
     closing_.emplace_back(peer, Clock::now() + std::chrono::milliseconds(kRefusalLingerMs));
 }
 
@@ -67,22 +68,43 @@ void NetHostSession::candidateEvent(const NetEvent& e) {
         net_.disconnect(e.peer); // a malformed message ends the connection
         return;
     }
-    const auto* hello = std::get_if<HelloMessage>(&m);
-    if (!hello) return; // nothing but the Hello before it is admitted (keepalives, a seat request)
-    if (const std::string why = ProtocolCodec::mismatch(mine_, *hello); !why.empty()) {
-        refuseCandidate(e.peer, why);
+    if (const auto* hello = std::get_if<HelloMessage>(&m)) {
+        if (known->challenged) { // one Hello per connection
+            refuseRejoin(e.peer, RejoinRefusal::NoCredential);
+            return;
+        }
+        if (const std::string why = ProtocolCodec::mismatch(mine_, *hello); !why.empty()) {
+            refuseCandidate(e.peer, why);
+            return;
+        }
+        known->challenged = true;
+        known->nonce = randomRejoinNonce(); // fresh for this connection
+        send(e.peer, RejoinChallengeMessage{rejoin_->session(), known->nonce});
         return;
     }
-    const RejoinTable::Verdict v = rejoin_->judge(hello->rejoin, hello->session, hello->token);
+    const auto* proof = std::get_if<RejoinProofMessage>(&m);
+    if (!proof) return; // nothing else before it is admitted (keepalives, a seat request)
+    if (!known->challenged || !proof->present) {
+        refuseRejoin(e.peer, RejoinRefusal::NoCredential);
+        return;
+    }
+    const RejoinTable::Verdict v = rejoin_->prove(proof->slot, known->nonce, proof->proof);
+    known->nonce = RejoinNonce{}; // used once
     if (!v.accepted() || !lost_.count(v.slot)) {
-        const RejoinRefusal why = v.accepted() ? RejoinRefusal::StillConnected : v.refusal;
-        notes_.push_back(english_ ? "A join of the running game was refused: " + rejoinRefusalText(why, true) + "."
-                                  : "Ein Beitritt zum laufenden Spiel wurde abgelehnt: " + rejoinRefusalText(why, false) + ".");
-        refuseCandidate(e.peer, rejoinRefusalText(why, english_));
+        refuseRejoin(e.peer, v.accepted() ? RejoinRefusal::StillConnected : v.refusal);
         return;
     }
     candidates_.erase(known);
     readmit(e.peer, v.slot);
+}
+
+void NetHostSession::refuseRejoin(int peer, RejoinRefusal why) {
+    std::string text = rejoinRefusalText(why, english_);
+    std::string note = rejoinRefusalText(why, english_);
+    if (!note.empty() && note.back() == '.') note.pop_back(); // the note adds its own
+    notes_.push_back(english_ ? "A join of the running game was refused: " + note + "."
+                              : "Ein Beitritt zum laufenden Spiel wurde abgelehnt: " + note + ".");
+    refuseCandidate(peer, text, why);
 }
 
 LobbyMessage NetHostSession::lobbyFor(int peer) const {
@@ -110,7 +132,7 @@ LobbyMessage NetHostSession::lobbyFor(int peer) const {
 void NetHostSession::readmit(int peer, int slot) {
     const int old = authority_.control(slot).client;
     if (!authority_.assignRemote(slot, peer)) {
-        refuseCandidate(peer, rejoinRefusalText(RejoinRefusal::WrongToken, english_));
+        refuseRejoin(peer, RejoinRefusal::WrongToken);
         return;
     }
     for (auto& seat : seats_)

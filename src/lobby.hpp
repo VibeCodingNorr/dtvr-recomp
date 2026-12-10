@@ -163,6 +163,13 @@ public:
     // RECOMP (protocol 32): the host's credential for this joiner's driver (once, when the
     // game starts) and the host as joined (the stored record's address and port).
     std::optional<RejoinCredential> takeCredential() { return std::exchange(credential_, std::nullopt); }
+    // The stored credential for this host (before the first update): it answers a running
+    // game's challenge of the same session with its proof, never with the token. A lobby
+    // sends no challenge and learns nothing of it.
+    void setRejoinKey(const RejoinCredential& key) { key_ = key; }
+    // A session whose stored credential will never take a driver back (another game runs
+    // there, or the host refused it for good): the caller forgets its record. Once.
+    std::optional<uint64_t> takeForgotten() { return std::exchange(forgotten_, std::nullopt); }
     const std::string& address() const { return address_; }
     uint16_t port() const { return port_; }
 
@@ -179,6 +186,11 @@ private:
     LobbyMessage lobby_;
     int peer_ = 0;
     std::optional<RejoinCredential> credential_;
+    bool credentialSeen_ = false; // one per connection, only before the start
+    std::optional<RejoinCredential> key_;
+    bool proofSent_ = false;
+    std::optional<uint64_t> forgotten_;
+    void answerChallenge(const RejoinChallengeMessage& c);
     std::string address_;
     uint16_t port_ = 0;
 };

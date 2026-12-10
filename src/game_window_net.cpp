@@ -306,6 +306,10 @@ void GameWindow::updateNet() {
         if (g.currentPlayer() == remoteSlot_ && screen_.slotPlayedHere()) netClient_->sendSlotShow(screen_.slotShow());
         if (netClient_->lost()) {
             std::cerr << "Netzwerkspiel: " << netClient_->reason() << "\n";
+            // Protocol 32: the host ended the game (its program closed the connection) or the
+            // game is over: the stored credential would never take the driver back. A failing
+            // network keeps it (the game waits for him there).
+            if (netClient_->hostClosed() || play_.game().phase() == Game::Phase::GameOver) forgetCredential();
             // The host's end of the victory ends its session (openTitle): the show is over.
             if (screen_.victory().active() && screen_.victory().following()) {
                 screen_.victory().stop();
@@ -444,7 +448,9 @@ void GameWindow::followHostPause(uint8_t lostSlots) {
     const bool shown = pause.mode() == LobbyScreen::Mode::Paused && !pause.pauseAnswers();
     const bool waits = lostSlots != 0 && sharedOwner() != remoteSlot_ && !screen_.title();
     if (ownerWindows_.lostWith(lostSlots)) closeOwnerWindows(); // a lost owner's windows (protocol 28)
-    if (waits && !lobby_.isOpen()) {
+    // Protocol 32: a driver back while another is still missing: the window names that one.
+    const bool stale = shown && waits && !(lostSlots & (1u << (pause.pausedSlot() & 7)));
+    if (waits && (!lobby_.isOpen() || stale)) {
         int slot = 0;
         while (!(lostSlots & (1u << slot))) ++slot;
         pause.openPause(slot, play_.game().playerName(slot), false);

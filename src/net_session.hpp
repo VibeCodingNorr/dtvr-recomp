@@ -104,11 +104,12 @@ public:
     uint64_t resyncsSent() const { return resyncsSent_; } // mirrors sent again on a client's request
 
     // RECOMP (protocol 32, net_session_rejoin.cpp; docs/architecture.md "rejoining"): a
-    // connection to the running game is a candidate until its Hello: one that matches `mine`
-    // (ProtocolCodec::mismatch) and carries the credential of a lost driver (`table`'s
-    // judge) takes that driver back on the new connection (the authority, the seats, the
-    // clock's waiting steps); every other is refused with the reason and closed. Without a
-    // table every connection of the running game is closed (as before protocol 32).
+    // connection to the running game is a candidate: a Hello that matches `mine`
+    // (ProtocolCodec::mismatch) gets a challenge (the session and a fresh nonce), and a proof
+    // of a lost driver's token for it (`table`'s prove) takes that driver back on the new
+    // connection (the authority, the seats, the clock's waiting steps); every other is refused
+    // with the reason and closed. Without a table every connection of the running game is
+    // closed (as before protocol 32).
     void setRejoin(RejoinTable* table, const HelloMessage& mine) {
         rejoin_ = table;
         mine_ = mine;
@@ -118,7 +119,7 @@ public:
     void setRejoinHook(std::function<void(int slot, int peer)> hook) { rejoinHook_ = std::move(hook); }
     uint64_t rejoins() const { return rejoins_; }
     static constexpr size_t kMaxCandidates = 8;          // connections waiting for their Hello
-    static constexpr uint32_t kCandidateHelloMs = 10000; // then closed
+    static constexpr uint32_t kCandidateHelloMs = 10000; // for the Hello and the proof, then closed
     // Notices for one peer (a rejoined window's open messages), in frames of kMaxNotices.
     void sendNotices(int peer, std::vector<Notice> notices);
     // The host window's view for a rejoined window, to every client (before the state).
@@ -127,13 +128,16 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
     void candidateEvent(const NetEvent& e);
-    void refuseCandidate(int peer, const std::string& reason);
+    void refuseCandidate(int peer, const std::string& reason, RejoinRefusal refusal = RejoinRefusal::None);
+    void refuseRejoin(int peer, RejoinRefusal why);
     void readmit(int peer, int slot);
     void closeCandidates();
     LobbyMessage lobbyFor(int peer) const;
     struct Candidate {
         int peer = 0;
         Clock::time_point since;
+        bool challenged = false; // its Hello was answered with `nonce` (one proof only)
+        RejoinNonce nonce{};
     };
     std::vector<Candidate> candidates_;
     std::vector<std::pair<int, Clock::time_point>> closing_; // refused: closed after the answer went out
@@ -198,6 +202,9 @@ public:
 
     void update();
     bool lost() const { return lost_; }
+    // Protocol 32: the host's program closed the connection (it ended the game or quit), not
+    // a failing network: its rejoin credential is of no use any more.
+    bool hostClosed() const { return hostClosed_; }
     const std::string& reason() const { return reason_; }
     int slot() const { return slot_; }
     // The last state the host sent (none before the first) and its revision.
@@ -313,6 +320,7 @@ private:
     std::function<bool(const ComputerStepMessage&)> stepHook_;
     MirrorCheck check_;
     bool lost_ = false;
+    bool hostClosed_ = false;
     std::string reason_;
 };
 

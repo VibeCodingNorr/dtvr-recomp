@@ -88,9 +88,10 @@ constexpr uint16_t kProtocolVersion = 32; // 2: lobby (B3), 3: Pending (B4a), 4:
                                          // 31: Digest (the mirror's checksum per host
                                          //     revision), SnapshotRequest.resync (a client's
                                          //     mirror differed: mirror_check.hpp)
-                                         // 32: Hello.rejoin / session / token, Credential,
-                                         //     Lobby.rejoined (a lost network player takes
-                                         //     his driver back: rejoin.hpp)
+                                         // 32: Credential, RejoinChallenge / RejoinProof,
+                                         //     JoinResult.refusal, Lobby.rejoined, RejoinView
+                                         //     (a lost network player takes his driver
+                                         //     back: rejoin.hpp)
 constexpr uint32_t kMaxFrameBytes = 256 * 1024; // a PublicState of the full map is about 20 KB
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxNotices = 256;
@@ -120,6 +121,8 @@ enum class MessageType : uint8_t {
     Digest = 22,
     Credential = 23,
     RejoinView = 24,
+    RejoinChallenge = 25,
+    RejoinProof = 26,
 };
 
 // The first message both ways: what must match before a game (protocol, rules, save
@@ -131,11 +134,6 @@ struct HelloMessage {
     std::array<uint8_t, 32> exeSha256{};
     uint64_t dataFingerprint = 0;
     std::string name; // the player's name, UTF-8
-    // Protocol 32 (recomp): the joiner's credential for a driver of a running game he lost
-    // (rejoin.hpp); without it a running game is not joined.
-    bool rejoin = false;
-    uint64_t session = 0;
-    RejoinToken token{};
 };
 struct CommandMessage { Command command; };
 struct AckMessage {           // the answer to a Command (accepted or refused with its reason)
@@ -165,6 +163,9 @@ struct JoinResultMessage {
     bool accepted = false;
     int peer = 0;
     std::string reason; // UTF-8, at most kMaxReasonBytes
+    // Protocol 32 (recomp): why a running game refused a rejoin (the joiner forgets a
+    // credential that will never take a driver back).
+    RejoinRefusal refusal = RejoinRefusal::None;
 };
 // The lobby as the host shows it, to every accepted peer after each change (stage B3).
 // Waiting (recomp, protocol 8): a reopened network game's slot that waits for the network
@@ -184,11 +185,24 @@ struct LobbyMessage {
 };
 // Protocol 32 (recomp, rejoin.hpp): the host's credential for the recipient's driver, sent
 // when the game starts (before the Lobby saying so). The joiner keeps it (rejoin_store.hpp)
-// and shows it in a Hello only to rejoin that game.
+// and uses it only to answer that game's challenge; the token is never sent back.
 struct CredentialMessage {
     uint64_t session = 0;
     int slot = 0;
     RejoinToken token{};
+};
+// Protocol 32 (recomp, rejoin.hpp): a running game's answer to a joiner's Hello, once per
+// connection: its session and a fresh random nonce. A lobby never sends it.
+struct RejoinChallengeMessage {
+    uint64_t session = 0; // never 0
+    RejoinNonce nonce{};
+};
+// The joiner's answer: his driver and HMAC-SHA256(token, nonce || session || driver)
+// (rejoinProof), or none (`present` false: no credential for that session).
+struct RejoinProofMessage {
+    bool present = false;
+    int slot = 0;
+    RejoinProof proof{};
 };
 // Protocol 32 (recomp): a rejoined player's window runs (its SnapshotRequest); sent to every
 // client before the state that follows it. The host window's windows of the stop that open
@@ -511,7 +525,7 @@ using Message = std::variant<HelloMessage, CommandMessage, AckMessage, EventMess
                              LobbyMessage, PendingMessage, MirrorMessage, CuesMessage, ShowMessage,
                              SeatRequestMessage, SlotShowMessage, InputMessage, InputDoneMessage,
                              ViewPassMessage, TickMessage, ComputerStepMessage, DigestMessage,
-                             CredentialMessage, RejoinViewMessage>;
+                             CredentialMessage, RejoinViewMessage, RejoinChallengeMessage, RejoinProofMessage>;
 
 class ProtocolCodec {
 public:

@@ -106,12 +106,6 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         o.insert(o.end(), m->exeSha256.begin(), m->exeSha256.end());
         wire::u64(o, m->dataFingerprint);
         wire::str(o, m->name, kMaxNameBytes);
-        wire::u8(o, m->rejoin); // protocol 32: the credential only with the flag
-        if (m->rejoin) {
-            if (m->session == 0) throw std::length_error("protocol: rejoin without a session");
-            wire::u64(o, m->session);
-            o.insert(o.end(), m->token.begin(), m->token.end());
-        }
     } else if (const auto* m = std::get_if<CommandMessage>(&message)) {
         writeCommand(o, m->command);
     } else if (const auto* m = std::get_if<AckMessage>(&message)) {
@@ -161,10 +155,23 @@ std::vector<uint8_t> ProtocolCodec::encode(const Message& message) {
         wire::u64(o, m->session);
         wire::u8(o, uint8_t(m->slot));
         o.insert(o.end(), m->token.begin(), m->token.end());
+    } else if (const auto* m = std::get_if<RejoinChallengeMessage>(&message)) {
+        if (m->session == 0) throw std::length_error("protocol: challenge without a session");
+        wire::u64(o, m->session);
+        o.insert(o.end(), m->nonce.begin(), m->nonce.end());
+    } else if (const auto* m = std::get_if<RejoinProofMessage>(&message)) {
+        if (m->present && (m->slot < 0 || m->slot >= kRejoinSlots)) throw std::length_error("protocol: proof slot");
+        wire::u8(o, m->present);
+        if (m->present) {
+            wire::u8(o, uint8_t(m->slot));
+            o.insert(o.end(), m->proof.begin(), m->proof.end());
+        }
     } else if (const auto* m = std::get_if<JoinResultMessage>(&message)) {
+        if (m->refusal > RejoinRefusal::GivenToHost) throw std::length_error("protocol: refusal");
         wire::u8(o, m->accepted);
         wire::i32(o, m->peer);
         wire::str(o, m->reason, kMaxReasonBytes);
+        wire::u8(o, uint8_t(m->refusal));
     } else if (const auto* m = std::get_if<LobbyMessage>(&message)) {
         wire::i32(o, m->you);
         for (const LobbySlot& s : m->slots) {
@@ -343,12 +350,7 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
         HelloMessage m;
         ok = r.u16(m.protocol) && r.u16(m.rules) && r.u16(m.saveFormat);
         for (uint8_t& b : m.exeSha256) ok = ok && r.u8(b);
-        ok = ok && r.u64(m.dataFingerprint) && r.str(m.name, kMaxNameBytes) && validUtf8(m.name)
-             && r.flag(m.rejoin);
-        if (ok && m.rejoin) { // protocol 32: a session is never 0
-            ok = r.u64(m.session) && m.session != 0;
-            for (uint8_t& b : m.token) ok = ok && r.u8(b);
-        }
+        ok = ok && r.u64(m.dataFingerprint) && r.str(m.name, kMaxNameBytes) && validUtf8(m.name);
         put(std::move(m));
         break;
     }
@@ -440,8 +442,29 @@ bool ProtocolCodec::decode(const std::vector<uint8_t>& body, const Board& board,
     }
     case MessageType::JoinResult: {
         JoinResultMessage m;
+        uint8_t refusal = 0;
         ok = r.flag(m.accepted) && r.i32(m.peer, 0, kMaxClient) && r.str(m.reason, kMaxReasonBytes)
-             && validUtf8(m.reason);
+             && validUtf8(m.reason) && r.u8(refusal) && refusal <= uint8_t(RejoinRefusal::GivenToHost);
+        m.refusal = RejoinRefusal(refusal);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::RejoinChallenge: {
+        RejoinChallengeMessage m;
+        ok = r.u64(m.session) && m.session != 0;
+        for (uint8_t& b : m.nonce) ok = ok && r.u8(b);
+        put(std::move(m));
+        break;
+    }
+    case MessageType::RejoinProof: {
+        RejoinProofMessage m;
+        ok = r.flag(m.present);
+        if (ok && m.present) {
+            uint8_t slot = 0;
+            ok = r.u8(slot) && slot < kRejoinSlots;
+            m.slot = slot;
+            for (uint8_t& b : m.proof) ok = ok && r.u8(b);
+        }
         put(std::move(m));
         break;
     }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "rejoin.hpp"
 
+#include "sha256.hpp"
+
+#include <algorithm>
 #include <random>
 
 namespace dtvr {
@@ -20,6 +23,30 @@ uint64_t randomRejoinSession() {
     uint64_t v = 0;
     while (v == 0) v = (uint64_t(device()) << 32) | device();
     return v;
+}
+
+RejoinNonce randomRejoinNonce() {
+    std::random_device device;
+    RejoinNonce n{};
+    for (size_t i = 0; i < n.size(); i += 4) {
+        const uint32_t v = device();
+        for (size_t k = 0; k < 4; ++k) n[i + k] = uint8_t(v >> (8 * k));
+    }
+    return n;
+}
+
+RejoinProof rejoinProof(const RejoinToken& token, const RejoinNonce& nonce, uint64_t session, int slot) {
+    std::array<uint8_t, 32 + 8 + 1> message{};
+    std::copy(nonce.begin(), nonce.end(), message.begin());
+    for (size_t k = 0; k < 8; ++k) message[32 + k] = uint8_t(session >> (8 * k));
+    message[40] = uint8_t(slot);
+    return hmacSha256(token.data(), token.size(), message.data(), message.size());
+}
+
+bool rejoinProofsEqual(const RejoinProof& a, const RejoinProof& b) {
+    uint8_t diff = 0;
+    for (size_t i = 0; i < a.size(); ++i) diff = uint8_t(diff | (a[i] ^ b[i]));
+    return diff == 0;
 }
 
 bool rejoinTokensEqual(const RejoinToken& a, const RejoinToken& b) {
@@ -97,18 +124,13 @@ int RejoinTable::lostCount() const {
     return n;
 }
 
-RejoinTable::Verdict RejoinTable::judge(bool present, uint64_t session, const RejoinToken& token) const {
-    if (!present) return {RejoinRefusal::NoCredential, -1};
-    int match = -1;
-    for (int i = 0; i < kRejoinSlots; ++i) { // every issued token, whatever matched before
-        const Slot& s = slots_[size_t(i)];
-        const bool equal = rejoinTokensEqual(s.token, token);
-        if (s.state != State::None && equal && match < 0) match = i;
-    }
-    if (session != session_) return {RejoinRefusal::WrongSession, -1};
-    if (match < 0) return {RejoinRefusal::WrongToken, -1};
-    switch (slots_[size_t(match)].state) {
-    case State::Lost: return {RejoinRefusal::None, match};
+RejoinTable::Verdict RejoinTable::prove(int slot, const RejoinNonce& nonce, const RejoinProof& proof) const {
+    const bool known = valid(slot) && slots_[size_t(slot)].state != State::None;
+    const RejoinToken token = known ? slots_[size_t(slot)].token : RejoinToken{};
+    const bool equal = rejoinProofsEqual(rejoinProof(token, nonce, session_, valid(slot) ? slot : 0), proof);
+    if (!known || !equal) return {RejoinRefusal::WrongToken, -1};
+    switch (slots_[size_t(slot)].state) {
+    case State::Lost: return {RejoinRefusal::None, slot};
     case State::Playing: return {RejoinRefusal::StillConnected, -1};
     case State::GivenToComputer: return {RejoinRefusal::GivenToComputer, -1};
     case State::GivenToHost: return {RejoinRefusal::GivenToHost, -1};
